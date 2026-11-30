@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Sophon-Realtime 模型训练分析与增强路线 | 从训练角度看 sophon-realtime 提到的模型</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:22px}
+body{margin:0;background:#edf3f6;color:#21394a;font-family:Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",Arial,sans-serif;line-height:1.65}
+a{color:#216b9b;text-underline-offset:3px}
+code{font:0.91em ui-monospace,Consolas,monospace;background:#eaf0f5;color:#1e596e;border-radius:4px;padding:2px 4px;overflow-wrap:anywhere}
+pre{background:#142b3b;color:#e0edf5;border-radius:10px;padding:17px;overflow:auto;font-size:13px;line-height:1.55}
+pre code{background:none;color:inherit;padding:0;overflow-wrap:normal}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:#112d40;color:#d2e2ec;padding:28px 20px}
+aside a{display:block;padding:8px 7px;font-size:13px;color:#c5d9e7;text-decoration:none;border-radius:6px}
+aside a:hover,aside a.active{background:#214b62;color:white}
+aside h2{font-size:18px;line-height:1.25;color:white;margin:0 0 8px}
+aside p{font-size:12px;color:#a3c0cf;margin:0 0 20px}
+main{min-width:0;padding:34px clamp(15px,3vw,44px) 60px;max-width:1180px;margin:0 auto}
+.layout{display:grid;grid-template-columns:245px minmax(0,1fr);max-width:1560px;margin:auto}
+.hero{background:linear-gradient(120deg,#143344,#164c59);color:white;border-radius:18px;padding:35px 32px;margin-bottom:20px}
+.hero h1{margin:0 0 10px;font-size:30px;line-height:1.25;color:white}
+.hero p{margin:0;font-size:14px;color:#c9dde9}
+section{background:white;border:1px solid #d8e2ea;border-radius:16px;padding:28px 30px;margin-bottom:22px}
+h2{font-size:22px;margin:0 0 6px;color:#143344}
+h2 .num{color:#5b7a8d;font-weight:400;margin-right:8px}
+h3{font-size:16px;margin:26px 0 8px;color:#164c59}
+h4{font-size:14px;margin:18px 0 6px;color:#216b9b}
+p{margin:8px 0}
+.sub{color:#5b7a8d;font-size:13px;margin:0 0 18px}
+.tablewrap{overflow:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{background:#eef4f8;text-align:left;padding:9px 11px;border:1px solid #d8e2ea;color:#143344;font-weight:600;white-space:nowrap}
+td{padding:9px 11px;border:1px solid #d8e2ea;vertical-align:top}
+tr:nth-child(even) td{background:#f7fafc}
+figure{margin:18px 0;text-align:center}
+figure svg{max-width:100%;height:auto}
+figcaption{font-size:12px;color:#5b7a8d;margin-top:8px}
+.badge{display:inline-block;font-size:11px;font-weight:600;border-radius:20px;padding:2px 10px;white-space:nowrap}
+.b-ok{background:#e1f5ee;color:#0F6E56}
+.b-no{background:#fcebeb;color:#A32D2D}
+.b-mid{background:#faeeda;color:#854F0B}
+.b-info{background:#e6f1fb;color:#185FA5}
+.note{background:#f2f7fb;border-left:3px solid #378ADD;border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0;font-size:13px}
+.warn{background:#fdf6ec;border-left:3px solid #BA7517;border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0;font-size:13px}
+.danger{background:#fdefef;border-left:3px solid #E24B4A;border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0;font-size:13px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.kv .card{background:#f2f7fb;border-radius:10px;padding:14px 16px}
+.kv .card .l{font-size:12px;color:#5b7a8d}
+.kv .card .v{font-size:18px;font-weight:600;color:#143344;margin-top:2px}
+.kv .card .s{font-size:12px;color:#5b7a8d;margin-top:2px}
+ul,ol{margin:8px 0;padding-left:22px}
+li{margin:4px 0}
+.toc{font-size:13px}
+.foot{font-size:12px;color:#5b7a8d;margin-top:6px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+<h2>模型训练分析与增强路线</h2>
+<p>Sophon-Realtime · 2026-11-26 · 基于仓库源码、finetune 文档与 DuplexJev 仓库</p>
+<nav class="toc">
+<a href="#terms">00 · 术语表</a>
+<a href="#lineup">01 · 链路模型全景</a>
+<a href="#training">02 · 训练方式对比</a>
+<a href="#trainability">03 · 可训练性矩阵</a>
+<a href="#sft">04 · SFT 实操路线</a>
+<a href="#rl">05 · 增强学习路线设计</a>
+<a href="#cost">06 · 4B 与 32B 成本对比</a>
+<a href="#evidence">07 · 证据与边界</a>
+</nav>
+</aside>
+<main>
+<div class="hero">
+<h1>Sophon-Realtime 模型训练分析与增强路线</h1>
+<p>从模型训练的角度，梳理 sophon-realtime 提到的全部模型：各自怎么训的、能训到什么程度、后续 SFT 与强化学习怎么落地。所有结论标注了证据来源（仓库源码 / 官方文档 / 本文设计建议）。</p>
+</div>
+
+<section id="terms">
+<h2><span class="num">00</span>术语表</h2>
+<p class="sub">初次接触本文时先看这里；后文直接用缩写。</p>
+<div class="tablewrap"><table>
+<thead><tr><th style="width:150px">术语</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><b>SFT</b>（Supervised Fine-Tuning）</td><td>监督微调：用“输入→标准输出”的样本对让模型学会特定行为，是成本最低的模型改造方式。</td></tr>
+<tr><td><b>RL</b>（Reinforcement Learning）</td><td>强化学习：让模型自己生成回答，按“奖励分数”调整策略，适合优化“好不好”这类难以写成标准答案的目标。</td></tr>
+<tr><td><b>RLHF</b></td><td>基于人类反馈的强化学习，通常要训练一个奖励模型（Reward Model），成本较高。</td></tr>
+<tr><td><b>DPO</b>（Direct Preference Optimization）</td><td>直接偏好优化：只用“好回答 vs 差回答”的成对数据，免去奖励模型，离线即可训练。</td></tr>
+<tr><td><b>GRPO</b>（Group Relative Policy Optimization）</td><td>组相对策略优化：对同一问题采样一组回答，用组内相对好坏当优势信号，免去 Critic 网络，规则奖励友好。</td></tr>
+<tr><td><b>LoRA</b>（Low-Rank Adaptation）</td><td>低秩适配：冻结原权重，只训练小的低秩矩阵。rank（秩）决定适配能力上限， Sophon 固定为 16。</td></tr>
+<tr><td><b>PTQ</b>（Post-Training Quantization）</td><td>训练后量化：不重新训练，只把权重压到低比特。GPTQ / FP8 / W4A16 都属此类，影响推理显存与轻微精度。</td></tr>
+<tr><td><b>蒸馏</b>（Distillation）</td><td>用大模型（教师）的输出来训练小模型（学生），让学生获得接近教师的能力。</td></tr>
+<tr><td><b>奖励 hack</b></td><td>模型钻奖励空子：分数升高但实际变差（如乱写声音标签骗标签率奖励）。设计奖励时必须防。</td></tr>
+<tr><td><b>全双工</b>（full-duplex）</td><td>双方同时说话的能力：模型边听边说，允许被打断（barge-in），能用附和（backchannel，如“嗯嗯”）回应。</td></tr>
+<tr><td><b>声音标签</b>（sound tags）</td><td>模型写在回复文本里的表演标记，如 <code>[laughter]</code>、<code>[sigh]</code>、<code>&lt;strong&gt;…&lt;/strong&gt;</code>，由语音阶段表演，从不读出声。</td></tr>
+<tr><td><b>mel</b>（梅尔频谱）</td><td>语音信号的一种频域表示，音频编码器的标准输入。</td></tr>
+<tr><td><b>vocoder</b>（声码器）</td><td>把声学特征/语音 token 还原成波形音频的模型，如 HiFT。</td></tr>
+<tr><td><b>flow matching</b></td><td>流匹配：一种生成式建模方法，Tag 构建用它把语音特征转成音色化波形。</td></tr>
+<tr><td><b>DiT</b>（Diffusion Transformer）</td><td>扩散 Transformer，E2E 的 2 步解码器用它生成连续语音向量。</td></tr>
+<tr><td><b>WER</b>（Word Error Rate）</td><td>词错误率：把合成语音再识别成文字，与目标文本比对的错误率，衡量“说得清不清楚”。</td></tr>
+<tr><td><b>token/s</b></td><td>音频 token 速率：Sophon 每 1 秒音频 = 6.25 个 token，10 秒语音约 62.5 token。</td></tr>
+</tbody>
+</table></div>
+</section>
+
+<section id="lineup">
+<h2><span class="num">01</span>链路模型全景</h2>
+<p class="sub">sophon-realtime 提到的模型都在这条链路上；三个构建（Tag / Flash / E2E）共用同一个“大脑”，只有“嘴巴”不同。</p>
+
+<figure>
+<svg viewBox="0 0 680 400" width="680" role="img">
+<title>全链路模型架构</title>
+<desc>从用户语音到 24kHz 输出的完整链路，标注每个组件的基座、训练状态</desc>
+<defs><marker id="ar1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g><rect x="20" y="180" width="100" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="70" y="200" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="500" fill="#444441">用户语音</text>
+<text x="70" y="220" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">16 kHz 单声道</text></g>
+<path d="M120 208 L148 208" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar1)"/>
+<rect x="150" y="70" width="280" height="260" rx="20" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="290" y="92" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="500" fill="#3C3489">思考器 DuplexJev（插件 stage 0）</text>
+<g><rect x="170" y="105" width="240" height="48" rx="8" fill="white" stroke="#534AB7" stroke-width="0.5"/>
+<text x="290" y="123" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#3C3489">Qwen3-ASR 音频编码器</text>
+<text x="290" y="141" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">冻结 · 6.25 token/s</text></g>
+<path d="M290 153 L290 171" fill="none" stroke="#534AB7" stroke-width="1.5" marker-end="url(#ar1)"/>
+<g><rect x="170" y="173" width="240" height="48" rx="8" fill="white" stroke="#534AB7" stroke-width="0.5"/>
+<text x="290" y="191" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#3C3489">Ultravox 投影器</text>
+<text x="290" y="209" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">stack 2 · RMSNorm · SwiGLU</text></g>
+<path d="M290 221 L290 239" fill="none" stroke="#534AB7" stroke-width="1.5" marker-end="url(#ar1)"/>
+<g><rect x="170" y="241" width="240" height="48" rx="8" fill="white" stroke="#534AB7" stroke-width="0.5"/>
+<text x="290" y="259" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#3C3489">Qwen3-VL-32B 语言模型</text>
+<text x="290" y="277" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">冻结 + 回复 LoRA r16（可训练）</text></g>
+<text x="290" y="312" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">4B 变体：DuplexJev-4B-Para + 标签适配器</text>
+<path d="M430 116 L458 116" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar1)"/>
+<path d="M430 208 L458 208" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar1)"/>
+<path d="M430 300 L458 300" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar1)"/>
+<g><rect x="460" y="80" width="200" height="72" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="560" y="98" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="500" fill="#085041">Tag 构建</text>
+<text x="560" y="116" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">tag-tts 说话人 → flow + HiFT</text>
+<text x="560" y="134" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">表现力最强 · ~6.7 GB</text></g>
+<g><rect x="460" y="172" width="200" height="72" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="560" y="190" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="500" fill="#0C447C">Flash 构建</text>
+<text x="560" y="208" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#185FA5">Qwen3-TTS 说话人（自回归）</text>
+<text x="560" y="226" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#185FA5">每 80 ms 一步 · 40 路/卡</text></g>
+<g><rect x="460" y="264" width="200" height="72" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5"/>
+<text x="560" y="282" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="500" fill="#633806">E2E 构建</text>
+<text x="560" y="300" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#854F0B">talker220 ~350M → DiT 解码器</text>
+<text x="560" y="318" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#854F0B">连续语音向量 · 首音 0.25 s</text></g>
+<text x="340" y="356" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">三个构建共用同一思考器，仅"如何发声"不同 → 输出 24 kHz 音频</text>
+<circle cx="80" cy="378" r="5" fill="#97C459"/><text x="92" y="378" dominant-baseline="central" font-size="12" fill="#444441">可用 LoRA 训练（LLM）</text>
+<circle cx="250" cy="378" r="5" fill="#B4B2A9"/><text x="262" y="378" dominant-baseline="central" font-size="12" fill="#444441">冻结（编码器 / 投影器）</text>
+<circle cx="430" cy="378" r="5" fill="#EF9F27"/><text x="442" y="378" dominant-baseline="central" font-size="12" fill="#444441">本版本不支持训练（语音阶段）</text>
+</svg>
+<figcaption>图 1 · Sophon-Realtime 全链路模型架构与训练状态（证据：finetune/sophon_swift/modeling_duplexjev.py、flash/plugin/sophon_realtime/__init__.py、各构建 README）</figcaption>
+</figure>
+
+<h3>1.1 模型清单</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>模型 / 组件</th><th>基座与规模</th><th>角色</th><th>证据</th></tr></thead>
+<tbody>
+<tr><td><b>Qwen3-ASR 音频编码器</b>（audio_tower）</td><td>Qwen3-ASR-0.6B，冻结</td><td>把 16 kHz 单声道语音转成 mel 特征并编码，输出 6.25 token/s 的音频表示（30 s 分块）</td><td>finetune 代码 + DuplexJev 仓库</td></tr>
+<tr><td><b>DuplexJev 思考器</b>（32B）</td><td>Qwen3-VL-32B 语言模型（Flash 默认 FP8；另有 BF16 版）</td><td>边听边判断话轮（说完 / 没说完 / 附和 / 等待），写出带声音标签的回复，发工具调用</td><td>各 README + DuplexJev 仓库</td></tr>
+<tr><td><b>DuplexJev-4B-Para</b></td><td>Qwen3-4B + 标签适配器（已合并）</td><td>4B 大脑，话轮/标签能力保留，知识与推理大幅下降，不支持工具调用</td><td>CHANGELOG 1.4.0</td></tr>
+<tr><td><b>tag-tts 说话人</b>（Tag）</td><td>CosyVoice3-0.5B 系，约 6.7 GB</td><td>把带标签的回复文本流转成语音 token，边写边说</td><td>dgx-spark README_CN + DuplexJev 仓库</td></tr>
+<tr><td><b>Qwen3-TTS 说话人</b>（Flash）</td><td>自回归，每 80 ms 一帧、单次前向</td><td>更轻更快的发声链路，40 路并发/卡</td><td>flash/plugin __init__.py</td></tr>
+<tr><td><b>talker220 + DiT 解码器</b>（E2E）</td><td>约 350M 自研</td><td>跳过语音 token，直接生成连续语音向量（约 6.5 帧/s），2 步 DiT + 声码器出 24 kHz 音频</td><td>根 README + e2e/README</td></tr>
+<tr><td><b>Qwen3-ASR-0.6B</b>（Live 网关）</td><td>约 2 GB 显存</td><td>辅助转写（ASR = Automatic Speech Recognition，自动语音识别），与模型原生 hearing 是两条路</td><td>live/README</td></tr>
+<tr><td><b>speech_tokenizer_v3 + CAM++</b></td><td>两个小模型，约 1 GB</td><td>零样本音色克隆前端：算语音 token、mel 与说话人嵌入</td><td>tag/e2e README</td></tr>
+</tbody>
+</table></div>
+<div class="note"><b>一句话总结：</b>你能训练的是“大脑”里的 LLM（LoRA）；“耳朵”被冻结；“嘴巴”整体不开放。这是理解后续所有训练路线的前提。</div>
+</section>
+
+<section id="training">
+<h2><span class="num">02</span>训练方式对比</h2>
+<p class="sub">每个模型各自是怎么训出来的——这是设计自己训练路线时的参照系。</p>
+
+<h3>2.1 总览</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>模型</th><th>训练方式</th><th>训练了什么</th><th>冻结了什么</th><th>关键细节</th></tr></thead>
+<tbody>
+<tr><td>DuplexJev 思考器</td><td>三阶段：蒸馏 → 单 token 决策监督 → 混合运行</td><td>投影器（connector）；Turn 模型额外加 LLM 上的 rank-16 LoRA</td><td>Qwen3-ASR 编码器 + LLM 主干</td><td>只监督 readout 位置的 1 个选项字母；监督这一下就把性别/情绪准确率抬到约 90%</td></tr>
+<tr><td>声音标签能力（tag LoRA）</td><td>LoRA 续训</td><td>LLM 上的 LoRA（r16 / α32），在既有 tag LoRA 上继续训</td><td>编码器、投影器、语音阶段</td><td>8,797 条合成回放对话（约 1/3 带标签）；不能从零开训，否则模型不再写标签</td></tr>
+<tr><td>tag-tts 说话人（Tag）</td><td><b>强化学习：GRPO，DuplexJev 当裁判</b></td><td>CosyVoice3-0.5B 的说话人</td><td>—</td><td>两轮 GRPO，奖励来自 DuplexJev 的副语言判断，重音任务用引导正样本</td></tr>
+<tr><td>Qwen3-TTS 说话人（Flash）</td><td>预训练 TTS 直接沿用</td><td>—（仓库未开放训练）</td><td>全部</td><td>与 Tag 共用同一个思考器，仅发声链路不同</td></tr>
+<tr><td>E2E talker220</td><td>自研，训练细节未公开</td><td>—（仓库只有推理引擎 sophon_expressive）</td><td>全部</td><td>约 350M，读标签文本生成连续语音向量</td></tr>
+<tr><td>4B / W4 / FP8 / MLX 量化版</td><td>训练后量化（PTQ），不是训练</td><td>无权重训练</td><td>全部</td><td>GPTQ W4A16（int4 对称、group 128，用一半口语一半书面数据校准）；Flash 默认 FP8；Mac 走 MLX 8-bit</td></tr>
+</tbody>
+</table></div>
+
+<h3>2.2 DuplexJev 的三阶段训练（最值得研究的样本）</h3>
+<figure>
+<svg viewBox="0 0 680 380" width="680" role="img">
+<title>DuplexJev 三阶段训练流程</title>
+<desc>内容蒸馏、决策监督、混合运行三阶段，及各阶段数据与超参</desc>
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="34" dominant-baseline="central" font-size="14" font-weight="500" fill="#143344">全程冻结：Qwen3-ASR 编码器 + LLM 主干；只训练投影器（Turn 模型额外加 LLM LoRA r16）</text>
+<g><rect x="40" y="60" width="600" height="72" rx="12" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="60" y="82" dominant-baseline="central" font-size="13" font-weight="500" fill="#0C447C">阶段 1 · 内容能力（R1 / R2）</text>
+<text x="60" y="102" dominant-baseline="central" font-size="12" fill="#185FA5">转录蒸馏，Ultravox v0.6 混合数据：WenetSpeech / GigaSpeech / Common Voice / CoVoST 2 等，切成 100 个不相交数据包</text>
+<text x="60" y="120" dominant-baseline="central" font-size="12" fill="#185FA5">让模型"听懂内容"——口语问答、意图、语言识别都来自这一层</text></g>
+<path d="M340 132 L340 152" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar2)"/>
+<g><rect x="40" y="156" width="600" height="72" rx="12" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="60" y="178" dominant-baseline="central" font-size="13" font-weight="500" fill="#085041">阶段 2 · 决策能力</text>
+<text x="60" y="198" dominant-baseline="central" font-size="12" fill="#0F6E56">对"单个选项字母"做交叉熵：话轮状态（Easy-Turn）、性别（AISHELL-1 / LibriSpeech）、情绪（ESD / CREMA-D）</text>
+<text x="60" y="216" dominant-baseline="central" font-size="12" fill="#0F6E56">只监督 readout 位置那 1 个 token——监督这一下，性别/情绪准确率升到约 90%</text></g>
+<path d="M340 228 L340 248" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar2)"/>
+<g><rect x="40" y="252" width="600" height="72" rx="12" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5"/>
+<text x="60" y="274" dominant-baseline="central" font-size="13" font-weight="500" fill="#633806">阶段 3 · 混合运行（4,000 步，lr 1e-4）</text>
+<text x="60" y="294" dominant-baseline="central" font-size="12" fill="#854F0B">从 R2 出发，内容样本用蒸馏、决策样本用答案 token 交叉熵，一起训</text>
+<text x="60" y="312" dominant-baseline="central" font-size="12" fill="#854F0B">样本权重：内容 ×10，性别/情绪 ×0.5——防止决策任务被内容任务淹没</text></g>
+<path d="M340 324 L340 340" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#ar2)"/>
+<g><rect x="190" y="344" width="300" height="30" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="340" y="359" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">输出：一次前向 = 10 个决策，92 ms</text></g>
+</svg>
+<figcaption>图 2 · DuplexJev 三阶段训练（证据：DuplexJev 仓库 README）</figcaption>
+</figure>
+<p>这套训练有三个可迁移的思路：<b>（1）</b> 冻结大件、只训连接层，用最小代价把预训练模型接入新模态；<b>（2）</b> 把“判断”变成“选择题 + 单 token 监督”，输出永远合法且自带置信度；<b>（3）</b> 内容与决策混合训练时用样本权重防偏科。</p>
+
+<h3>2.3 声音标签：LoRA 续训而不是重训</h3>
+<p>tag LoRA 训练在 8,797 条合成对话上（约 1/3 带标签）。官方明确警告：微调必须<b>续训</b>这个 LoRA，从零开始训会让模型停止写标签。对应到训练设计上，这相当于把“标签行为”做进了适配器权重里——你的任何下游训练都站在它肩上。</p>
+
+<h3>2.4 团队自己的 RL 先例：tag-tts 用 DuplexJev 当裁判</h3>
+<p>Tag 的说话人 tag-tts（CosyVoice3-0.5B 底座）是用 <b>GRPO</b> 训出来的：奖励模型不是新训的 Reward Model，而是系统里已有的 DuplexJev——它判断笑声、叹息、重音是否恰当。重音任务还用了“引导正样本”。这个先例说明：<b>在这套系统里做 RL，奖励信号可以复用已有组件，不必从零搭评判体系。</b></p>
+
+<div class="note"><b>量化不是训练。</b>Flash 默认 FP8、Tag-4B-W4 的 GPTQ W4A16、Mac 的 MLX 8-bit 都是推理侧压缩，权重不再更新。量化有可测量的代价：4B-W4 的 CMMLU/MMLU-Pro 为 69.5/42.7（bf16 为 71.3/44.3）；Flash-4bit 为 85.5/57.1（FP8 为 87.1/58.4）。做训练实验时请用未量化权重。</div>
+</section>
+
+<section id="trainability">
+<h2><span class="num">03</span>可训练性矩阵</h2>
+<p class="sub">决定“你最终能改什么”的一张表。全部结论来自 finetune/README 与代码，非推测。</p>
+<div class="tablewrap"><table>
+<thead><tr><th>组件</th><th>当前状态</th><th>能否训练</th><th>方式与上限</th><th>官方支持度</th></tr></thead>
+<tbody>
+<tr><td>LLM 主干（Qwen3-VL-32B / Qwen3-4B）</td><td>冻结</td><td><span class="badge b-ok">可以</span></td><td>LoRA 续训，rank 固定 16、alpha 32（由适配器决定，改不了）</td><td><span class="badge b-ok">官方完整支持</span>（ms-swift 一键训练 + to-vllm 导出）</td></tr>
+<tr><td>tag LoRA（标签行为）</td><td>已训练并发布</td><td><span class="badge b-ok">必须续训</span></td><td>在你的数据上继续训它；忘了它会退化</td><td><span class="badge b-ok">官方要求</span></td></tr>
+<tr><td>音频编码器（Qwen3-ASR）</td><td>冻结</td><td><span class="badge b-mid">有限</span></td><td>ms-swift 里能训，但导出的适配器带 <code>modules_to_save</code> 会被 <code>to-vllm</code> 拒绝——<b>训了也部署不了</b>；且 LoRA 救不了编码器听不懂的语言（希腊语 WER 仅从 59.5% 降到 45.8%）</td><td><span class="badge b-no">部署路径未开放</span>，官方计划 v2 后支持</td></tr>
+<tr><td>投影器（Ultravox projector）</td><td>冻结</td><td><span class="badge b-no">不可用</span></td><td>同上；且改了它 talker 读的音频表示就断了</td><td><span class="badge b-no">不支持</span></td></tr>
+<tr><td>tag-tts / Qwen3-TTS / talker220 说话人</td><td>预训练</td><td><span class="badge b-no">不可以</span></td><td>本版本不开放；音色变化走零样本克隆（3–12 s 参考音频，不训练）</td><td><span class="badge b-no">明确排除</span></td></tr>
+<tr><td>话轮调度 / barge-in 行为</td><td>基座自带</td><td><span class="badge b-no">不随 LoRA 改变</span></td><td>话轮问题走基座（不带你的 LoRA）；DuplexJev 本体在另一仓库单独发布，可研究其训练方法</td><td><span class="badge b-info">设计如此</span></td></tr>
+</tbody>
+</table></div>
+<div class="warn"><b>两个容易踩的坑：</b>（1）<b>不要合并 LoRA</b>（<code>swift export --merge_lora</code>）——思考器与说话人共享同一份基座权重，合并会改变说话人读到的内容，还多占约 32 GB 显存；正确做法是 <code>to-vllm</code> 导出后用 <code>SOPHON_REPLY_LORA</code> 挂载。（2）训练与 Serving 必须用同一个 system prompt——tag LoRA 是在带标签句的提示词上训的，换了提示词标签率会掉。</div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

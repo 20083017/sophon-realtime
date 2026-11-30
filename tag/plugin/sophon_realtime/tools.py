@@ -53,32 +53,56 @@ def has_tool(text: str) -> bool:
     return TC_OPEN in text
 
 
+def _unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON key")
+        obj[key] = value
+    return obj
+
+
+def _invalid_constant(value):
+    raise ValueError("nonfinite JSON number")
+
+
+def _finite_float(value):
+    number = float(value)
+    if not -float("inf") < number < float("inf"):
+        raise ValueError("nonfinite JSON number")
+    return number
+
+
 def _loads(s: str):
-    s = s.strip()
+    """Decode the entire authoritative JSON payload, never a salvaged substring."""
     try:
-        return json.loads(s)
-    except Exception:  # noqa: BLE001
-        pass
-    i, j = s.find("{"), s.rfind("}")            # trailing junk / missing close tag: try the outermost {...}
-    if i >= 0 and j > i:
-        try:
-            return json.loads(s[i:j + 1])
-        except Exception:  # noqa: BLE001
-            return None
-    return None
+        return json.loads(s, object_pairs_hook=_unique_object,
+                          parse_constant=_invalid_constant, parse_float=_finite_float)
+    except (TypeError, ValueError, RecursionError, OverflowError):
+        return None
 
 
 def parse_tool_calls(text: str) -> list[dict]:
-    """[{"id", "name", "arguments": dict}] for every well-formed call in the thinker text."""
+    """Well-formed Hermes calls with explicit object arguments (or parameters alias).
+
+    A single JSON-object string is also accepted: flatten() forwards Chat
+    Completions function.arguments in either string or object form. Invalid or
+    missing arguments are not zero-argument calls; only an explicit {} is one.
+    """
     out = []
     for m in _RE_CALL.finditer(text or ""):
         j = _loads(m.group(1))
         if not isinstance(j, Mapping) or not isinstance(j.get("name"), str):
             continue
-        args = j.get("arguments", j.get("parameters", {}))
+        name = j["name"]
+        if not name or name != name.strip() or ("arguments" in j and "parameters" in j):
+            continue
+        args = j.get("arguments", j.get("parameters"))
         if isinstance(args, str):
-            args = _loads(args) or {}
-        out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": j["name"], "arguments": args if isinstance(args, Mapping) else {}})
+            args = _loads(args)
+        if not isinstance(args, Mapping):
+            continue
+        out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": name, "arguments": args})
     return out
 
 

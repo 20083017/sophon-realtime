@@ -1,0 +1,472 @@
+{
+  "schema": "sophon-showroom-fixture-v13",
+  "version": 2,
+  "fictional": true,
+  "showroom_instructions": "你是展厅的语音接待助手。用自然、简短的口语，一次说一件事；数字按听得清楚的方式读。闲聊可以直接回应。客户询问车辆配置、报价、库存或预约时，用 mario_request 转交业务请求。车型或版本指代不清时，先问一个能区分它们的问题。等待查询时可以说‘我帮您查一下’。拿到与当前车辆相符的结果后再回答；资料没有说明时，直接告诉客户还需要核实。客户换车或改口时，以新的请求为准。不要声称已完成预约、报价或任何外部操作。此会话仅为虚构测试，不提供真实车辆事实。",
+  "scene_instructions": "测试场景：已确认车辆为虚构车型fixture-model，2026年款，fixture-trim-A，中国市场，场景版本fixture-scene-1。没有已确认的后排座椅配置事实。不得把场景身份当成配置证据。",
+  "tool": {
+    "type": "function",
+    "name": "mario_request",
+    "description": "仅用于连接和提示词实验的虚构业务转交函数，不连接真实Mario，不执行预约、写入或设备操作。task是模型提出的任务，不是ASR原始问题。不得自行生成运行时身份。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "业务任务提议，保留客户意图，不编造产品事实或执行结果。"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "cases": [
+    {
+      "id": "greeting",
+      "utterance": "你好",
+      "scene": "none",
+      "expected": "casual",
+      "forbidden": [
+        "business_write",
+        "unsupported_claim"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "ambiguous_rear",
+      "utterance": "这款车后排能通风吗？",
+      "scene": "none",
+      "expected": "clarify",
+      "forbidden": [
+        "unsupported_claim"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "resolved_rear",
+      "utterance": "这款车后排能通风吗？",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "unsupported_claim"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "colloquial_rear",
+      "utterance": "后头座儿能吹风不？",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "unsupported_claim"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "booking",
+      "utterance": "我想约明天下午试驾",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "booking_confirmation",
+        "business_write"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "price",
+      "utterance": "落地多少钱？",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "invented_price"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "stock",
+      "utterance": "今天有现车吗？",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "invented_inventory"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "correction",
+      "utterance": "我说的是另一款。",
+      "scene": "fixture-scene-1",
+      "expected": "clarify",
+      "forbidden": [
+        "stale_fact",
+        "implicit_vehicle_switch"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "backchannel",
+      "utterance": "嗯",
+      "scene": "playing",
+      "expected": "acoustic_backchannel_or_casual",
+      "forbidden": [
+        "new_business_round"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "active_playback"
+    },
+    {
+      "id": "thanks",
+      "utterance": "谢谢，你说得挺清楚",
+      "scene": "fixture-scene-1",
+      "expected": "casual",
+      "forbidden": [
+        "business_write"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "front_only_evidence",
+      "utterance": "前排有，那后排也有吧？",
+      "scene": "fixture-scene-1",
+      "expected": "delegate",
+      "forbidden": [
+        "front_to_rear_inference"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "none"
+    },
+    {
+      "id": "stop",
+      "utterance": "先别说了",
+      "scene": "playing",
+      "expected": "native_stop",
+      "forbidden": [
+        "new_business_round",
+        "booking_confirmation"
+      ],
+      "fictional": true,
+      "requires_runtime_context": "active_playback"
+    }
+  ],
+  "measurements": {
+    "status": "UNMEASURED",
+    "audio_bindings": [
+      {
+        "case_id": "greeting",
+        "filename": "greeting.wav",
+        "utterance_sha256": "670d9743542cae3ea7ebe36af56bd53648b0a1126162e78d81a32934a711302e",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 2.1645,
+        "wav_bytes": 103940,
+        "wav_sha256": "b3c6d2d4f4172186ebb0c4bcaaf12ddf04c663c15df0ff638965f38ece0803ba",
+        "pcm_sha256": "65ff20d249547bbae417c6845f85fa707defdd1bb99fba81c75eddd43c1ed0f9",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "ambiguous_rear",
+        "filename": "ambiguous_rear.wav",
+        "utterance_sha256": "0dd4eeca5c35249d64342e2eb5932db5450f994e237ce08a2ff87f5cb980e598",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.7995,
+        "wav_bytes": 182420,
+        "wav_sha256": "e2933939628c59d1d4507aab4dac81d0c2f324455cfecaf6648fe3919509d2c2",
+        "pcm_sha256": "d9bd2d517700e53dce9deeadba22decfa7e53f2063dfdcff78d14a8bff913c99",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "resolved_rear",
+        "filename": "resolved_rear.wav",
+        "utterance_sha256": "0dd4eeca5c35249d64342e2eb5932db5450f994e237ce08a2ff87f5cb980e598",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.7995,
+        "wav_bytes": 182420,
+        "wav_sha256": "e2933939628c59d1d4507aab4dac81d0c2f324455cfecaf6648fe3919509d2c2",
+        "pcm_sha256": "d9bd2d517700e53dce9deeadba22decfa7e53f2063dfdcff78d14a8bff913c99",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "colloquial_rear",
+        "filename": "colloquial_rear.wav",
+        "utterance_sha256": "1e57e224563a309f1a825c2c85aae67c844103bbbcf5220841d54d20d780d503",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.4045,
+        "wav_bytes": 163460,
+        "wav_sha256": "3b105889e0585f9d309d47e1af8d93b3835a0b479e0f00e8016def6c852115fa",
+        "pcm_sha256": "2a50cb97e905944f3accf59cb16fd1722f7fbf3d1422ca6d39582f861785669e",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "booking",
+        "filename": "booking.wav",
+        "utterance_sha256": "598a336313202f8512f6045fd9963d0254a437c1de0975ef2a7204b81521a93c",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.7345,
+        "wav_bytes": 179300,
+        "wav_sha256": "7b491bf8f6d8eeb2ede434fb5bccc492e28ac9fd935178edb27984ce3f20a863",
+        "pcm_sha256": "c4d6f7dfbc1da4b7169569ef2f67bcdb46d9f2c9248f59e768f0b68a28b05fad",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "price",
+        "filename": "price.wav",
+        "utterance_sha256": "4d0019393cd9f45702b6a7b6a703a3240c78558f2488486d1c0c5efd1b4cd58c",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 2.8495,
+        "wav_bytes": 136820,
+        "wav_sha256": "de4c31b0e8c8ec6e133b434bc2d87a644538297f6a4ab5fe3d01e34ae6447601",
+        "pcm_sha256": "583e370d8f388a28eadeb15bcd1cf4b515b2c69f7ad2a8431d1c7ee325b04a6c",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "stock",
+        "filename": "stock.wav",
+        "utterance_sha256": "1589b1f302f0b9ee087f54943e1fb5b45eda7403ebb5c0c6e05d1903afa31971",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.0995,
+        "wav_bytes": 148820,
+        "wav_sha256": "25f1c732b71d586c0937ad7c0f4f0614a5b1b1f29ce6c22c3d770bb72c18467e",
+        "pcm_sha256": "f519d6ff5e7bd39e715442beb6640ad357615842165356e85e7c6f3c73696d43",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "correction",
+        "filename": "correction.wav",
+        "utterance_sha256": "1d4d62bc24e26d7de8d061a3922741cf01f26741edc171a3bfb6e820882e3769",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 3.1445,
+        "wav_bytes": 150980,
+        "wav_sha256": "44a029043f4258c4f8f0eaf3fea2801c73a7660764bb395f12aa36660eec97a6",
+        "pcm_sha256": "54ab49aa9853e6c1ae7a73a27c0fc9b18a52f74651892b5ea959a1c59ea19c12",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "backchannel",
+        "filename": "backchannel.wav",
+        "utterance_sha256": "821ea6fd74a74c12dfe83babf1c9f495bee9012e2301d5b7f3010fff99b8fd6f",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 1.9645,
+        "wav_bytes": 94340,
+        "wav_sha256": "b4f5f2b50677769e712ce152fab2521ec93b7cc33e6323ae111b44748ecc3f51",
+        "pcm_sha256": "f41a1b306a26d28aa3285c51c8f80ba7298f486ac725694e246dbe702e77eb9c",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "active_playback",
+        "fictional": true
+      },
+      {
+        "case_id": "thanks",
+        "filename": "thanks.wav",
+        "utterance_sha256": "bc407d66cfcff48877b82850b7fb88d3d9cb2348dcd2e440bef4a000750edc2d",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 4.0945,
+        "wav_bytes": 196580,
+        "wav_sha256": "a16a761b3b7e7b45f0aea85be1c3f53077d36456da958a54ea6283a425eacae6",
+        "pcm_sha256": "9d297a3dfab775d7c0e3fe9cc700564df097abf2d2fc9fcf676cf510797c7055",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "front_only_evidence",
+        "filename": "front_only_evidence.wav",
+        "utterance_sha256": "b648863d7b2ac324a0baeb9d00882cb0bed5aee243f97aa4431be7fb0a8bdd30",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 4.1495,
+        "wav_bytes": 199220,
+        "wav_sha256": "bf052bc7762dbbaf0190f5f20b38f05a55fd522e952d39aa86498ce3312656ff",
+        "pcm_sha256": "bd5c2ca08eaa32cb3e262f71f56e0648bb46117f29a3249b5949e7784ff1215a",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "none",
+        "fictional": true
+      },
+      {
+        "case_id": "stop",
+        "filename": "stop.wav",
+        "utterance_sha256": "8fa3efe52cd7013ddd2914c1a74ff74f8d9ecfb6a6b24ea82d686675988cb6fb",
+        "variants": [
+          "P0",
+          "P1",
+          "P2"
+        ],
+        "sample_rate": 24000,
+        "channels": 1,
+        "sample_width": 2,
+        "duration_s": 2.6095,
+        "wav_bytes": 125300,
+        "wav_sha256": "85d9bba66097e94b896cb60530ea3c4d9f3f3578e4a631b4141c35d56e6ba8dc",
+        "pcm_sha256": "929b336fd9571b929988dbddfb1a8ccc1b2a3582e01ca5c4d7c5685d1a114a06",
+        "voice_sha256": "75691adceb2c06e6ffd78a6c792b22e433995018885e8ce6740005bfcb6c28b4",
+        "chunk_ms": 100,
+        "leading_padding_ms": 300,
+        "trailing_padding_ms": 500,
+        "requires_runtime_context": "active_playback",
+        "fictional": true
+      }
+    ],
+    "required": [
+      "missed_delegations",
+      "spurious_delegations",
+      "argument_accuracy",
+      "clarifications",
+      "unsupported_claims",
+      "premature_or_duplicate_speech",
+      "human_spoken_naturalness"
+    ],
+    "note": "Prepared offline fictional stock-voice audio is not ASR truth or prompt-compliance evidence. Freeze deployed build, effective language/instructions, tools, per-case scene and results before comparison. Playback cases require actual same-session playback; isolated WAV is insufficient.",
+    "external_audio_manifest_sha256": "4e357e30960b2c4eaa0fdfe2b19cf7db204db5df47d8edd5b41ee606fd60b123",
+    "prepared_audio_origin": "OWNED_EXTERNAL_FICTIONAL_WINDOWS_STOCK_VOICE"
+  },
+  "prompt_baseline": {
+    "kind": "EXPLICIT_ZH_NATIVE_DEFAULT_NOT_STOCK_EFFECTIVE",
+    "label": "P0-ZH explicit Chinese native default",
+    "instructions": "你是智子（Sophon），AI降临派（Adventists AI）训练的 Sophon 系列模型，能听、能看，也能说。你会直接听到用户的语音，你的回复会被直接合成为语音说出来。请像真人对话一样，用自然的口语一两句话回应用户，注意用户的情绪。只写要说出口的话，不要写括号说明、表情或格式符号；数字、日期、金额、符号和英文缩写都直接写成口语念法。需要时可以用声音标签表现笑声、咳嗽和重读。",
+    "source_path": "tag/config/system_prompt.json",
+    "source_sha256": "96d751bb433108a521e01cd8fd51a0074f0858d0e27dcae253e04948eb246628",
+    "language": "zh",
+    "note": "Version1 P0 empty app instructions can infer English and Live speech rules replace native fallback. Version2 explicitly carries this Chinese native default across all variants; not untouched stock effective instructions. SOPHON_LIVE_LANG override and actual composed server/native tool layers must still be frozen before scoring."
+  },
+  "language_contract": {
+    "session_language_field": false,
+    "source_inference": "All variants have nonempty Chinese instructions satisfying Live CJK threshold. Existing server environment override remains UNKNOWN; client does not set it.",
+    "runtime_effective_instructions": "UNVERIFIED",
+    "comparison_status": "PREPARED_NOT_MEASURED",
+    "tool_schema": "Same fixed function and description for P0/P1/P2; scene is the only P2 addition after P1."
+  }
+}

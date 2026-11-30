@@ -53,8 +53,9 @@ def _constant(value: str) -> None:
     raise MarioReplyError("Reply JSON contains a nonfinite constant.")
 
 
-def parse_mario_reply(
+def _parse_mario_reply(
     content: str, *, finish_reason: str, allowed_scripts: Collection[str], current_script: str,
+    allow_empty: bool = False,
 ) -> MarioReply:
     """Validate complete content using explicit caller-owned script context.
 
@@ -91,7 +92,7 @@ def parse_mario_reply(
     if not isinstance(obj, dict) or set(obj) != {"response", "actions"}:
         raise MarioReplyError("Reply must contain exactly response and actions.")
     response = obj["response"]
-    if not isinstance(response, str) or not response.strip():
+    if not isinstance(response, str) or (not allow_empty and not response.strip()):
         raise MarioReplyError("Reply response must be nonblank text.")
     invalid_unicode = False
     try:
@@ -118,3 +119,115 @@ def parse_mario_reply(
     if not _identifier(target) or target not in allowed:
         raise MarioReplyError("Script jump target must be an allowed identifier.")
     return MarioReply(response, (ScriptJump(current_script, target, target == current_script),))
+
+
+def parse_mario_reply(
+    content: str, *, finish_reason: str, allowed_scripts: Collection[str], current_script: str,
+) -> MarioReply:
+    """V1 (unchanged default): nonblank response with zero or one jump intent."""
+    return _parse_mario_reply(content, finish_reason=finish_reason,
+                              allowed_scripts=allowed_scripts, current_script=current_script)
+
+
+def parse_mario_reply_v2(
+    content: str, *, finish_reason: str, allowed_scripts: Collection[str], current_script: str,
+    allowed_transitions: Mapping[str, Collection[str]],
+) -> MarioReply:
+    """Opt-in V2: an authorized non-noop jump is silent; other replies speak.
+
+    Policy is explicit caller-owned context, not inferred from membership or
+    supplied by the model. This validates intent only, never applies a jump.
+    No-action silence/omitted fields/internal skill exceptions are unsupported.
+    """
+    parsed = _parse_mario_reply(content, finish_reason=finish_reason,
+                                allowed_scripts=allowed_scripts, current_script=current_script,
+                                allow_empty=True)
+    allowed = frozenset(allowed_scripts)
+    if not isinstance(allowed_transitions, Mapping) or set(allowed_transitions) != allowed:
+        raise MarioReplyError("An explicit closed transition policy is required.")
+    policy = {}
+    for source, targets in allowed_transitions.items():
+        if (not isinstance(targets, Collection)
+                or isinstance(targets, (str, bytes, bytearray, Mapping))
+                or any(not _identifier(target) or target not in allowed or target == source
+                       for target in targets)):
+            raise MarioReplyError("Transition policy must contain allowed non-noop edges.")
+        policy[source] = frozenset(targets)
+    if parsed.actions:
+        jump = parsed.actions[0]
+        if jump.is_noop or jump.target_script not in policy[current_script]:
+            raise MarioReplyError("Script transition is not authorized by policy.")
+        if parsed.response != "":
+            raise MarioReplyError("V2 script jump response must be exactly empty.")
+    elif not parsed.response.strip():
+        raise MarioReplyError("V2 no-action response must be nonblank text.")
+    return parsed
+
+
+FIXTURE_OPENING = 'FICT fixture opening only; no business action or speech is authorized.'
+FIXTURE_CLARIFICATION = 'FICT fixture only: please clarify the current vehicle context; no fact is authorized.'
+
+
+@dataclass(frozen=True)
+class VehicleRead:
+    """V3 fixture-only intent; no identity, admission or execution receipt."""
+    query: str
+
+
+@dataclass(frozen=True)
+class FixtureMarioReply:
+    response: str
+    actions: tuple[ScriptJump | VehicleRead, ...]
+
+
+def parse_mario_reply_v3(
+    content: str, *, finish_reason: str, allowed_scripts: Collection[str], current_script: str,
+    allowed_transitions: Mapping[str, Collection[str]],
+) -> FixtureMarioReply:
+    """Closed fixture V3, NOT authorization for arbitrary fact-bearing prose.
+
+    Only a silent named read, a V2-policy jump, or the exact fixture opening.
+    The independently owned current context/lookup query is checked at execution.
+    """
+    invalid = False
+    try:
+        invalid = type(content) is not str or len(content.encode('utf-8')) > 16384
+    except UnicodeError:
+        invalid = True
+    if invalid or finish_reason != 'stop' or type(finish_reason) is not str:
+        raise MarioReplyError('Invalid completed fixture reply.')
+    obj = None
+    try:
+        obj = json.loads(content, object_pairs_hook=_object, parse_constant=_constant)
+    except (ValueError, RecursionError):
+        invalid = True
+    if invalid or type(obj) is not dict or set(obj) != {'response', 'actions'}:
+        raise MarioReplyError('Invalid fixture reply schema.')
+    actions = obj['actions']
+    if type(actions) is not list or len(actions) > 1:
+        raise MarioReplyError('Fixture reply permits at most one action.')
+    if actions and type(actions[0]) is dict and actions[0].get('skill') == 'skill_query_vehicle':
+        action = actions[0]
+        if set(action) != {'skill', 'params'} or obj['response'] != '':
+            raise MarioReplyError('Fixture vehicle read must be silent and named.')
+        params = action['params']
+        if type(params) is not dict or set(params) != {'query'}:
+            raise MarioReplyError('Fixture read params must contain exactly query.')
+        query = params['query']
+        try:
+            invalid = (type(query) is not str or not query.strip() or len(query.encode('utf-8')) > 4096
+                       or any((ord(c) < 32 and c not in '\t\r\n') or ord(c) == 127 for c in query))
+        except UnicodeError:
+            invalid = True
+        if invalid:
+            raise MarioReplyError('Invalid fixture lookup query.')
+        # Validate the same closed caller-owned script policy for reads too.
+        parse_mario_reply_v2(json.dumps({'response': FIXTURE_OPENING, 'actions': []}),
+            finish_reason=finish_reason, allowed_scripts=allowed_scripts, current_script=current_script,
+            allowed_transitions=allowed_transitions)
+        return FixtureMarioReply('', (VehicleRead(query),))
+    parsed = parse_mario_reply_v2(content, finish_reason=finish_reason, allowed_scripts=allowed_scripts,
+                                 current_script=current_script, allowed_transitions=allowed_transitions)
+    if not parsed.actions and parsed.response != FIXTURE_OPENING:
+        raise MarioReplyError('Generated fixture prose is not an approved output.')
+    return FixtureMarioReply(parsed.response, parsed.actions)

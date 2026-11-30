@@ -12,13 +12,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
 import re
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 
 import numpy as np
 import websockets
@@ -29,6 +30,12 @@ from .adapters import VllmOmniAdapter
 from .realtime import RealtimeSession
 
 log = logging.getLogger("sophon_live")
+
+QUERY_VERSION = "query_evidence_v1"
+QUERY_SOURCES = 8
+QUERY_WAIT_S = 3
+QUERY_BYTES = 16384
+QUERY_EVENT_BYTES = 4096
 
 FRAME_MS = 100
 TRANSCRIPT_LEAD_MS = 200            # GPT-Live's output transcript runs ~200 ms ahead of the audio
@@ -172,6 +179,16 @@ class LiveSession:
         self._mario_calls: set[str] = set()
         self._owned: set[asyncio.Task] = set()
         self._close_task = None
+        self.query_evidence = None
+        self.input_samples = self.input_frames = self.asr_samples = 0
+        self._source_epoch = self._query_seq = 0
+        self._source = None
+        self._sources = OrderedDict()
+        self._query_unbound = []
+        self._query_response = ()
+        self._query_calls = {}
+        self._query_overflow = False
+        self._asr_workers = set()
 
     def _spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -241,6 +258,11 @@ class LiveSession:
     # ------------------------------------------------------------- out
     async def send(self, ev: dict) -> None:
         ev.setdefault("event_id", "ev_" + uuid.uuid4().hex[:12])
+        if self.query_evidence:
+            evidence = ev.get("query_evidence") or (ev.get("delegation") or {}).get("query_evidence")
+            if evidence is not None:
+                self._query_seq += 1
+                evidence.update(event_seq=self._query_seq, emitted_ns=time.monotonic_ns())
         try:
             await self.ws.send(json.dumps(ev, ensure_ascii=False))
         except websockets.ConnectionClosed:
@@ -252,6 +274,12 @@ class LiveSession:
     # ------------------------------------------------------------- session start
     async def on_start(self, ev: dict) -> bool:
         sess = ev.get("session") or {}
+        requested = sess.get("query_evidence")
+        if (requested is not None and requested != QUERY_VERSION
+                or requested is not None and getattr(self.args, "mario_enabled", False)):
+            await self.error("invalid_value", "Unsupported query evidence capability or internal Mario combination.")
+            return False
+        self.query_evidence = requested
         fmt = (sess.get("audio") or {}).get("format") or {}
         rate = int(fmt.get("rate") or 16000)
         if fmt.get("type", "audio/pcm") != "audio/pcm" or rate not in (16000, 24000):
@@ -295,9 +323,12 @@ class LiveSession:
             log.exception("engine start failed")
             await self.error("server_error", f"engine unavailable: {e}"); return False
         self.started = True
-        await self.send({"type": "session.started", "session": {
+        started_event = {"type": "session.started", "session": {
             "id": self.id, "object": "live.session", "model": self.model, "status": "active", "expires_at": int(time.time()) + 7200,
-            "audio": sess.get("audio") or {"format": {"type": "audio/pcm", "rate": rate}}, "delegation": delegation, "store": bool(sess.get("store", False))}})
+            "audio": sess.get("audio") or {"format": {"type": "audio/pcm", "rate": rate}}, "delegation": delegation, "store": bool(sess.get("store", False))}}
+        if self.query_evidence:
+            started_event["session"]["query_evidence"] = self.query_evidence
+        await self.send(started_event)
         log.info("session %s started lang=%s rate=%d instructions=%d chars history=%d delegation=%s", self.id, self.lang, rate,
                  len(self.instructions), len(hist), delegation.get("type"))
         self.tasks = [asyncio.create_task(self._pump()), asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
@@ -317,10 +348,23 @@ class LiveSession:
                 await self.error("invalid_request_error", "first event must be session.start")
             return
         if t == "session.input_audio.append":
-            pcm = np.frombuffer(base64.b64decode(ev.get("audio") or ""), "<i2").astype(np.float32) / 32768.0
+            if self.query_evidence:
+                raw = ev.get("audio") or ""
+                try:
+                    if not isinstance(raw, str) or len(raw) > 128000:
+                        raise ValueError
+                    raw = base64.b64decode(raw, validate=True)
+                    if len(raw) % 2:
+                        raise ValueError
+                except (ValueError, TypeError):
+                    await self.error("invalid_value", "Invalid bounded PCM input.")
+                    return
+            else:
+                raw = base64.b64decode(ev.get("audio") or "")
+            pcm = np.frombuffer(raw, "<i2").astype(np.float32) / 32768.0
             a = resample(pcm, self.rate, 16000)
             self.last_client_audio = time.monotonic()
-            self._user(a)
+            self._user(a, client_samples=pcm.size)
             self._barge_check(a)
             await self.engine.send_audio(a)
         elif t in ("session.commentary.append", "session.thinking.append"):
@@ -489,13 +533,206 @@ class LiveSession:
         log.info("delegation %s -> %s posted ok=%s (%d commentary chars, %d thinking chars)", did, "progress" if progress else "result", ok, len(com), len(thk))
 
     # ------------------------------------------------------------- input transcript
-    def _user(self, a: np.ndarray) -> None:
+    def _user(self, a: np.ndarray, *, client_samples=None) -> None:
+        if self.query_evidence:
+            return self._accept_query_audio(a, client_samples)
         if self.user_t0 is None:
             self.user_t0 = self.timeline_ms
         self.user_audio.append(a)
         tot = sum(x.size for x in self.user_audio)
         while tot > 16000 * 30 and len(self.user_audio) > 1:      # keep at most the last 30 s
             tot -= self.user_audio.pop(0).size
+
+    def _query_clock(self):
+        return {"input_domain": self.id + ":accepted_pcm", "input_rate": self.rate,
+                "asr_domain": self.id + ":asr_16k", "asr_rate": 16000, "unit": "sample", "origin": 0}
+
+    def _query_envelope(self, **fields):
+        return dict(version=QUERY_VERSION, session_id=self.id, clock=self._query_clock(), **fields)
+
+    def _accept_query_audio(self, a, client_samples):
+        # Actual accepted samples, NOT playback/wall time.
+        if not a.size and not client_samples:
+            return
+        if self._source is None:
+            self._source_epoch += 1
+            self._source = {"source_id": self.id + ":src:" + str(self._source_epoch),
+                            "input_epoch": self._source_epoch, "revision": 1,
+                            "input_range": [self.input_samples, self.input_samples],
+                            "frame_range": [self.input_frames, self.input_frames],
+                            "asr_range": [self.asr_samples, self.asr_samples],
+                            "idle_samples": 0, "rounding_error_num": 0,
+                            "accepted_ns": time.monotonic_ns()}
+        source = self._source
+        if client_samples is None:
+            source["idle_samples"] += int(a.size)
+        else:
+            self.input_samples += int(client_samples)
+            self.input_frames += 1
+        self.asr_samples += int(a.size)
+        source["input_range"][1] = self.input_samples
+        source["frame_range"][1] = self.input_frames
+        source["asr_range"][1] = self.asr_samples
+        n = source["asr_range"][1] - source["asr_range"][0] - source["idle_samples"]
+        source["rounding_error_num"] = n * self.rate - (source["input_range"][1] - source["input_range"][0]) * 16000
+        if self.asr_samples - source["asr_range"][0] <= 16000 * 30:
+            if len(self.user_audio) >= 32:
+                self.user_audio = [np.concatenate(self.user_audio)]
+            self.user_audio.append(a)
+        else:
+            self._query_overflow = True
+
+    def _cut_query_source(self):
+        source, self._source = self._source, None
+        if source is None:
+            return None
+        a = np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32)
+        self.user_audio, self.user_t0 = [], None
+        if len(self._sources) >= QUERY_SOURCES:
+            oldest = next(iter(self._sources))
+            if not self._sources[oldest]["task"].done():
+                self._query_overflow = True
+            else:
+                self._sources.pop(oldest)
+        if len(self._sources) >= QUERY_SOURCES:
+            self._query_overflow = True
+            return None
+        source["recognized_range"] = list(source["asr_range"])
+        source["voiced_range"] = list(source["asr_range"])
+        fr = a[:a.size // 320 * 320].reshape(-1, 320)
+        voiced = np.flatnonzero(np.sqrt((fr ** 2).mean(1)) > 0.01) if fr.size else np.zeros(0, int)
+        status = "pending"
+        if self._query_overflow:
+            status = "unavailable"
+        elif voiced.size < 12:
+            status = "empty"
+        elif self.asr is None:
+            status = "unavailable"
+        else:
+            lo, hi = max(0, int(voiced[0]) * 320 - 3200), min(a.size, (int(voiced[-1]) + 1) * 320 + 3200)
+            origin = source["asr_range"][0]
+            source["recognized_range"] = [origin + lo, origin + hi]
+            source["voiced_range"] = [origin + int(voiced[0]) * 320, origin + (int(voiced[-1]) + 1) * 320]
+            a = a[lo:hi]
+        if sum(not r["task"].done() for r in self._sources.values()) >= 2:
+            status = "unavailable"
+        record = {"source": source, "status": status, "piece_count": 0,
+                  "text_sha256": hashlib.sha256(b"").hexdigest(), "text": ""}
+        sid = source["source_id"]
+        self._sources[sid] = record
+        if len(self._query_unbound) >= QUERY_SOURCES:
+            self._query_unbound.pop(0)
+            self._query_overflow = True
+        self._query_unbound.append(sid)
+        record["task"] = self._spawn(self._asr_source(record, a))
+        self.asr_task = record["task"]
+        return self.asr_task
+
+    @staticmethod
+    def _source_result(record):
+        return {key: record[key] for key in ("source", "status", "piece_count", "text_sha256")}
+
+    async def _asr_source(self, record, a):
+        try:
+            if record["status"] == "pending":
+                async with self.asr_lock:
+                    work = self._spawn(asyncio.to_thread(self.asr, a))
+                    self._asr_workers.add(work)
+                    work.add_done_callback(self._asr_workers.discard)
+                    text = await asyncio.shield(work)
+                if not isinstance(text, str):
+                    raise ValueError("Invalid ASR result")
+                raw = text.encode("utf-8")
+                if len(raw) > QUERY_BYTES:
+                    record["status"] = "unavailable"
+                else:
+                    record.update(text=text, text_sha256=hashlib.sha256(raw).hexdigest(),
+                                  status="complete" if text.strip() else "empty")
+                    if not text.strip():
+                        record.update(text="", text_sha256=hashlib.sha256(b"").hexdigest())
+            if record["status"] == "complete":
+                text = record["text"]
+                pieces = [text[i:i + 384] for i in range(0, len(text), 384)]
+                if len(pieces) > 16:
+                    record.update(status="unavailable", text="", text_sha256=hashlib.sha256(b"").hexdigest())
+                else:
+                    record["piece_count"] = len(pieces)
+                    start, end = record["source"]["voiced_range"]
+                    for i, piece in enumerate(pieces):
+                        if self.closed:
+                            return
+                        await self.send({"type": "session.input_transcript.delta", "delta": piece,
+                                         "start_ms": start * 1000 // 16000, "end_ms": (end * 1000 + 15999) // 16000,
+                                         "query_evidence": self._query_envelope(source=record["source"], piece_index=i,
+                                         piece_count=len(pieces), text_sha256=record["text_sha256"])})
+        except asyncio.CancelledError:
+            record.update(status="cancelled", text="", piece_count=0, text_sha256=hashlib.sha256(b"").hexdigest())
+            raise
+        except Exception:
+            # No provider detail/customer text in ordinary logs.
+            record.update(status="failed", text="", piece_count=0, text_sha256=hashlib.sha256(b"").hexdigest())
+        finally:
+            if not self.closed:
+                await self.send({"type": "session.input_transcript.completed",
+                                 "query_evidence": self._query_envelope(**self._source_result(record))})
+
+    def _capture_query(self):
+        self._cut_user()
+        ids = tuple(dict.fromkeys((*self._query_response, *self._query_unbound)))
+        self._query_response, self._query_unbound = (), []
+        return ids, {"input_samples": self.input_samples, "input_frames": self.input_frames,
+                     "asr_samples": self.asr_samples}
+
+    async def _delegate_query(self, e):
+        call = e.get("call_id")
+        task_text = (e.get("arguments") or {}).get("task")
+        try:
+            valid_task = isinstance(task_text, str) and len(task_text.encode("utf-8")) <= 4096
+        except UnicodeError:
+            valid_task = False
+        if (not isinstance(call, str) or not 0 < len(call) <= 128
+                or not all(33 <= ord(c) <= 126 for c in call) or not valid_task):
+            await self.error("invalid_value", "Invalid bounded delegation.")
+            return
+        signature = hashlib.sha256(task_text.encode("utf-8")).hexdigest()
+        if call in self._query_calls:
+            if self._query_calls[call][0] != signature:
+                await self.error("invalid_value", "Conflicting engine call identity.")
+            return
+        if len(self._query_calls) >= 32:
+            await self.error("invalid_value", "Query delegation capacity exhausted.")
+            return
+        did = "item_" + uuid.uuid4().hex[:16]
+        self._query_calls[call] = (signature, did)
+        ids, horizon = e.get("_query_boundary") or self._capture_query()
+        records = [self._sources[sid] for sid in ids if sid in self._sources]
+        status = "unavailable"
+        if records and len(records) == len(ids) and not self._query_overflow:
+            tasks = [r["task"] for r in records]
+            _, pending = await asyncio.wait(tasks, timeout=QUERY_WAIT_S)
+            status = "timeout" if pending else next((r["status"] for r in records
+                         if r["status"] not in ("complete", "empty")), "complete-through-input-horizon")
+        if self.closed:
+            return
+        if any(sid not in self._sources for sid in ids):
+            status = "unavailable"
+        text = "".join(r["text"] for r in records) if status == "complete-through-input-horizon" else ""
+        if status == "complete-through-input-horizon" and not text.strip():
+            status = "empty"
+        snapshot = self._query_envelope(delegation_id=did, status=status,
+                    authority="asr-only; not semantic-commit", input_horizon=horizon,
+                    sources=[self._source_result(r) for r in records],
+                    query={"text": text, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()} if text else None)
+        if len(json.dumps(snapshot, ensure_ascii=False).encode("utf-8")) > QUERY_BYTES - 256:
+            snapshot.update(status="unavailable", query=None, sources=[])
+        self.deleg[did] = {"call_id": call, "chunks": [], "timer": None, "task": task_text, "t0": time.monotonic()}
+        event = {"type": "session.delegation.created", "offset_ms": self.timeline_ms,
+                 "delegation": {"id": did, "type": "delegation", "target": "client", "task": task_text,
+                                "query_evidence": snapshot}}
+        if len(json.dumps(event, ensure_ascii=False).encode("utf-8")) > QUERY_BYTES - 128:
+            snapshot.update(status="unavailable", query=None, sources=[])
+        await self.send(event)
+        log.info("session %s delegation %s query_status=%s sources=%d", self.id, did, snapshot["status"], len(ids))
 
     def _playing(self) -> bool:
         return bool(self.play) or self.play_buf.size > 0
@@ -527,11 +764,13 @@ class LiveSession:
 
     def _cut_user(self) -> asyncio.Task | None:
         """Close the user's segment (a reply or a delegation just started) and transcribe it."""
+        if self.query_evidence:
+            return self._cut_query_source()
         if self.asr_task is not None and not self.asr_task.done():
             return self.asr_task
         if not self.user_audio:
             return None
-        a = np.concatenate(self.user_audio); t0 = self.user_t0 or self.timeline_ms
+        a = np.concatenate(self.user_audio); t0 = self.user_t0 if self.user_t0 is not None else self.timeline_ms
         self.user_audio, self.user_t0 = [], None
         fr = a[: a.size // 320 * 320].reshape(-1, 320)
         voiced = np.flatnonzero(np.sqrt((fr ** 2).mean(1)) > 0.01) if fr.size else np.zeros(0, int)
@@ -566,6 +805,9 @@ class LiveSession:
                 if rid != self.cur_rid or rid not in self.resp:
                     self.cur_rid = rid
                     task = self._cut_user()
+                    if self.query_evidence:
+                        self._query_response = tuple(self._query_unbound)
+                        self._query_unbound.clear()
                     prev = self.last_text.rstrip()
                     lead = ("。" if self.lang == "zh" else ". ") if prev and prev[-1] not in "。！？.!?，,～…" else ""
                     self.resp[rid] = {"text": lead, "released": 0, "audio_s": 0.0, "played_s": 0.0, "start_ms": None, "done": False, "asr": task}
@@ -585,11 +827,15 @@ class LiveSession:
                     self.resp[rid]["done"] = True
                 if rid == self.cur_rid:
                     self.cur_rid = None
+                if self.query_evidence:
+                    self._query_response = ()
             elif t == "cancel":
                 self._drop_playback("barge-in (engine)")
             elif t == "tool_call":
                 if e.get("name") != "delegate":
                     log.warning("ignoring call to unknown tool %s", e.get("name")); continue
+                if self.query_evidence and e.get("call_id") not in self._query_calls:
+                    e = dict(e, _query_boundary=self._capture_query())
                 self._spawn(self._delegate(e))           # never block the audio path while the transcript finishes
             elif t == "error":
                 log.warning("session %s engine: %s", self.id, e.get("message"))
@@ -599,6 +845,8 @@ class LiveSession:
     async def _delegate(self, e: dict) -> None:
         if self.closed:
             return
+        if self.query_evidence:
+            return await self._delegate_query(e)
         if self.mario is not None:
             if e["call_id"] in self._mario_calls:
                 return  # internally owned engine-call replay: never recommit
@@ -702,14 +950,20 @@ class LiveSession:
             tasks.add(self.asr_task)
         tasks.discard(caller)
         for task in tasks:
-            task.cancel()
+            if task not in self._asr_workers:
+                task.cancel()
         try:
             try:
                 if self.mario is not None:
                     await self.mario.close()
             finally:
                 if tasks:
-                    await asyncio.gather(*tasks, return_exceptions=True)
+                    if self.query_evidence:
+                        _, pending = await asyncio.wait(tasks, timeout=QUERY_WAIT_S)
+                        if pending:
+                            raise TimeoutError("Owned ASR/Live work remains pending after close budget.")
+                    else:
+                        await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             try:
                 await self.ws.send(json.dumps({"type": "session.closed", "reason": reason, "event_id": "ev_" + uuid.uuid4().hex[:12],

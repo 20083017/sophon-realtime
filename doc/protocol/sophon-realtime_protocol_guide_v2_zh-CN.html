@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sophon-Realtime 协议学习指南</title><style>:root {color-scheme:light; --ink:#162f3b;--sub:#435764;--line:#d4dddc;--green:#0c6356;--bg:#f7f8f4;--font:Inter,"Segoe UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",Arial,Helvetica,sans-serif;--mono:"IBM Plex Mono",Consolas,"Liberation Mono",monospace;}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.62 var(--font);-webkit-font-smoothing:antialiased}
+a{color:var(--green);text-decoration-thickness:1px;text-underline-offset:.17em}a:hover{color:#133f67}a:focus-visible,button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #c88629;outline-offset:3px}
+.skip{position:absolute;left:-500px}.skip:focus{left:20px;top:15px;z-index:8;background:white;padding:8px 18px}
+.page{max-width:1420px;margin:0 auto;display:grid;grid-template-columns:228px minmax(0,1fr);column-gap:clamp(32px,4.6vw,78px);padding:0 clamp(20px,4.6vw,66px) 5rem}
+aside{align-self:start;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding:2rem 0 2rem 2px}aside h2,.mobile-nav summary{font-size:.82rem;letter-spacing:.055em;color:var(--sub);font-weight:700}aside h2{margin:0 0 .7rem}
+nav ol{list-style:none;margin:0;padding:0}nav li{margin:0}nav a{display:flex;gap:12px;color:var(--sub);border-left:3px solid var(--line);padding:7px 7px 7px 12px;font-size:.9rem;line-height:1.4;text-decoration:none}nav a:hover,nav a[aria-current=location]{background:#e9f1ec;border-left-color:var(--green);color:#064c40}nav .num{font:12px/1.7 var(--mono);color:#698076}
+main{min-width:0}header{padding:clamp(36px,5vw,70px) 0 20px;border-top:5px solid var(--green)}h1{font:600 clamp(2.6rem,4.2vw,4.15rem)/1.02 "Source Sans 3",var(--font);letter-spacing:-.048em;max-width:17ch;margin:0 0 20px;text-wrap:balance}header .lead{font-size:clamp(1.1rem,1.5vw,1.28rem);line-height:1.55;max-width:62ch;color:var(--ink)}header .scope{font-size:.91rem;line-height:1.62;color:var(--sub);padding:13px 17px;background:#eaf0eb;border-left:3px solid #759c88;border-radius:2px;max-width:none}
+section{margin:0;padding:28px 0 18px;border-top:1px solid var(--line)}section h2{font-size:clamp(1.65rem,2.5vw,2.15rem);letter-spacing:-.035em;line-height:1.18;margin:0 0 1rem}h3{font-size:1.32rem;line-height:1.25;margin:2rem 0 .75rem;letter-spacing:-.025em}p{margin:.9rem 0;max-width:80ch}li p{margin:.3em 0}main ol{padding-left:1.6rem}main ol li{padding-left:4px;margin:.65rem 0}
+code{font: .87em/1.45 var(--mono);overflow-wrap:anywhere;background:#e9eeeb;border-radius:3px;padding:.08em .27em}pre{background:#18343d;color:#f0f5f5;border:1px solid #294952;border-radius:8px;padding:16px 18px;overflow:auto;-webkit-overflow-scrolling:touch;tab-size:2}pre code{padding:0;background:transparent;color:inherit;font:13px/1.58 var(--mono);overflow-wrap:normal;white-space:pre}
+.table-scroll,.diagram-scroll{max-width:100%;overflow:auto;-webkit-overflow-scrolling:touch}.table-scroll{margin:1.15rem 0;border:1px solid var(--line);border-radius:7px;background:#fff}table{width:100%;border-collapse:collapse;font-size:.94rem;line-height:1.48}th,td{text-align:left;vertical-align:top;padding:11px 13px;border-bottom:1px solid #e0e6e3}thead th{background:#e6efea;color:#214f43;line-height:1.35}tbody tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:#fafbf9}td:first-child{font-weight:550}table code{font-size:.88em}
+figure{margin:1rem 0 1.3rem;border:1px solid #c3d2ce;border-radius:10px;background:white;overflow:hidden}figure svg{display:block;width:100%;height:auto;min-width:620px}figcaption{border-top:1px solid #d6e1dd;background:#f1f5f0;display:flex;align-items:center;gap:16px;justify-content:space-between;padding:9px 14px;color:#35554b;font-size:.9rem;font-weight:600}
+button{font:600 13px/1.2 var(--font);color:var(--green);border:1px solid #a6bbb1;background:#fbfdfb;border-radius:5px;cursor:pointer;padding:7px 11px}button:hover{background:#e0ebe4}button[hidden]{display:none}
+.mobile-nav{display:none}.end{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.87rem}
+dialog{border:1px solid #8da99e;border-radius:12px;width:min(1220px,96vw);max-width:96vw;max-height:94vh;background:var(--bg);color:var(--ink);padding:0;box-shadow:0 20px 75px #081e3148}dialog::backdrop{background:#0e2634aa}.viewer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid var(--line)}.viewer-head strong{font-size:1rem}.viewer-pane{max-height:78vh;overflow:auto}.viewer-pane img{display:block;width:100%;min-width:840px;height:auto}
+@media(max-width:990px){.page{grid-template-columns:185px minmax(0,1fr);column-gap:24px;padding-inline:20px}nav a{font-size:.84rem}.table-scroll{font-size:.91rem}}
+@media(max-width:790px){.page{display:block;padding:0 18px 3rem}aside{display:none}.mobile-nav{display:block;margin:0 0 1rem}.mobile-nav summary{cursor:pointer;list-style-position:inside;padding:.6rem .2rem}.mobile-nav nav{background:#edf2ee;padding:8px}header{padding:29px 0 10px}header .scope{font-size:.88rem}section{padding:20px 0 14px}table{min-width:560px}figure svg{min-width:670px}pre{padding:13px}figcaption{font-size:.84rem}}
+@media print{@page{size:A4;margin:14mm}body{background:white;font-size:10pt}.page{display:block;max-width:100%;padding:0}aside,.mobile-nav,.end,.zoom,dialog,.skip{display:none!important}header{padding:8px 0;border:0}h1{font-size:28pt}section{padding:10px 0}section h2{font-size:17pt}h3{font-size:14pt}h1,h2,h3,figcaption{break-after:avoid}figure,pre,tr{break-inside:avoid}figure svg{min-width:0}.table-scroll,.diagram-scroll,pre{overflow:visible}table{min-width:0;font-size:9pt}pre code{white-space:pre-wrap;overflow-wrap:anywhere;color:#142a37}pre{background:#f2f4f2}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+figure[data-figure=system-map] svg{min-width:910px}figure[data-figure=barge-flow] svg{min-width:790px}
+#system-overview + p,#barge-in-protocol + p{max-width:82ch}
+header .scope{margin-bottom:0}header{padding-bottom:14px}
+@media print{figure[data-figure=system-map] svg,figure[data-figure=barge-flow] svg{min-width:0}}</style></head><body><a class="skip" href="#content">跳到指南正文</a><div class="page"><aside><h2>目录</h2><nav aria-label="指南章节"><ol><li><a href="#system-overview"><span aria-hidden="true" class="num">↳</span>系统地图与模块</a></li><li><a href="#1-which-protocol-am-i-looking-at"><span aria-hidden="true" class="num">1</span>协议边界</a></li><li><a href="#2-follow-one-turn-on-the-client-connection"><span aria-hidden="true" class="num">2</span>一次客户端语音轮次</a></li><li><a href="#3-when-does-speech-to-speech-inference-begin"><span aria-hidden="true" class="num">3</span>S2S 推理</a></li><li><a href="#barge-in-protocol"><span aria-hidden="true" class="num">3a</span>播放期间的打断</a></li><li><a href="#4-a-vehicle-question-that-needs-a-tool"><span aria-hidden="true" class="num">4</span>车辆查询</a></li><li><a href="#5-control-messages-that-are-easy-to-misread"><span aria-hidden="true" class="num">5</span>控制消息</a></li><li><a href="#6-other-routes-and-camera-input"><span aria-hidden="true" class="num">6</span>其他路由与摄像头</a></li><li><a href="#7-read-the-source-in-this-order"><span aria-hidden="true" class="num">7</span>源码阅读顺序</a></li></ol></nav></aside><main id="content"><header><h1 id="sophon-realtime-protocol-study-guide">Sophon-Realtime 协议学习指南</h1><p class="lead"><strong>跟随一个问题：从麦克风到模型，再返回到扬声器。</strong> 贯穿全文的示例是“这款车后排能通风吗？”（“这个配置有后排通风吗？”）。使用系统地图来跟踪一次普通的语音轮次、一次用户打断，以及一个需要产品查询的问题。</p><p class="scope"><strong>范围。</strong> 本指南跟踪自托管的 Live 网关与 32B Tag 引擎，代码提交为 <code>e187202824738290d76dde27adb748fe3c14da6e</code>。Tag 插件声明版本为 1.6.2。其安装器将 vLLM 与 vLLM-Omni 固定到 0.30.0。示例均由源码还原。文中的时间要么是配置值，要么是明确标注的示意值。本指南不报告真实麦克风、GPU 或部署基准。 <a href="https://github.com/adventists-ai/sophon-realtime/tree/e187202824738290d76dde27adb748fe3c14da6e">仓库快照</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/pyproject.toml#L5">Tag 包</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/install.sh#L16">安装器</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-57652ed417188191b48d28d3c9642bb5_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">客户端/服务端推理图</a></p></header><details class="mobile-nav"><summary>目录</summary><nav aria-label="指南章节"><ol><li><a href="#system-overview"><span aria-hidden="true" class="num">↳</span>系统地图与模块</a></li><li><a href="#1-which-protocol-am-i-looking-at"><span aria-hidden="true" class="num">1</span>协议边界</a></li><li><a href="#2-follow-one-turn-on-the-client-connection"><span aria-hidden="true" class="num">2</span>一次客户端语音轮次</a></li><li><a href="#3-when-does-speech-to-speech-inference-begin"><span aria-hidden="true" class="num">3</span>S2S 推理</a></li><li><a href="#barge-in-protocol"><span aria-hidden="true" class="num">3a</span>播放期间的打断</a></li><li><a href="#4-a-vehicle-question-that-needs-a-tool"><span aria-hidden="true" class="num">4</span>车辆查询</a></li><li><a href="#5-control-messages-that-are-easy-to-misread"><span aria-hidden="true" class="num">5</span>控制消息</a></li><li><a href="#6-other-routes-and-camera-input"><span aria-hidden="true" class="num">6</span>其他路由与摄像头</a></li><li><a href="#7-read-the-source-in-this-order"><span aria-hidden="true" class="num">7</span>源码阅读顺序</a></li></ol></nav></details><section aria-labelledby="system-overview"><h2 id="system-overview">系统地图与模块契约</h2>
+<p>从左上角用户的麦克风开始。让音频穿过两个套接字，然后跟随语音模型的回复返回到扬声器。播放期间麦克风保持打开，因此同一句用户话语既可以打断旧回答，也可以为新回答提供音频。</p>
+<figure data-figure="system-map"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：系统地图 · 一次语音会话"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="system-map-name system-map-desc" viewBox="0 0 1200 779"><title id="system-map-name">系统地图 · 一次语音会话</title><desc id="system-map-desc">虚线边界区分客户端与服务端。麦克风音频从左到右穿过两个 WebSocket。在引擎内部，原生重叠检测器与 Tag 轮次控制将音频用于不同的决策。生成的音频从右到左返回扬声器。底部可选的一行展示应用与工具桥。</desc><defs><marker id="system-map-blue" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#175a8b"/></marker><marker id="system-map-green" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#08665c"/></marker><marker id="system-map-gold" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#8a531b"/></marker><marker id="system-map-grey" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#385461"/></marker></defs><rect x="0" y="0" width="1200" height="779" rx="0" fill="#fcfdfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="22" y="39" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#152f3d" text-anchor="start">从麦克风到模型再返回</text><text x="22" y="67" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#385461" text-anchor="start">先读麦克风行 →，再沿回复行 ← 返回。播放期间麦克风保持打开。</text><rect x="12" y="88" width="244" height="628" rx="12" fill="#f3f8fc" stroke="#175a8b" stroke-width="1.6" stroke-dasharray="9 7"/><rect x="347" y="88" width="841" height="628" rx="12" fill="#f1f8f4" stroke="#08665c" stroke-width="1.6" stroke-dasharray="9 7"/><text x="27" y="119" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#175a8b" text-anchor="start">客户端侧</text><text x="366" y="119" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#08665c" text-anchor="start">服务端侧</text><text x="28" y="151" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="700" fill="#152f3d" text-anchor="start">设备 / 应用</text><text x="370" y="151" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="700" fill="#152f3d" text-anchor="start">Live 网关</text><text x="766" y="151" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="700" fill="#152f3d" text-anchor="start">原生引擎 · vLLM-Omni + Tag</text><rect x="25" y="170" width="217" height="87" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="38" y="197" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#175a8b" text-anchor="start">麦克风</text><text x="38" y="221" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">采集单声道音频</text><text x="38" y="242" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">默认 24 kHz PCM16</text><rect x="366" y="170" width="288" height="87" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="379" y="197" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">音频输入 + 适配器</text><text x="379" y="221" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">解码，重采样至 16 kHz</text><text x="379" y="242" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">转发真实与静音样本</text><rect x="765" y="170" width="403" height="87" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="778" y="197" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">原生会话 / 服务端 VAD</text><text x="778" y="221" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">接收 float32 追加。检测语音起始</text><text x="778" y="242" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">在回复播放期间触发打断（barge-in）。</text><path d="M243 207 H364" fill="none" stroke="#175a8b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-blue)"/><text x="303" y="194" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" fill="#175a8b" text-anchor="middle">WS · 8780</text><path d="M655 207 H763" fill="none" stroke="#175a8b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-blue)"/><text x="710" y="194" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" fill="#175a8b" text-anchor="middle">WS · 8000</text><path d="M517 258 V289" fill="none" stroke="#385461" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-grey)"/><path d="M959 258 V289" fill="none" stroke="#385461" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-grey)"/><rect x="366" y="291" width="288" height="98" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="379" y="318" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">公共语音事件</text><text x="379" y="342" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">本地 VAD 开启用户条目。</text><text x="379" y="363" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">片段结束可触发 ASR（自动语音识别）。</text><rect x="25" y="291" width="217" height="98" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="38" y="318" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#175a8b" text-anchor="start">播放控制</text><text x="38" y="342" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">在 speech_started 时，</text><text x="38" y="363" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">停止已入队的旧音频。</text><path d="M365 339 H244" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-gold)"/><text x="303" y="326" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" fill="#8a531b" text-anchor="middle">起点</text><rect x="765" y="291" width="403" height="98" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="778" y="318" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">Tag 轮次控制器</text><text x="778" y="342" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">缓冲 20 ms 窗口。停顿后起草草稿。</text><text x="778" y="363" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">一次独立的单 token 检查可将其释放。</text><path d="M959 390 V420" fill="none" stroke="#385461" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-grey)"/><path d="M135 390 V420" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><text x="147" y="410" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="400" fill="#8a531b" text-anchor="start">本地停止</text><rect x="765" y="422" width="403" height="104" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="778" y="449" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">语音到语音各级处理阶段</text><text x="778" y="473" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">Thinker → 回复文本     Talker → 语音 token</text><text x="778" y="494" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">Code2Wav → 波形     Tag 释放音频</text><rect x="366" y="422" width="288" height="104" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="379" y="449" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">公共响应流</text><text x="379" y="473" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">映射 response 与 item ID。</text><text x="379" y="494" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">编码音频与转写增量。</text><rect x="25" y="422" width="217" height="104" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="38" y="449" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#175a8b" text-anchor="start">扬声器队列</text><text x="38" y="473" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">解码、调度、播放。</text><text x="38" y="494" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">记录实际听到的内容。</text><path d="M764 476 H655" fill="none" stroke="#08665c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-green)"/><text x="710" y="463" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" fill="#08665c" text-anchor="middle">PCM16</text><path d="M365 476 H244" fill="none" stroke="#08665c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#system-map-green)"/><text x="303" y="463" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" fill="#08665c" text-anchor="middle">增量</text><text x="368" y="563" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#8a531b" text-anchor="start">当模型请求工具时</text><path d="M939 527 V581" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><text x="925" y="556" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="400" fill="#8a531b" text-anchor="middle">调用</text><path d="M1092 582 V528" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><text x="1101" y="556" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="400" fill="#8a531b" text-anchor="start">后续回复</text><rect x="765" y="583" width="403" height="104" rx="9" fill="#fffaf0" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="778" y="610" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#8a531b" text-anchor="start">原生工具桥</text><text x="778" y="634" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">发布工具调用。接收结果与 speak 标志。</text><text x="778" y="655" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">Tag 可生成语音后续回复。</text><rect x="366" y="583" width="288" height="104" rx="9" fill="#fffaf0" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="379" y="610" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#8a531b" text-anchor="start">函数调用处理器</text><text x="379" y="634" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">轮询工具桥。对外暴露 call_id。</text><text x="379" y="655" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">在 response.create 之后提交结果。</text><rect x="25" y="583" width="217" height="104" rx="9" fill="#fffaf0" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="38" y="610" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#8a531b" text-anchor="start">应用工具处理器</text><text x="38" y="634" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">执行查询。</text><text x="38" y="655" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">可由 Mario 实现。</text><path d="M365 616 H244" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><path d="M244 653 H365" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><text x="303" y="606" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#8a531b" text-anchor="middle">调用</text><text x="303" y="678" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#8a531b" text-anchor="middle">结果</text><path d="M764 616 H655" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><path d="M655 653 H764" fill="none" stroke="#8a531b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#system-map-gold)"/><text x="710" y="606" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#8a531b" text-anchor="middle">通过轮询调用</text><text x="710" y="678" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" fill="#8a531b" text-anchor="middle">HTTP POST</text><text x="21" y="748" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="400" fill="#385461" text-anchor="start">两个套接字都使用 /v1/realtime。端口用于区分监听方。工具处理器可运行在独立的应用后端上。</text></svg></div><figcaption><span>系统地图 · 一次语音会话</span><button type="button" class="zoom" aria-label="放大 系统地图 · 一次语音会话" hidden>放大</button></figcaption></figure>
+<h3 id="what-crosses-each-boundary">每个边界上通过什么</h3>
+<div class="table-scroll" tabindex="0" aria-label="可滚动协议表格"><table>
+
+<thead>
+<tr class="header">
+<th>归属方与边界</th>
+<th>输入或请求</th>
+<th>模块内部的工作</th>
+<th>输出与接收方</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>设备 ↔︎ Live 网关 · 公共 WebSocket，示例端口 <strong>8780</strong></td>
+<td>网关发送 <code>session.created</code>。设备发送 <code>session.update</code>，随后重复发送 <code>input_audio_buffer.append</code> 承载 base64 音频。默认 PCM 为 24 kHz 单声道 PCM16。</td>
+<td>设备在调度助手输出的同时采集麦克风输入。已下载的音频由其播放器管理。</td>
+<td>网关返回 <code>session.updated</code>、输入语音事件、回复音频/转写增量以及 <code>response.done</code>。设备解码音频、排队播放，并在被打断时丢弃旧音频。</td>
+</tr>
+<tr class="even">
+<td>网关输入 → 适配器 · 本地调用</td>
+<td>每个被接受的客户端追加都会被解码并重采样为单声道 16 kHz 数组。</td>
+<td>在常规路由上网关调用 <code>_vad(a)</code>，然后 <code>engine.send_audio(a)</code>。本地 VAD 为客户端标记语音。片段结束时，可选的 ASR 会转写缓冲的片段。</td>
+<td>语音通知与符合条件的转写会发送到公共套接字。即使安静时适配器也会收到样本。若数据包停止，网关的空闲循环可以直接向适配器送入零样本。</td>
+</tr>
+<tr class="odd">
+<td>适配器 ↔︎ 原生引擎 · 第二个 WebSocket，示例端口 <strong>8000</strong></td>
+<td>适配器打开自己的会话，配置 <code>server_vad</code>，并发送 <code>input_audio_buffer.append</code> 使用 <code>format:"pcm_f32le"</code> 和 <code>sample_rate_hz:16000</code>.</td>
+<td>vLLM-Omni 处理重叠与活动生成。适配器解码原生音频，并将音频、文本与终止通知放入其本地事件队列。</td>
+<td>网关读取该队列，分配公共 response/item ID，并以协商好的设备格式发出音频。两个套接字都使用 <code>/v1/realtime</code>；通过监听方与会话区分它们。</td>
+</tr>
+<tr class="even">
+<td>Tag 轮次控制器 → stage 0 · 本地缓冲加内部 HTTP 检查</td>
+<td>有声与静音的窗口不断累积。一次检查会向以下端点发送当前话语的 WAV、一个四选一问题和可选的最近助手措辞： <code>POST /v1/chat/completions</code>.</td>
+<td>Stage 0 生成一个 token；Tag 对各选项分数做归一化。控制器可以等待、批准回复，或请求一次 backchannel 续接。</td>
+<td>结果保留在轮次控制内部。客户端看到的是已释放的回复输出。其麦克风追加没有逐包对应的模型响应。</td>
+</tr>
+<tr class="odd">
+<td>Tag → Thinker → Talker → Code2Wav · 进程内模型请求与各级交接</td>
+<td>一次回复会使用渲染好的提示词、音频数组与采样率、保留的历史，以及配置好的音色/工具。</td>
+<td>Thinker 生成文本或工具提议。Talker 将可朗读文本转为语音 token。Code2Wav 生成波形块。一次推测性回复可能已经有音频在等待释放。</td>
+<td>已释放的语音与转写经适配器和网关返回。可用的草稿可直接释放。如有需要则重新生成。</td>
+</tr>
+<tr class="even">
+<td>Tag 桥 ↔︎ 网关 ↔︎ 应用 · 回环 HTTP 与公共 WebSocket</td>
+<td>网关轮询 <code>GET /bridge/{key}/events</code> 以获取提议的工具调用。在 direct-function 路由上，应用会收到名称、参数与 <code>call_id</code>.</td>
+<td>应用可以将调用转给 Mario 做领域查询。业务状态与执行规则由应用自己提供。</td>
+<td>应用返回 <code>function_call_output</code> ，使用相同的 <code>call_id</code>，然后发送 <code>response.create</code>。网关向以下端点 POST： <code>/bridge/{key}/result</code>；Tag 可生成语音后续回复。</td>
+</tr>
+</tbody>
+</table></div>
+<p>direct-function 一行假设 BackOffice 委派已禁用。另一种 GPT-Live 客户端协议与支持视觉的原生路由见 <a href="#6-other-routes-and-camera-input">其他路由与摄像头输入</a>. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L283">网关输入与控制</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">适配器与工具桥</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L912">Tag 请求构造器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/pipeline.py#L13">各级定义</a></p>
+<h3 id="the-same-session-in-four-situations">同一会话的四种情形</h3>
+<div class="table-scroll" tabindex="0" aria-label="可滚动协议表格"><table>
+
+<thead>
+<tr class="header">
+<th>用户的感受</th>
+<th>系统在做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>没人说话时房间是安静的。</td>
+<td>真实的静音数据包或网关的填充让输入持续流动。没有待处理的话语或排队的后续回复时，不会每两秒自动回复一次。</td>
+</tr>
+<tr class="even">
+<td>用户正在说话，然后停顿。</td>
+<td>Tag 缓冲这句话。在默认停顿路径上，累计 300 ms 语音与 50 ms 静音后草稿达到条件。累计 200 ms 静音时，一次独立的结束检查达到条件。网关 500 ms 的语音停止阈值服务于另一个目的。 <a href="#3-when-does-speech-to-speech-inference-begin">停顿检查点</a></td>
+</tr>
+<tr class="odd">
+<td>Sophon 正在回答，用户保持安静。</td>
+<td>引擎流式输出已释放的音频。生成结束后设备仍可继续播放。麦克风全程可用。</td>
+</tr>
+<tr class="even">
+<td>用户压过回答说话。</td>
+<td>设备可以切掉旧队列，原生引擎可以停止旧输出，Tag 则评估新的话语。那个 <a href="#barge-in-protocol">打断 trace</a> 展示了哪些证据属于哪个模块。</td>
+</tr>
+</tbody>
+</table></div>
+</section><section aria-labelledby="1-which-protocol-am-i-looking-at"><h2 id="1-which-protocol-am-i-looking-at">1. 我看的是哪个协议？</h2><figure data-figure="wire"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：两个 WebSocket 与一个 HTTP 工具桥"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 332" role="img" aria-labelledby="wire-name wire-desc"><title id="wire-name">两个 WebSocket 与一个 HTTP 工具桥</title><desc id="wire-desc">展厅设备通过 8780 端口连接网关。第二个 WebSocket 到达 8000 端口上的 Tag 引擎。工具调用与结果使用 8700 端口的内部 HTTP 桥。</desc><defs><marker id="wire-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="wire-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="wire-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="wire-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="332" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><rect x="20" y="19" width="245" height="286" rx="9" fill="#f2f7fb" stroke="#245d83" stroke-width="1.6" stroke-dasharray="7 5"/><rect x="367" y="19" width="532" height="286" rx="9" fill="#f0f7f3" stroke="#086758" stroke-width="1.6" stroke-dasharray="7 5"/><text x="38" y="47" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#245d83" text-anchor="start">客户端侧</text><text x="384" y="47" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#086758" text-anchor="start">服务端侧</text><text x="38" y="81" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#132f3b" text-anchor="start">展厅设备</text><text x="39" y="126" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#132f3b" text-anchor="start">麦克风采集</text><text x="39" y="186" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#132f3b" text-anchor="start">扬声器播放</text><text x="39" y="255" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#415965" text-anchor="start">线上默认格式</text><text x="39" y="279" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">24 kHz 有符号 PCM16</text><rect x="388" y="63" width="199" height="152" rx="8" fill="white" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="403" y="94" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#132f3b" text-anchor="start">Live 网关</text><text x="403" y="122" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" fill="#415965" text-anchor="start">8780/v1/realtime</text><text x="403" y="169" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#415965" text-anchor="start">解码 / 重采样</text><text x="403" y="193" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#415965" text-anchor="start">编码回复音频</text><rect x="682" y="63" width="198" height="152" rx="8" fill="white" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="696" y="94" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#132f3b" text-anchor="start">Tag 引擎</text><text x="696" y="122" font-family="DejaVu Sans Mono, monospace" font-size="14" font-weight="400" fill="#415965" text-anchor="start">8000/v1/realtime</text><text x="696" y="169" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#415965" text-anchor="start">16 kHz float32 输入</text><text x="696" y="193" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#415965" text-anchor="start">PCM16 音频输出</text><path d="M225 139 H385" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#wire-blue)"/><path d="M590 139 H678" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#wire-blue)"/><path d="M388 185 H224" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#wire-teal)"/><path d="M682 185 H590" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#wire-teal)"/><text x="310" y="124" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">音频输入</text><text x="310" y="172" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#086758" text-anchor="middle">回复输出</text><path d="M485 215 V261 H675" fill="none" stroke="#415965" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#wire-slate)"/><rect x="680" y="237" width="199" height="49" rx="8" fill="white" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="779" y="259" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#415965" text-anchor="middle">HTTP 工具桥</text><text x="779" y="278" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="400" fill="#415965" text-anchor="middle">127.0.0.1:8700</text><text x="493" y="248" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" fill="#415965" text-anchor="start">轮询 / 提交</text></svg></div><figcaption><span>两个 WebSocket 与一个 HTTP 工具桥</span><button type="button" class="zoom" aria-label="放大 两个 WebSocket 与一个 HTTP 工具桥" hidden>放大</button></figcaption></figure><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>边界</th>
+<th>示例部署中的端点</th>
+<th>上面通过什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>展厅设备 ↔︎ Live 网关</td>
+<td>WebSocket <code>ws://HOST:8780/v1/realtime</code></td>
+<td>JSON 会话事件、base64 麦克风音频块、流式回复音频与转写、函数调用与结果。这是下文的主要客户端协议。</td>
+</tr>
+<tr class="even">
+<td>Live 网关 ↔︎ 原生引擎</td>
+<td>WebSocket <code>ws://127.0.0.1:8000/v1/realtime</code></td>
+<td>一个 <strong>第二个会话</strong>，由适配器创建。适配器发送归一化后的 16 kHz 音频与引擎设置，并接收引擎音频、文本与生命周期事件。直连引擎的客户端必须遵守这一原生契约。</td>
+</tr>
+<tr class="odd">
+<td>Tag 控制器 ↔︎ 推理各级</td>
+<td>内部模型请求；当前轮次分类器还使用 <code>POST /v1/chat/completions</code></td>
+<td>控制器把缓冲的音频打包成单 token 轮次问题或回复生成请求。只有回复需要语音生成各级。</td>
+</tr>
+<tr class="even">
+<td>Live 网关 ↔︎ 原生工具桥</td>
+<td>回环 HTTP。示例端口 <code>8700</code> 对应引擎端口 <code>8000</code></td>
+<td>网关轮询模型提议的调用、提交工具结果，并排队精确语音。音频继续在 WebSocket 上传输。</td>
+</tr>
+<tr class="odd">
+<td>GPT-Live 应用 ↔︎ Live 网关</td>
+<td>WebSocket <code>ws://HOST:8780/v1/live/sessions</code></td>
+<td>另一种客户端协议，使用 <code>session.start</code>, <code>session.input_audio.append</code>与委派 ID。仓库中自带的网关浏览器演示使用该路由。</td>
+</tr>
+<tr class="even">
+<td>基于文件的 S2S 客户端 ↔︎ 引擎</td>
+<td>HTTP <code>POST /v1/chat/completions</code></td>
+<td>Tag 示例上传完整 WAV，并以服务器发送事件（SSE）流式返回文本/音频。这是研究单次回复的便捷方式。</td>
+</tr>
+</tbody>
+</table></div><p><strong>解读 trace 之前，先看清监听进程与端口。</strong> 前两行的两个 WebSocket 都名为 <code>/v1/realtime</code>。上面的端口是示例默认值。项目还文档化了托管 API 与其他模型构建。下文详细的 VAD 时序与各级交接适用于所选的自托管 Tag 路径。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/start_live.sh#L15">网关启动器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py#L185">网关路由</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">引擎适配器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/client_example.py#L9">HTTP 示例</a></p></section><section aria-labelledby="2-follow-one-turn-on-the-client-connection"><h2 id="2-follow-one-turn-on-the-client-connection">2. 在客户端连接上跟踪一个轮次</h2><p>设备负责麦克风采集与扬声器播放。Live 网关负责公共 WebSocket 会话。Tag 负责是否回答的决策。下面展示一次典型的纯音频交互。ASR、音频与工具异步运行，因此它们的事件可能交错。</p><figure data-figure="exchange"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：线上的一次麦克风轮次"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 505" role="img" aria-labelledby="exchange-name exchange-desc"><title id="exchange-name">线上的一次麦克风轮次</title><desc id="exchange-desc">会话建立与音频输入从客户端经网关传到 Tag。Tag 在轮次决策后释放音频。音频增量与终止事件返回客户端。</desc><defs><marker id="exchange-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="exchange-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="exchange-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="exchange-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="505" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><rect x="23" y="16" width="196" height="42" rx="8" fill="#e6f0f7" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="121" y="43" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#245d83" text-anchor="middle">展厅客户端</text><path d="M121 60 V487" fill="none" stroke="#a8bcc1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><rect x="367" y="16" width="196" height="42" rx="8" fill="#e4f2ed" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="465" y="43" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#086758" text-anchor="middle">Live 网关</text><path d="M465 60 V487" fill="none" stroke="#a8bcc1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><rect x="702" y="16" width="196" height="42" rx="8" fill="#e4f2ed" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="800" y="43" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#086758" text-anchor="middle">Tag 引擎</text><path d="M800 60 V487" fill="none" stroke="#a8bcc1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><text x="293.0" y="85" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">session.created</text><path d="M465 92 H121" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/><text x="293.0" y="124" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">session.update</text><path d="M121 131 H465" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-blue)"/><text x="632.5" y="150" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">session.update</text><path d="M465 157 H800" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-blue)"/><text x="632.5" y="184" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">session.created</text><path d="M800 191 H465" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/><text x="293.0" y="215" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">session.updated</text><path d="M465 222 H121" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/><rect x="28" y="239" width="864" height="81" rx="8" fill="#edf3f7" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="42" y="262" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="start">麦克风保持打开时</text><path d="M121 267 V318" fill="none" stroke="#a8bcc1" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M465 267 V318" fill="none" stroke="#a8bcc1" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><path d="M800 267 V318" fill="none" stroke="#a8bcc1" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><text x="293.0" y="289" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">input_audio_buffer.append</text><path d="M121 296 H465" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-blue)"/><text x="632.5" y="302" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">16 kHz float32 追加</text><path d="M465 309 H800" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-blue)"/><rect x="626" y="334" width="267" height="40" rx="8" fill="#f8eedb" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="760" y="360" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#865014" text-anchor="middle">起草并检查轮次</text><text x="632.5" y="394" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">释放的音频与文本</text><path d="M800 401 H465" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/><text x="293.0" y="433" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">response.output_audio.delta</text><path d="M465 440 H121" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/><text x="293.0" y="471" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">response.done</text><path d="M465 478 H121" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#exchange-teal)"/></svg></div><figcaption><span>线上的一次麦克风轮次</span><button type="button" class="zoom" aria-label="放大 线上的一次麦克风轮次" hidden>放大</button></figcaption></figure><p><strong>1 · 配置会话。</strong> 打开网关套接字后，接收 <code>session.created</code>。发送一个 <code>session.update</code> 并等待 <code>session.updated</code> 或 <code>error</code>。在该网关上，第一次 update 会初始化原生引擎会话。一个示意的客户端请求如下：</p><pre class="json" tabindex="0"><code>{
+  "type": "session.update",
+  "event_id": "evt_setup_01",
+  "session": {
+    "instructions": "你是展厅语音助手。用简短、自然的中文回答。",
+    "audio": {
+      "input": {"format": {"type": "audio/pcm", "rate": 24000}},
+      "output": {"format": {"type": "audio/pcm", "rate": 24000}}
+    }
+  }
+}</code></pre><p><strong>2 · 持续发送麦克风音频。</strong> 网关默认 PCM 格式为 24 kHz 单声道、有符号小端 PCM16，同时支持 8 kHz 的 G.711 μ-law 与 A-law。每次追加携带 base64 音频字节。网关解码协商好的格式并重采样到 16 kHz。在正常收听模式下，它运行本地 VAD，同时转发音频（包括静音样本）。不可打断的精确语音轮次有单独的缓冲行为。</p><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>同样 20 ms 的音频</th>
+<th>在设备 → 网关连接上</th>
+<th>在网关 → 引擎连接上</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base64 之前的样本与字节数</td>
+<td>480 样本 × 2 字节 = <strong>960 字节</strong> 24 kHz PCM16 下</td>
+<td>320 样本 × 4 字节 = <strong>1,280 字节</strong> 16 kHz float32 下</td>
+</tr>
+<tr class="even">
+<td>消息形态</td>
+<td><code>{"type":"input_audio_buffer.append","audio":"&lt;base64 PCM16&gt;"}</code></td>
+<td><code>{"type":"input_audio_buffer.append","audio":"&lt;base64 float32&gt;","format":"pcm_f32le","sample_rate_hz":16000}</code></td>
+</tr>
+</tbody>
+</table></div><p>尖括号字符串描述需要提供的二进制负载。20 ms 是 Tag 的 <strong>分析窗口</strong>。客户端可以把样本合并成更大的数据包。如果一次追加送来 100 ms，引擎要等该追加到达后才能看到其中的 5 个窗口。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L118">网关解码器与格式</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L283">音频输入处理器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">原生适配器线上格式</a></p><p><strong>3 · 读取响应的同时保持麦克风打开。</strong> 用下表解读客户端日志：</p><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>网关 → 客户端事件</th>
+<th>应用如何处理它</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>input_audio_buffer.speech_started</code></td>
+<td>识别用户条目。播放客户端可以在真正被打断时停止已排队的助手音频。</td>
+</tr>
+<tr class="even">
+<td><code>input_audio_buffer.speech_stopped</code>, <code>input_audio_buffer.committed</code></td>
+<td>标记网关的声学片段边界。随后 ASR 可以转写该片段。Tag 可以更早做出自己的轮次决策。</td>
+</tr>
+<tr class="odd">
+<td><code>conversation.item.input_audio_transcription.completed</code></td>
+<td>如果 ASR 可用且启用了输入转写，即可收到用户转写。Thinker 已经直接收到用户的音频。</td>
+</tr>
+<tr class="even">
+<td><code>response.created</code>, <code>response.output_item.added</code>, <code>response.content_part.added</code></td>
+<td>开始跟踪助手响应及其内容。</td>
+</tr>
+<tr class="odd">
+<td><code>response.output_audio.delta</code>, <code>response.output_audio_transcript.delta</code></td>
+<td>解码每个音频 <code>delta</code> （使用协商好的输出格式）并入队播放。转写文本单独追加。</td>
+</tr>
+<tr class="even">
+<td><code>response.output_audio.done</code>, <code>response.output_item.done</code>, <code>response.done</code></td>
+<td>结束该流/条目并检查 <code>response.status</code>。设备播放可能仍有缓冲的音频。原生取消可能在这里表现为 <code>completed</code>。参见 <a href="#barge-in-protocol">打断 trace</a>.</td>
+</tr>
+<tr class="odd">
+<td><code>error</code></td>
+<td>检查 <code>error.code</code>, <code>message</code>，以及触发事件的 <code>event_id</code> （若有）。关闭公共 WebSocket 会销毁该 Realtime 会话。</td>
+</tr>
+</tbody>
+</table></div><p>请区分 <code>session.id</code>, <code>response_id</code>, <code>item_id</code>，以及 <code>call_id</code> 。它们分别标识一个会话、一次生成、一个条目和一次工具调用。网关的响应 ID 与原生引擎的响应 ID 可能不同。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L491">网关事件构造</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">适配器事件转译</a></p></section><section aria-labelledby="3-when-does-speech-to-speech-inference-begin"><h2 id="3-when-does-speech-to-speech-inference-begin">3. 语音到语音（S2S）推理何时开始？</h2><p>32B 模型在停顿期间有两个任务。 <strong>回复请求回答“该说什么”，轮次检查回答“现在是否可以开口”。</strong> 两者都可以使用同一段缓冲的用户音频。但它们的提示词、输出与下游开销不同。</p><figure data-figure="model"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：两个请求可以使用同一段缓冲话语"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 322" role="img" aria-labelledby="model-name model-desc"><title id="model-name">两个请求可以使用同一段缓冲话语</title><desc id="model-desc">回复生成请求使用对话上下文，可以产出被暂存的音频。单 token 的结束检查使用完整话语与一个四选一问题。其决策可以释放草稿或继续等待。</desc><defs><marker id="model-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="model-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="model-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="model-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="322" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><rect x="18" y="25" width="182" height="258" rx="8" fill="#e6f0f7" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="33" y="58" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#245d83" text-anchor="start">话语缓冲</text><path d="M37 109 v6" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M46 108 v8" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M55 100 v24" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M64 92 v40" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M73 99 v26" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M82 89 v46" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M91 101 v22" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M100 94 v36" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M109 88 v48" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M118 105 v14" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M127 97 v30" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M136 104 v16" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M145 108 v8" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M154 110 v4" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M163 110 v4" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M172 110 v4" fill="none" stroke="#245d83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="34" y="166" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#415965" text-anchor="start">用户音频</text><text x="34" y="190" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#415965" text-anchor="start">加上尾部静音</text><text x="34" y="214" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#415965" text-anchor="start">以请求时刻为准</text><path d="M201 151 H224 V82 H246" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#model-blue)"/><path d="M224 151 V226 H246" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#model-blue)"/><rect x="247" y="25" width="367" height="118" rx="8" fill="white" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="265" y="54" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#132f3b" text-anchor="start">我该说什么？</text><text x="265" y="85" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">音频 + 指令 + 历史 + 工具</text><text x="265" y="119" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="start">Thinker → Talker → Code2Wav</text><rect x="247" y="171" width="367" height="112" rx="8" fill="white" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="265" y="200" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#132f3b" text-anchor="start">现在可以开口了吗？</text><text x="265" y="230" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">音频 + 轮次问题 + 最近措辞</text><text x="265" y="260" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#865014" text-anchor="start">Thinker → 一个字母与分数</text><path d="M615 83 H700" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#model-teal)"/><path d="M615 225 H710 V157" fill="none" stroke="#865014" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#model-amber)"/><text x="660" y="70" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#086758" text-anchor="middle">草稿</text><text x="663" y="211" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#865014" text-anchor="middle">决策</text><rect x="703" y="36" width="197" height="114" rx="8" fill="#e4f2ed" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="719" y="68" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#086758" text-anchor="start">暂存或释放</text><text x="719" y="98" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">若被接受，流式输出</text><text x="719" y="123" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">回复音频。</text><text x="248" y="308" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">若用户继续说话，丢弃过期的草稿与检查。</text></svg></div><figcaption><span>两个请求可以使用同一段缓冲话语</span><button type="button" class="zoom" aria-label="放大 两个请求可以使用同一段缓冲话语" hidden>放大</button></figcaption></figure><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>操作</th>
+<th>默认路径上的触发条件</th>
+<th>实际输入</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>监听与缓冲</td>
+<td>音频到达</td>
+<td>服务端分析帧。Tag 以 20 ms 窗口读取归一化后的 16 kHz 单声道 float32，并连同前导段一起保留话语开头。</td>
+<td>一段不断增长的话语和一个静音计数器。普通连续语音可以被缓冲，无需每个数据包都触发一次回复。</td>
+</tr>
+<tr class="even">
+<td>普通静音草稿</td>
+<td>至少 <strong>300 ms 语音</strong> 和 <strong>50 ms 累计静音</strong>，在调度允许时</td>
+<td>当前话语音频（含至今的停顿）、系统指令、保留的历史，以及启用的工具 schema。受支持的原生视觉路由还可以提供一张合格的图像。</td>
+<td>Stage 0 起草回复。语音各级此时就可以生成音频。输出先暂存，等待轮次决策。</td>
+</tr>
+<tr class="odd">
+<td>轮次检查</td>
+<td>首次满足条件于 <strong>200 ms 累计静音</strong>，之后如有需要再有检查点</td>
+<td>一个 <strong>整段当前话语的最新快照</strong>，内部编码为 16 kHz PCM16 WAV，外加一个四选一问题，以及可用时的最近助手措辞。该内部 HTTP 请求只索取一个带对数概率的文本 token。</td>
+<td>给出 finished（说完）、unfinished（未说完）、backchannel（附和）与 hesitation/wait（犹豫/等待）的分数。控制器使用 finished 与 backchannel 分数。该检查不产生任何语音回答。</td>
+</tr>
+<tr class="even">
+<td>释放或重新生成</td>
+<td>finished 分数达到适用阈值，或 fallback 达到条件</td>
+<td>仍可释放的草稿可以直接复用。若无法释放，新的回复将使用累积的音频与常规回复上下文。</td>
+<td>已释放的音频与转写流向客户端。</td>
+</tr>
+<tr class="odd">
+<td>用户继续或打断</td>
+<td>停顿期间有声音频回归，或与播放重叠</td>
+<td>继续说下去会延长话语并改变其生成计数。真正的更正会成为修改后回答的输入。被识别为附和的短音则可以改用早前的用户音频与助手前缀，恢复被打断的回复。</td>
+<td>过期的检查与未释放的草稿会被丢弃。播放期间，打断可以在下一个回答之前切断语音。</td>
+</tr>
+</tbody>
+</table></div><p><strong>各语音阶段分别收到什么。</strong> Stage 0 即 <strong>Thinker</strong>，消费组装好的提示词与音频，生成回复文本、表达标签或工具提议。交接时会从可朗读内容中移除工具标记，并为 Stage 1 重新分词。Stage 1 即 <strong>Talker</strong>，利用音色信息把文本转为语音 token。Stage 2 即 <strong>Code2Wav</strong>，把语音 token 与音色条件转换为波形块。适配器解码引擎的 PCM16 输出，网关再转换为设备选择的输出格式。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L362">轮次检查器与请求构造器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/pipeline.py#L13">三阶段流水线</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/proc.py#L131">各级交接</a></p><h3 id="the-payload-changes-at-the-model-boundary">负载在模型边界处变化</h3><p>在 <strong>200 ms 检查</strong>时，服务端构造一个内部 HTTP 请求。下面是简化后的请求形态。提示词构造器提供完整指令与打乱的字母选项，服务端再填入真实 WAV 字节与已加载的模型 ID。</p><pre class="json" tabindex="0"><code>{
+  "model": "&lt;loaded model ID&gt;",
+  "modalities": ["text"],
+  "max_tokens": 1,
+  "logprobs": true,
+  "messages": [{
+    "role": "user",
+    "content": [
+      {"type": "text", "text": "&lt;turn question and four labeled choices&gt;"},
+      {"type": "input_audio", "input_audio": {"format": "wav", "data": "&lt;base64 of the current utterance including its pause&gt;"}}
+    ]
+  }]
+}</code></pre><p>这里 <code>modalities:["text"]</code> 选择的是 <strong>输出</strong>。请求中仍然包含 <strong>音频输入</strong>。对于普通草稿，插件改为准备一个进程内模型请求，包含渲染好的聊天提示词、 <code>multi_modal_data["audio"]</code> 其中包含音频数组及其采样率，以及音色/语言信息。早前的轮次可以提供更早的音频、助手文本或音频，以及工具结果。最新的音频条目是当前用户的话语。已释放且可复用的草稿会直接走向播放，无需再用轮次检查提示词生成语音。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L197">内部检查请求</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L912">普通回复构造器</a></p><h3 id="a-worked-pause-with-actual-request-boundaries">一个带真实请求边界的停顿实例</h3><p>假设“这款车后排能通风吗？”需要一秒说完。假设对齐的 20 ms 数据包持续到达，且控制器可以自由调度。下面的分数仅为示意。</p><figure data-figure="pause"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：停顿检查点与 finished 阈值"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 281" role="img" aria-labelledby="pause-name pause-desc"><title id="pause-name">停顿检查点与 finished 阈值</title><desc id="pause-desc">一条时间轴从静音开始处起算。若之前至少有 300 ms 语音，则 50 ms 后草稿达到条件。200、350、500、800、1300 和 2000 ms 处的检查点对应逐级降低的 finished 阈值。</desc><defs><marker id="pause-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="pause-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="pause-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="pause-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="281" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="25" y="35" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#132f3b" text-anchor="start">用户停顿以来累计的静音</text><text x="25" y="66" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="start">示意用的 20 ms 数据包。草稿在 60 ms 观测点首次达到条件。</text><path d="M80 147 H862" fill="none" stroke="#245d83" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><path d="M100 145 V105 H152" fill="none" stroke="#865014" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="160" y="111" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#865014" text-anchor="start">50 ms 草稿阈值</text><text x="80" y="177" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="400" fill="#415965" text-anchor="middle">0</text><circle cx="80" cy="147" r="4" fill="#415965"/><circle cx="158.0" cy="147" r="5" fill="#245d83"/><path d="M158.0 153 V161" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="158.0" y="179" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">0.20 s</text><text x="158.0" y="202" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.95</text><circle cx="216.5" cy="147" r="5" fill="#245d83"/><path d="M216.5 153 V197" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="216.5" y="215" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">0.35 s</text><text x="216.5" y="238" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.85</text><circle cx="275.0" cy="147" r="5" fill="#245d83"/><path d="M275.0 153 V161" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="275.0" y="179" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">0.50 s</text><text x="275.0" y="202" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.70</text><circle cx="392.0" cy="147" r="5" fill="#245d83"/><path d="M392.0 153 V197" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="392.0" y="215" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">0.80 s</text><text x="392.0" y="238" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.50</text><circle cx="587.0" cy="147" r="5" fill="#245d83"/><path d="M587.0 153 V161" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="587.0" y="179" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">1.30 s</text><text x="587.0" y="202" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.35</text><circle cx="860.0" cy="147" r="5" fill="#245d83"/><path d="M860.0 153 V197" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray=""/><text x="860.0" y="215" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#132f3b" text-anchor="middle">2.00 s</text><text x="860.0" y="238" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#245d83" text-anchor="middle">≥0.25</text><rect x="21" y="245" width="878" height="25" rx="4" fill="#edf2ef" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="32" y="263" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#415965" text-anchor="start">每个蓝色数值是最低 finished 分数。在 2.0 s 处，fallback 也可以释放符合条件的轮次。</text></svg></div><figcaption><span>停顿检查点与 finished 阈值</span><button type="button" class="zoom" aria-label="放大 停顿检查点与 finished 阈值" hidden>放大</button></figcaption></figure><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>收到的静音时长</th>
+<th>可能发生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>20、40、60 ms</strong></td>
+<td>到 60 ms 时已越过 50 ms 草稿阈值。一次回复可以静默启动。若一次只来一个 100 ms 数据包，同样的机会要等该数据包到达才首次出现。</td>
+</tr>
+<tr class="even">
+<td><strong>200 ms</strong></td>
+<td>一次新检查收到整个问题加上约 200 ms 的尾部静音。示意分数 0.80 低于 0.95。草稿继续暂存。</td>
+</tr>
+<tr class="odd">
+<td><strong>350 ms 检查点</strong></td>
+<td>后续检查收到整个问题及其更长的停顿。0.88 的分数超过 0.85。由于数据包、20 ms 窗口与请求调度都是离散的，首次满足条件的观测可能晚于 350 ms。</td>
+</tr>
+<tr class="even">
+<td><strong>如果用户在释放前补充“我说的是另一款”</strong></td>
+<td>旧草稿与过期检查作废。后续请求会包含更正内容。</td>
+</tr>
+<tr class="odd">
+<td><strong>如果回复被接受后用户保持沉默</strong></td>
+<td>轮次缓冲与计时器重置。同一句话不会每两秒产生新的 fallback。</td>
+</tr>
+</tbody>
+</table></div><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>配置的停顿检查点</th>
+<th>0.20 s</th>
+<th>0.35 s</th>
+<th>0.50 s</th>
+<th>0.80 s</th>
+<th>1.30 s</th>
+<th>2.00 s</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>最低 finished 分数</td>
+<td>0.95</td>
+<td>0.85</td>
+<td>0.70</td>
+<td>0.50</td>
+<td>0.35</td>
+<td>0.25</td>
+</tr>
+</tbody>
+</table></div><p>最后一个检查点与 fallback 共用 2.0 s 时刻。符合条件的待定轮次可以释放，无需等待最后一次检查成功。backchannel 恢复与可选的短音抑制有各自的条件。这些值描述的是调度行为，不能预测首次出声延迟，也不表示对某个业务操作的同意。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L362">缓冲、检查与 fallback</a></p><h3 id="three-vad-decisions-and-one-idle-feed">三个 VAD 决策与一个空闲馈送</h3><figure data-figure="idle"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：静音样本从哪里来"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 236" role="img" aria-labelledby="idle-name idle-desc"><title id="idle-name">静音样本从哪里来</title><desc id="idle-desc">客户端持续发送静音麦克风数据包时，网关 VAD 与引擎都能看到它们。在数据包间隙，超过 300 ms 未收到客户端音频后，网关会直接向引擎插入 100 ms 的零块。</desc><defs><marker id="idle-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="idle-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="idle-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="idle-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="236" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="137.5" y="34" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#415965" text-anchor="middle">设备输入</text><text x="460.5" y="34" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#415965" text-anchor="middle">Live 网关</text><text x="798.5" y="34" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#415965" text-anchor="middle">Tag 引擎</text><rect x="23" y="56" width="229" height="65" rx="8" fill="#e4f2ed" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="137.5" y="82" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="middle">静音麦克风数据包</text><text x="137.5" y="106" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">持续到达</text><rect x="328" y="56" width="265" height="65" rx="8" fill="#e4f2ed" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="460.5" y="82" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="middle">运行本地 VAD</text><text x="460.5" y="106" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">并转发样本</text><rect x="699" y="56" width="199" height="65" rx="8" fill="#e4f2ed" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="798.5" y="82" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="middle">统计其后的静音</text><text x="798.5" y="106" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">一个进行中的话语</text><path d="M252 89 H325" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#idle-teal)"/><path d="M594 89 H696" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#idle-teal)"/><rect x="23" y="147" width="229" height="65" rx="8" fill="#e6f0f7" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="137.5" y="173" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#245d83" text-anchor="middle">客户端停止</text><text x="137.5" y="197" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">发送数据包</text><rect x="328" y="147" width="265" height="65" rx="8" fill="#e6f0f7" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="460.5" y="173" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#245d83" text-anchor="middle">间隔 &gt;300 ms → 注入</text><text x="460.5" y="197" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">每 tick 100 ms 零样本</text><rect x="699" y="147" width="199" height="65" rx="8" fill="#e6f0f7" stroke="#cedbdb" stroke-width="1.6" stroke-dasharray=""/><text x="798.5" y="173" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#245d83" text-anchor="middle">把填充的</text><text x="798.5" y="197" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#415965" text-anchor="middle">音频计为输入</text><path d="M252 180 H325" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#idle-blue)"/><path d="M594 180 H696" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4" marker-end="url(#idle-blue)"/></svg></div><figcaption><span>静音样本从哪里来</span><button type="button" class="zoom" aria-label="放大 静音样本从哪里来" hidden>放大</button></figcaption></figure><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>归属方</th>
+<th>决策</th>
+<th>所跟踪路由的默认值或设置</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Live 网关</td>
+<td>告知设备语音何时开始/停止，并为 ASR 切分音频</td>
+<td>默认能量检测器使用 20 ms 帧，300 ms 有声证据后开始，500 ms 静音后停止。网关也可以改用其可选的 Silero 检测器。</td>
+</tr>
+<tr class="even">
+<td>vLLM-Omni 引擎</td>
+<td>新语音重叠时打断活动生成</td>
+<td>Live 适配器请求原生 <code>server_vad</code>，阈值 0.50、最短语音 250 ms、静音 500 ms、前缀填充 300 ms。Tag 部署提供 Silero 模型。</td>
+</tr>
+<tr class="odd">
+<td>Tag 插件</td>
+<td>测量用户的停顿，用于起草与轮次检查</td>
+<td>一个独立的自适应能量检测器在连续 5 个 20 ms 有声音窗后开启片段。静音窗口推进停顿时钟。普通轮次检查要求至少 120 ms 累计语音；推测性草稿要求更高，为 300 ms。</td>
+</tr>
+<tr class="even">
+<td>Live 网关空闲输入馈送</td>
+<td>客户端停止发送数据包时，让原生引擎继续收到音频</td>
+<td>会话开启期间，约每 100 ms 检查一次。超过 <strong>300 ms 未收到客户端数据包</strong>，发送 <strong>1,600 个零样本</strong> 直接送入引擎。每块提供 100 ms 输入。该路径绕过网关的本地 VAD。</td>
+</tr>
+</tbody>
+</table></div><p><strong>静音数据包与缺失数据包产生的 trace 不同。</strong> 有静音麦克风数据包时，网关与引擎都能看到样本。若语音结束后数据包立即停止，第一个零块贡献 100 ms 引擎静音，第二个使其达到 200 ms。第一个块不会补记之前的数据包间隙。排队的工具后续回复可以在静音输入期间运行。既没有话语也没有待处理工作时，静音输入本身不会产生语音轮次。网关 500 ms 的停止事件与 Tag 200 ms 的首次检查相互独立。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L377">网关 VAD 与空闲馈送</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">原生会话建立</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L362">Tag 控制器</a></p></section><section aria-labelledby="barge-in-protocol"><h2 id="barge-in-protocol">Sophon 说话时的打断</h2>
+<p>假设 Sophon 已经在说“The front seats have ventilation…”，而用户说“我问的是后排”（“I meant the rear seats”）。旧回答可能还在服务端生成中，也可能已生成完毕、音频还排在设备队列里。这两种情况下，设备是唯一能立即让自己已调度的播放音频静音的组件。</p>
+<figure data-figure="barge-flow"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：打断 · 设备、引擎与下一轮次"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="barge-flow-name barge-flow-desc" viewBox="0 0 1000 547"><title id="barge-flow-name">打断 · 设备、引擎与下一轮次</title><desc id="barge-flow-desc">当用户语音与可听见的输出重叠时，网关与引擎各自独立检测起点。播放器在本地丢弃旧音频。引擎可以取消活动输出。Tag 估计被打断的前缀，并决定是回答一次更正，还是为一次附和生成续接。</desc><defs><marker id="barge-flow-blue" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#175a8b"/></marker><marker id="barge-flow-green" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#08665c"/></marker><marker id="barge-flow-gold" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#8a531b"/></marker><marker id="barge-flow-grey" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 Z" fill="#385461"/></marker></defs><rect x="0" y="0" width="1000" height="547" rx="0" fill="#fcfdfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="20" y="36" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" fill="#152f3d" text-anchor="start">旧回答播放时用户开口</text><text x="20" y="64" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="400" fill="#385461" text-anchor="start">同一路麦克风音频到达两个检测器，两者的判定可能以任意顺序到达。</text><rect x="20" y="82" width="960" height="48" rx="9" fill="#e8f1f6" stroke="#b9cdd7" stroke-width="1.6" stroke-dasharray=""/><text x="500" y="113" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#175a8b" text-anchor="middle">设备 → Live 网关：input_audio_buffer.append · 网关 → 原生引擎：float32 追加</text><path d="M250 131 V159" fill="none" stroke="#175a8b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#barge-flow-blue)"/><path d="M750 131 V159" fill="none" stroke="#175a8b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#barge-flow-blue)"/><rect x="20" y="161" width="464" height="108" rx="9" fill="#f1f7fb" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="33" y="188" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#175a8b" text-anchor="start">网关 + 设备</text><text x="33" y="212" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">本地能量 VAD 看到足够的有声音频（约 300 ms）。</text><text x="33" y="233" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">speech_started 标识新的用户条目。播放器</text><text x="33" y="254" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">停止设备上已入队的旧助手音频。</text><rect x="516" y="161" width="464" height="108" rx="9" fill="#f0f7f3" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="529" y="188" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">原生引擎</text><text x="529" y="212" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">重叠满足条件时，原生 server_vad 触发截断。</text><text x="529" y="233" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">引擎可以取消活动输出并推进其</text><text x="529" y="254" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">epoch，从而丢弃过期输出。</text><path d="M748 270 V298" fill="none" stroke="#08665c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#barge-flow-green)"/><rect x="20" y="300" width="960" height="77" rx="9" fill="#f5f4ed" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="36" y="328" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#152f3d" text-anchor="start">Tag 记录估计已说出的前缀，并聆听重叠的话语。</text><text x="36" y="354" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">用户停顿后，Tag 决定是回答新轮次还是继续旧回复。</text><path d="M250 378 V405" fill="none" stroke="#08665c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#barge-flow-green)"/><path d="M750 378 V405" fill="none" stroke="#08665c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#barge-flow-green)"/><rect x="20" y="407" width="464" height="97" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="33" y="434" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#08665c" text-anchor="start">“我说的是后排。”</text><text x="33" y="458" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">实质性更正可以产生新回答</text><text x="33" y="479" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">依据更正后的音频与保留的历史。</text><rect x="516" y="407" width="464" height="97" rx="9" fill="white" stroke="#aebfc5" stroke-width="1.6" stroke-dasharray=""/><text x="529" y="434" font-family="Arial,Helvetica,sans-serif" font-size="20" font-weight="700" fill="#8a531b" text-anchor="start">“嗯嗯。”</text><text x="529" y="458" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">当 backchannel 条件满足时，生成其余内容</text><text x="529" y="479" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">依据之前的问题与估计的前缀。</text><text x="22" y="531" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="400" fill="#385461" text-anchor="start">释放前被打断的暂存草稿路径更简单：直接丢弃。没有已播出的音频需要停止。</text></svg></div><figcaption><span>打断 · 设备、引擎与下一轮次</span><button type="button" class="zoom" aria-label="放大 打断 · 设备、引擎与下一轮次" hidden>放大</button></figcaption></figure>
+<h3 id="follow-the-interruption-across-the-two-sockets">跨两个套接字跟踪这次打断</h3>
+<div class="table-scroll" tabindex="0" aria-label="可滚动协议表格"><table>
+
+<thead>
+<tr class="header">
+<th>看哪里</th>
+<th>信号或操作</th>
+<th>如何解读</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 · 设备 → 网关</td>
+<td>继续发送普通的 <code>input_audio_buffer.append</code> ，即使在助手播放期间。</td>
+<td>打断始于麦克风样本。在这条公共路由上，用户无需发送显式取消即可被声学检测到。</td>
+</tr>
+<tr class="even">
+<td>2 · 网关 → 设备</td>
+<td>本地能量 VAD 发出 <code>input_audio_buffer.speech_started</code> ，在其有声证据设置之后（默认 300 ms）。字段包括 <code>item_id</code> 和 <code>audio_start_ms</code>.</td>
+<td>它标识 <strong>新的用户条目</strong> 及其在网关输入时间轴上的起点。如果助手条目仍在播放，客户端可以停止其调度的声音、清空排队的数据块，并忽略该旧响应的后续数据块。该字段是输入侧时间戳；播放器测量的是自己的输出位置。</td>
+</tr>
+<tr class="odd">
+<td>3 · 原生引擎</td>
+<td>适配器请求了 Silero <code>server_vad</code> ，阈值 0.50、最短语音 250 ms、静音 500 ms、前缀填充 300 ms。在 <code>barge_in_on_speech</code>下，满足条件的重叠可以打断活动生成或未完成的播放。</td>
+<td>vLLM-Omni 在适用处取消旧工作并推进会话 epoch，以过滤过期输出。引擎与网关的起点检查相互独立，阈值不会相加；旧回答被切断时，用户的更正可能还在传入中。</td>
+</tr>
+<tr class="even">
+<td>4 · 原生 WebSocket → 适配器 → 公共 WebSocket</td>
+<td>在 0.30.0 duplex 框架中，内部 <code>audio.cancelled</code> 会被映射为线上事件。对于开放响应，其终止 <code>response.done</code> 带有 <code>response.status:"cancelled"</code>。对于已完成但已发送音频尚未提交的响应，该映射可以发出 <code>output_audio_buffer.cleared</code> ，而不再发终止事件。</td>
+<td>适配器把原生 <code>done.status</code> 带入其队列。公共网关的普通 <code>done</code> 分支调用 <code>_finish(r)</code>，其默认值为 <code>completed</code>。其适配器还有一个处理器，用于处理 <strong>字面的</strong> 原生 <code>audio.cancelled</code>；该分支走独立路径，可以把开放的公共响应标记为 <code>cancelled</code>。适配器没有处理原生 <code>output_audio_buffer.cleared</code>的分支。单看公共终止状态无法判断用户听到了什么。</td>
+</tr>
+<tr class="odd">
+<td>5 · Tag 历史与下一个请求</td>
+<td>Tag 可以根据经过时间、已生成音频时长与可用文本估计已说出的前缀。它可以把旧助手条目标记为被打断。下一个轮次决策使用重叠的用户音频。</td>
+<td>对于更正，新回答可以在下一个被接受的停顿之后产生。如果 Tag 发现自己回答得太早，它可以把之前的用户音频与补充内容合并。简短的附和确认有各自的受保护恢复路径，见下文。</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L418">网关起点与播放器契约</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L682">公共终止处理</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L95">适配器事件读取器</a> · <a href="https://pypi.org/project/vllm-omni/0.30.0/#files">原生框架 0.30.0</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L388">Tag 历史截断</a></p>
+<h3 id="a-trace-that-can-otherwise-look-contradictory">一个看似矛盾的 trace</h3>
+<p>下面各行展示了跨多个日志的一种可能 trace，标识符与时间均为示例。播放器动作属于应用行为。公共起点与原生取消之间的相对顺序可能变化。</p>
+<div class="table-scroll" tabindex="0" aria-label="可滚动协议表格"><table>
+
+<thead>
+<tr class="header">
+<th>观察者</th>
+<th>所选字段或本地观察</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>公共套接字，旧助手回复</td>
+<td><code>response.output_audio.delta</code> 携带 <code>response_id:"resp_A"</code> 和 <code>item_id:"asst_A"</code>。设备缓冲的音频多于已播放的。</td>
+</tr>
+<tr class="even">
+<td>公共套接字，新的用户语音</td>
+<td><code>{"type":"input_audio_buffer.speech_started","item_id":"user_B","audio_start_ms":2840}</code></td>
+</tr>
+<tr class="odd">
+<td>设备播放日志</td>
+<td>应用在 <code>asst_A</code> 输出到 640 ms 时停止并清空其余部分。2,840 ms 的输入起点与 640 ms 的播放位置使用不同的时钟。</td>
+</tr>
+<tr class="even">
+<td>原生套接字，若旧生成仍未关闭</td>
+<td><code>{"type":"response.done","response":{"id":"native_A","status":"cancelled"}}</code> （所选字段）。</td>
+</tr>
+<tr class="odd">
+<td>公共套接字，普通终止路径</td>
+<td><code>{"type":"response.done","response":{"id":"resp_A","status":"completed"}}</code> （所选字段）。这可能与本地播放切断同时存在。</td>
+</tr>
+<tr class="even">
+<td>公共套接字，更正被接受后</td>
+<td>一个新的 <code>response.created</code> 与新的音频增量属于关于后排的回答。请在新的 response/item ID 下继续播放。</td>
+</tr>
+</tbody>
+</table></div>
+<p>上报播放游标的客户端可以发送 <code>{"type":"conversation.item.truncate","item_id":"asst_A","content_index":0,"audio_end_ms":640}</code>。受检网关会回显 <code>conversation.item.truncated</code> 并带上这些字段。它不会把该偏移应用到 Tag 历史。其公共 <code>response.cancel</code> 和 <code>output_audio_buffer.clear</code> 处理器不执行任何动作。有用的设备 trace 应连同两个 ID 一起记录最后本地播放的样本或时间戳。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L339">公共控制处理器</a></p>
+<h3 id="what-happens-after-the-cut">切断之后会发生什么？</h3>
+<div class="table-scroll" tabindex="0" aria-label="可滚动协议表格"><table>
+
+<thead>
+<tr class="header">
+<th>情形</th>
+<th>Tag 与播放行为</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>草稿释放前用户继续说话</td>
+<td>停顿后的有声音频使旧轮次检查作废，并丢弃暂存的草稿。用户没有听到该草稿的任何内容。</td>
+</tr>
+<tr class="even">
+<td>用户更正已释放的回复</td>
+<td>保留新音频。在一次符合条件的早期续接中， <code>SOPHON_MERGE_WINDOW</code> （默认自上次回复起 2.0 s）允许 Tag 合并之前与新的用户语音。否则按普通新轮次处理。该计时器度量的区间与 2.0 s 静音 fallback 不同。</td>
+</tr>
+<tr class="odd">
+<td>用户只说“嗯嗯” / “mm-hm”</td>
+<td>启用 <code>SOPHON_BC_RESUME</code> 后，一次普通检查要求记录的切断时间在 4.0 s 以内、用户语音少于 1.5 s，且 <code>P(backchannel) ≥ 0.50</code> 并大于 <code>P(finished)</code>。历史符合条件时，Tag 复用早前的用户音频与估计的助手前缀生成续接。客户端播放新生成的音频。</td>
+</tr>
+<tr class="even">
+<td>检查到达 fallback</td>
+<td>恢复分支允许切断时间早于 <code>BC_WINDOW + FALLBACK_S</code> （默认 6.0 s），并比较最近的 backchannel 分数与出现过的最高 finished 分数。可选的短音抑制可以优先。待定轮次只会被消费一次。</td>
+</tr>
+<tr class="odd">
+<td>应用请求了精确语音，带 <code>interruptible:false</code></td>
+<td>网关会暂存传入的用户样本，并向引擎发送等长的零样本。之后真实追加到达时，待响应结束且其估计播放时长加 300 ms 已过，网关再把暂存的样本经 VAD 与引擎重放。</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L388">Tag 合并与截断</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L471">backchannel 与 fallback 条件</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L901">续接请求</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L293">不可打断语音</a></p>
+<h3 id="the-other-gateway-route-owns-a-different-playback-queue">另一条网关路由拥有不同的播放队列</h3>
+<p>在默认公共 <strong><code>/v1/realtime</code></strong>上，设备可以在 <code>input_audio_buffer.speech_started</code>时切掉自己的队列。仓库自带的浏览器演示则连接 <strong><code>/v1/live/sessions</code></strong>。在该路由上，网关排队有音频时，一个网关检测器检查 20 ms 窗口。默认 <strong>200 ms 有声证据</strong>时，它可以丢弃服务端播放队列与缓冲样本，把响应标记为已丢弃，并把文本裁剪到已释放部分。其输出泵继续发送定速的 <code>session.output_audio.delta</code> 帧，其中可能包含静音。已交付给浏览器的样本仍可能播放。那个 200 ms 阈值度量的是 <strong>播放之上的语音</strong>；Tag 的 200 ms 结束检查度量的是 <strong>用户语音之后的静音</strong>. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py#L417">GPT-Live 打断检测器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py#L529">定速音频输出</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/static/index.html#L130">浏览器播放</a></p>
+<p>线上映射的原生框架源码位于 <code>vllm_omni/engine/duplex/session/runner.py</code> （<code>_barge_in_for_overlap</code>）， <code>session/emitter.py</code> （<code>emit</code>）与 <code>engine/duplex/realtime_events.py</code> （其中的 <code>audio.cancelled</code> 分支）。通过适配器读取器与公共网关处理器的离线重放，使用合成的原生事件与一个开放响应，确认了上文的三处事件映射。trace 中的用户话语与时间戳均为示意。端到端停止延迟与实际听到的音频需要设备播放 trace 才能确定。 <a href="https://pypi.org/project/vllm-omni/0.30.0/#files">锁定的框架发行包</a></p>
+</section><section aria-labelledby="4-a-vehicle-question-that-needs-a-tool"><h2 id="4-a-vehicle-question-that-needs-a-tool">4. 一个需要工具的车辆问题</h2><p>在 direct-function 示例中，假设 BackOffice 委派已禁用，且应用已注册一个示意用的 <code>lookup_vehicle_feature</code> 函数，位置在 <code>session.update.tools</code>。名称、配置 ID 与示例结果都是固定数据。Mario 可以在客户端的工具处理器背后实现该查询。</p><figure data-figure="lookup"><div class="diagram-scroll" tabindex="0" aria-label="可滚动图示：工具结果返回到语音会话"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 264" role="img" aria-labelledby="lookup-name lookup-desc"><title id="lookup-name">工具结果返回到语音会话</title><desc id="lookup-desc">Sophon 提议一次函数调用。应用查询配置并发送带相同 call ID 的 function_call_output。网关将其刷入，Tag 构建语音后续回复。更新的轮次可以取代该事实。</desc><defs><marker id="lookup-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#245d83"/></marker><marker id="lookup-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#086758"/></marker><marker id="lookup-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#865014"/></marker><marker id="lookup-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#415965"/></marker></defs><rect x="0" y="0" width="920" height="264" rx="8" fill="#fbfcfa" stroke="none" stroke-width="1.6" stroke-dasharray=""/><rect x="27" y="16" width="196" height="39" rx="8" fill="#e4f2ed" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="125" y="42" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="middle">Tag 引擎</text><path d="M125 57 V245" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><rect x="362" y="16" width="196" height="39" rx="8" fill="#e4f2ed" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="460" y="42" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#086758" text-anchor="middle">Live 网关</text><path d="M460 57 V245" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><rect x="696" y="16" width="196" height="39" rx="8" fill="#e6f0f7" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="794" y="42" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#245d83" text-anchor="middle">应用 / Mario</text><path d="M794 57 V245" fill="none" stroke="#a8bcc1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/><text x="292.5" y="79" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">通过 HTTP 轮询提出工具</text><path d="M125 85 H460" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#lookup-teal)"/><text x="627.0" y="102" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#086758" text-anchor="middle">函数名 + arguments + call_id</text><path d="M460 108 H794" fill="none" stroke="#086758" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#lookup-teal)"/><rect x="663" y="118" width="233" height="32" rx="8" fill="#f8eedb" stroke="none" stroke-width="1.6" stroke-dasharray=""/><text x="779" y="140" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#865014" text-anchor="middle">解析配置并查询事实</text><text x="627.0" y="170" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">function_call_output + 相同 call_id</text><path d="M794 176 H460" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#lookup-blue)"/><text x="627.0" y="200" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">response.create</text><path d="M794 206 H460" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#lookup-blue)"/><text x="292.5" y="217" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#245d83" text-anchor="middle">以启用 speak 的方式 POST 结果</text><path d="M460 223 H125" fill="none" stroke="#245d83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="" marker-end="url(#lookup-blue)"/><text x="125" y="251" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" fill="#086758" text-anchor="middle">构建后续回复</text></svg></div><figcaption><span>工具结果返回到语音会话</span><button type="button" class="zoom" aria-label="放大 工具结果返回到语音会话" hidden>放大</button></figcaption></figure><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>步骤</th>
+<th>边界上通过什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1. Sophon 提议查询</td>
+<td>Tag 在原生工具桥上发布调用。网关轮询 <code>GET /bridge/{key}/events?wait=20</code> 并对外暴露 <code>response.function_call_arguments.done</code> ，带有 call ID、名称与 JSON 编码的 <strong>字符串</strong> 参数。</td>
+</tr>
+<tr class="even">
+<td>2. 应用处理请求</td>
+<td>解析 <code>arguments</code>，解析出正确的配置，并执行已批准的查询。配置缺失可能导致澄清提问。预约或其他写操作需要应用自己的授权与执行回执。</td>
+</tr>
+<tr class="odd">
+<td>3. 应用提供结果</td>
+<td>发送一个 <code>function_call_output</code> 条目，使用原来的 <code>call_id</code> 与一个字符串 <code>output</code>。然后发送 <code>response.create</code> 以刷入待处理的直接输出。</td>
+</tr>
+<tr class="even">
+<td>4. Sophon 说出回答</td>
+<td>网关把 <code>call_id</code>, <code>output</code>，以及 <code>speak</code> POST 到 <code>/bridge/{key}/result</code>。对于一批待处理结果，它为最后一个请求语音。Tag 依据历史与工具结果构建后续回复。用户无需重复问题。</td>
+</tr>
+</tbody>
+</table></div><p>按顺序的示意消息，每条 WebSocket 消息一个 JSON 对象。第一条是具有代表性的服务端事件，追踪字段已缩短。</p><pre class="jsonl" tabindex="0"><code>{"type":"response.function_call_arguments.done","response_id":"resp_1","item_id":"item_1","output_index":0,"call_id":"call_7","name":"lookup_vehicle_feature","arguments":"{\"trim_id\":\"demo_A\",\"feature\":\"rear_seat_ventilation\"}"}
+{"type":"conversation.item.create","item":{"type":"function_call_output","call_id":"call_7","output":"{\"status\":\"found\",\"supported\":true,\"source\":\"demo_spec_A\"}"}}
+{"type":"response.create"}</code></pre><p><strong>更正可能与查询赛跑。</strong> Tag 可以在推测性语音释放前发布提议的工具调用。在当前版本中，插件的结果处理器接受 <code>call_id</code> ，但会把结果追加到 <strong>最新历史条目</strong>，且普通网关刷入不会检查适配器的布尔返回值。对于 Mario 集成，在允许状态变更或语音结果之前，请关联原始话语、会话、轮次生成、调用与操作回执。如果用户换了车，请抑制旧事实。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L491">网关函数处理器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/bridge.py#L1">原生工具桥</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L1098">Tag 发布与结果绑定</a></p></section><section aria-labelledby="5-control-messages-that-are-easy-to-misread"><h2 id="5-control-messages-that-are-easy-to-misread">5. 容易误读的控制消息</h2><div class="table-scroll" tabindex="0" aria-label="可滚动参考表格"><table>
+<thead>
+<tr class="header">
+<th>公共 Realtime 输入</th>
+<th>受检网关的实际行为</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>input_audio_buffer.commit</code></td>
+<td>返回 <code>input_audio_buffer.committed</code>。该处理器不会发起原生 commit，也不会强制模型立即回复。</td>
+</tr>
+<tr class="even">
+<td><code>input_audio_buffer.clear</code></td>
+<td>清空网关的本地用户音频缓冲并确认。Tag 维护自己的话语与历史。</td>
+</tr>
+<tr class="odd">
+<td>普通 <code>conversation.item.create</code> 并带有文本</td>
+<td>可以返回 <code>conversation.item.created</code> 同时把该文本当作语音输入忽略。已实现的结果路径处理 <code>function_call_output</code>.</td>
+</tr>
+<tr class="even">
+<td>普通 <code>response.create</code></td>
+<td>跟踪一个响应并刷入待处理的工具输出。没有待处理输出时，普通语音仍遵循原生轮次检测。</td>
+</tr>
+<tr class="odd">
+<td><code>response.cancel</code> / <code>conversation.item.truncate</code></td>
+<td>显式取消的处理是空实现。truncate 会被确认。真正的声学打断与停止设备上已排队的音频是两个独立的操作。</td>
+</tr>
+<tr class="even">
+<td><code>response.create</code> 使用 <code>response.say</code></td>
+<td>把应用提供的文字加入会话音色队列。Tag 约束 Thinker 只能使用指定文本。带 <code>interruptible:false</code>时，网关会暂存主叫音频，并在精确语音之后重放。仅排队精确文本并不能抑制竞争的自动回复。</td>
+</tr>
+</tbody>
+</table></div><p>例如，Mario 可以用以下消息请求一次确认复述： <code>{"type":"response.create","response":{"say":"已收到您的试驾预约。","interruptible":true}}</code> <strong>，该消息应在</strong> 收到成功的预约回执之后发送。在 trace 中请把“被网关接受”、“附加到引擎历史”、“音频已流出”与“设备上已听到”当作各自独立的观察。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L283">公共控制处理器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L350">精确语音处理器</a></p></section><section aria-labelledby="6-other-routes-and-camera-input"><h2 id="6-other-routes-and-camera-input">6. 其他路由与摄像头输入</h2><p><strong>GPT-Live 委派。</strong> 连接到 <code>/v1/live/sessions</code>，发送 <code>session.start</code> 使用 <code>session.delegation.type="client"</code>，并等待 <code>session.started</code>。在以下消息中发送 base64 PCM16： <code>session.input_audio.append</code>；网关接受 16 或 24 kHz。接收 <code>session.output_audio.delta</code> 与转写事件。网关发出约 100 ms 的连续输出流，空闲时可能包含静音。这与 <strong>空闲输入馈送</strong>方向不同。对于委派任务，读取 <code>session.delegation.created.delegation.id</code> 并返回 <code>session.commentary.append</code> ，带上顶层 <code>delegation_id</code> 和 <code>content</code>。使用 <code>session.thinking.append</code> 提供背景上下文，用 <code>session.close</code> 结束会话。在这段代码中，commentary 的确认可能先于委派 ID 的校验。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py#L185">GPT-Live 处理器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/static/index.html#L112">浏览器客户端</a></p><p><strong>原生多模态输入。</strong> 在启用视觉的 Tag 部署上，原生引擎的 <code>input_audio_buffer.append</code> 可以携带 <code>video_frames</code> 与必需的音频并列。Tag 缓存第一帧合格画面，并可以把一张近期图像附加到普通回复；默认新鲜度窗口小于三秒。轮次分类器仍只基于音频。受检的 Live 适配器会构造一个全新的纯音频原生追加，因此在公共网关消息中添加摄像头字段并不能把图像送给 Tag。这对“这个按钮是做什么的？”很重要——仅有音频时无法确定是哪个按钮。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">适配器音频发送器</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L362">Tag 帧处理</a></p><p><strong>一次性 HTTP S2S。</strong> 在已有的 Tag 检出目录且引擎运行的情况下， <code>python tag/client_example.py --wav tag/examples/hello_zh.wav --out reply.wav</code> 可运行基于文件的推理。该示例从 <code>/v1/models</code>获取模型 ID，在 <code>input_audio</code> 消息中发送完整 base64 WAV，并请求 <code>stream:true</code> ，同时使用文本与音频模态。它读取 <code>data:</code> 事件，累积文本，并用音频文件读取器解码每个音频负载，最后写出 24 kHz WAV。用该示例研究模型 I/O；用 WebSocket trace 研究停顿处理、打断与连续麦克风输入。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/client_example.py#L9">参考客户端</a></p></section><section aria-labelledby="7-read-the-source-in-this-order"><h2 id="7-read-the-source-in-this-order">7. 按此顺序阅读源码</h2><ol type="1">
+<li><strong>一条客户端消息。</strong> 打开 <code>live/sophon_live/realtime.py</code>，找到 <code>on_event</code>，跟随 <code>input_audio_buffer.append</code> 经历解码、重采样、VAD 与 <code>engine.send_audio</code>。再找到 <code>_idle_feed</code> ，对比它的零样本去了哪里。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L283">公共网关</a></li>
+<li><strong>一条后端消息。</strong> 在 <code>adapters.py</code>，对比 <code>start</code>, <code>send_audio</code>, <code>_recv</code>，以及 <code>_poll</code>。识别两个 WebSocket 会话与带外 HTTP 桥。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L33">适配器</a></li>
+<li><strong>一个模型决策。</strong> 在 <code>duplex.py</code>，跟随 <code>prepare_append</code> → <code>_start_check</code> / <code>turn_prob_http</code> 对应“现在可以开口吗？”， <code>_payload</code> → <code>plan_append</code> 对应“我该说什么？”。找到 <code>_accept_reply</code> ，看看为什么无限静音不会让 fallback 不断重启。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L362">轮次控制器</a></li>
+<li><strong>一次可听见的回复。</strong> 阅读 <code>pipeline.py</code> 了解三个阶段，阅读 <code>proc.py</code> 了解它们的真实数据交接。回到网关的 <code>_engine_events</code> 和 <code>_finish</code> ，看看设备如何获得音频增量与终止状态。 <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/pipeline.py#L13">流水线</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/proc.py#L131">各级交接</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L491">输出事件</a></li>
+</ol><p><strong>复习练习。</strong> 对于“我想试驾……不，先看看配置”，在 trace 中标出四个时刻：推测性草稿、任意一次轮次检查、继续的语音，以及第一次释放的音频。正确的实现可以在更正之前就有模型活动，而用户只听到针对更正后请求的回答。如果涉及工具，还要定位它的 <code>call_id</code>、收到结果的历史条目，以及业务回执，然后才能把某个动作归因到该轮次。</p></section><p class="end"><a href="#content">回到顶部 ↑</a></p></main></div><dialog aria-labelledby="diagram-title"><div class="viewer-head"><strong id="diagram-title">图示</strong><button type="button">关闭</button></div><div class="viewer-pane"><img alt=""></div></dialog><script>
+for (const button of document.querySelectorAll('.zoom')) button.hidden=false;
+const dialog=document.querySelector('dialog'), image=dialog.querySelector('img');
+let lastTrigger=null, url='';
+for (const button of document.querySelectorAll('.zoom')) button.addEventListener('click',()=>{
+ const svg=button.closest('figure').querySelector('svg');
+ lastTrigger=button;
+ url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+ dialog.querySelector('strong').textContent=svg.querySelector('title').textContent;
+ image.alt=svg.querySelector('desc').textContent;image.src=url;
+ dialog.showModal();dialog.querySelector('button').focus();
+});
+dialog.querySelector('button').addEventListener('click',()=>dialog.close());
+dialog.addEventListener('close',()=>{image.removeAttribute('src');URL.revokeObjectURL(url);lastTrigger?.focus();});
+document.querySelectorAll('.mobile-nav a').forEach(a=>a.addEventListener('click',()=>document.querySelector('.mobile-nav').open=false));
+if('IntersectionObserver' in window){
+ const update=()=>{const heads=Array.from(document.querySelectorAll('main section h2'));const active=heads.filter(e=>e.getBoundingClientRect().top<=160).pop()||heads[0];for(const a of document.querySelectorAll('nav a')){if(a.hash==='#'+active.id)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')}};
+ let raf=false;addEventListener('scroll',()=>{if(!raf){raf=true;requestAnimationFrame(()=>{update();raf=false})}},{passive:true});update();
+}
+</script></body></html>

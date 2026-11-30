@@ -32,6 +32,7 @@ from vllm_omni.engine.duplex.plugin import (DefaultDuplexModelSessionState, Dupl
                                             DuplexRuntimeConfigError, PcmAppendBuffer, PcmAppendReservation)
 
 logger = init_logger("vllm_omni.sophon_realtime.duplex")
+NATIVE_SPEECH_CONTROL_V1 = os.environ.get("SOPHON_NATIVE_SPEECH_CONTROL_V1", "0") == "1"
 SR = 16000
 CHECKS = [float(x) for x in os.environ.get("SOPHON_TURN_CHECKS", "0.2,0.35,0.5,0.8,1.3,2.0").split(",")]
 THRS = [float(x) for x in os.environ.get("SOPHON_TURN_THRESHOLDS", "0.95,0.85,0.7,0.5,0.35,0.25").split(",")]
@@ -297,6 +298,9 @@ class SophonBuffer(PcmAppendBuffer):
     tool_mode: str = "mock"                                   # "mock": run tool_mocks here; "client": hand calls to the gateway over the bridge
     bridge_key: str | None = None
     call_entry: dict = field(default_factory=dict)           # client mode: call_id -> history entry the call belongs to
+    client_followup: dict | None = None                      # pending client receipt owner; never move its result onto a newer turn
+    call_state: dict = field(default_factory=dict)           # retained registered call identity/generation and first factual receipt
+    speech_control: dict | None = None                       # independently negotiated, server-only v1; no state when OFF
     early_calls: list = field(default_factory=list)          # client mode: calls already announced when the thinker finished (before the audio did)
     cut: dict | None = None                                  # last reply cut off by the user speaking: {"t", "said" (text actually heard), "rid"}
     resume_pending: bool = False                             # the model judged this as a back-channel: continue the cut reply
@@ -316,7 +320,7 @@ class SophonBuffer(PcmAppendBuffer):
         self.reservations.clear(); self.check_inflight = False; self.decision = None
 
     def _reset_turn(self):
-        self.pc_hit = False; self.seg_rms = []; self.tool_followup = False; self.max_pf = 0.0; self.last_pb = 0.0; self.spec_id = None; self.gen += 1; self.utt.clear(); self.speech_ms = 0.0; self.silence_ms = 0.0; self.next_check = 0; self.voiced_ms = 0.0
+        self.pc_hit = False; self.seg_rms = []; self.tool_followup = False; self.client_followup = None; self.max_pf = 0.0; self.last_pb = 0.0; self.spec_id = None; self.gen += 1; self.utt.clear(); self.speech_ms = 0.0; self.silence_ms = 0.0; self.next_check = 0; self.voiced_ms = 0.0
         self.pending_reply = False; self.check_inflight = False; self.decision = None; self.decision_ready = False; self.resume_pending = False
 
     def _not_sent(self, payload):
@@ -343,6 +347,40 @@ class SophonBuffer(PcmAppendBuffer):
             logger.info("sophon duplex: discarded turn -> previous reply kept (merge undone)")
         self.mute_rid = None; self.merge_pending = False
 
+    def _speech_expire(self, *, barge_in=False):
+        """Caller holds buf.lock. Lease recovery never asserts engine/device stop."""
+        sc = self.speech_control
+        if sc is None or sc["owner"] is None:
+            return False
+        if barge_in or time.monotonic() >= sc["expires"]:
+            self.pending_reply = False; self.resume_pending = False; self.decision = None
+            self.decision_ready = False; self.check_inflight = False; self.pc_hit = False
+            self.spec_id = None; self.retry = None; self.say_q.clear()
+        if time.monotonic() >= sc["expires"]:
+            sc.update(generation=sc["generation"] + 1, owner=None, pending=None,
+                      request_id=None, expires=0.0, fenced=True)
+            self.tool_followup = False; self.client_followup = None
+            return False
+        if barge_in:
+            sc.update(generation=sc["generation"] + 1, pending=None, request_id=None, fenced=True)
+            self.tool_followup = False; self.client_followup = None
+        return True
+
+    def _speech_append(self, operation_id, allow_emit):
+        """Existing append owner, one queued utterance, no microphone holding."""
+        sc = self.speech_control
+        pending = sc["pending"]
+        if (pending is None or self.speech_ms != 0 or not allow_emit
+                or self.reservations or self.inflight_t or sc["fenced"]):
+            return None
+        sc["pending"] = None
+        self.prev_user = None; self.t_reply = time.monotonic()
+        p = {"audio": base64.b64encode(np.zeros(SR // 10, np.float32).tobytes()).decode(),
+             "format": "pcm_f32le", "sample_rate_hz": SR, "is_speech": True,
+             "sophon_kind": "reply", "sophon_buf": id(self), "lang": self.lang,
+             "say": pending["text"], "speech_control": {"generation": sc["generation"], "owner": sc["owner"]}}
+        return self._res(operation_id, p)
+
     def clear_force_listen(self): pass
     def has_pending(self): return bool(self.utt)
     def has_reserved(self): return bool(self.reservations)
@@ -355,6 +393,9 @@ class SophonBuffer(PcmAppendBuffer):
         return lp is None or time.monotonic() >= lp["t0"] + lp["dur"]
 
     def _res(self, op, payload):
+        if payload is not None and self.speech_control is not None:
+            sc = self.speech_control
+            payload.setdefault("speech_control", {"generation": sc["generation"], "owner": sc["owner"]})
         r = _Res(self, op, payload); r.t0 = time.monotonic(); self.reservations.append(r)
         if payload is not None: self.inflight_t = r.t0
         return r
@@ -385,6 +426,7 @@ class SophonBuffer(PcmAppendBuffer):
                     if r > thr:
                         self.voiced_ms += 20
                         if self.voiced_ms >= 100:
+                            if self.speech_control is not None: self._speech_expire(barge_in=True)
                             lp = self.last_play; self.last_play = None
                             if lp is not None:
                                 played = time.monotonic() - lp["t0"] - 0.25     # onset detection lags ~0.1 s + client buffering ~60 ms, etc.
@@ -431,6 +473,8 @@ class SophonBuffer(PcmAppendBuffer):
                     r.rollback()
             if self.inflight_t and now - self.inflight_t > 3.0:
                 self.inflight_t = 0.0
+            if self.speech_control is not None and self._speech_expire():
+                return self._speech_append(operation_id, allow_emit)
             if self.need_bind and self.bridge_key is None and self.speech_ms == 0 and allow_emit and not self.reservations and not self.inflight_t:
                 self.need_bind = False
                 p = {"audio": base64.b64encode(np.zeros(SR // 10, np.float32).tobytes()).decode(), "format": "pcm_f32le", "sample_rate_hz": SR,
@@ -517,6 +561,7 @@ class SophonBuffer(PcmAppendBuffer):
 
     def _start_check(self, thr, idx):
         audio = bytes(self.utt); said = self.last_said; lang = self.lang; gen = self.gen; t_emit = time.monotonic()
+        speech_gen = self.speech_control["generation"] if self.speech_control is not None else None
         def run():
             pb = 0.0
             try:
@@ -524,8 +569,9 @@ class SophonBuffer(PcmAppendBuffer):
             except Exception as exc:  # noqa: BLE001
                 logger.warning("sophon turn check failed: %r", exc); p = None
             with self.lock:
-                if self.gen != gen:
-                    return                                    # user started talking again: discard this decision
+                current_speech_gen = self.speech_control["generation"] if self.speech_control is not None else None
+                if self.gen != gen or current_speech_gen != speech_gen:
+                    return                                    # input or speech owner changed: discard this decision
                 self.check_inflight = False
                 if p is not None:
                     self.max_pf = max(self.max_pf, p); self.last_pb = pb
@@ -555,6 +601,8 @@ class SophonBuffer(PcmAppendBuffer):
 
     def prepare_commit(self, *, operation_id, chunk_period_ms):     # explicit client commit: reply directly
         with self.lock:
+            if self.speech_control is not None and self._speech_expire():
+                return self._res(operation_id, None)
             return self._res(operation_id, self._payload("reply") if self.utt else None)
 
     def flush(self, *, chunk_period_ms):
@@ -565,14 +613,124 @@ class SophonBuffer(PcmAppendBuffer):
 class SophonDataPlane(DuplexDataPlane):
     def __init__(self, plugin, encode_audio):
         self.plugin = plugin; self.encode_audio = encode_audio; self.terminal: set[str] = set()
+        self._speech_terminal = set() if NATIVE_SPEECH_CONTROL_V1 else None  # <=256, never evict closed IDs
 
     def begin_request(self, request_id): self.terminal.discard(request_id)
     def is_terminal(self, request_id): return request_id in self.terminal
     def mark_terminal(self, request_id): self.terminal.add(request_id)
     def close_stream(self, request_id): pass
-    def close_session(self, session_id, *, active_request_id=None): pass
+    def close_session(self, session_id, *, active_request_id=None):
+        if NATIVE_SPEECH_CONTROL_V1:
+            self.plugin._speech_close(session_id)
 
     def project(self, result, *, context=None):
+        if not NATIVE_SPEECH_CONTROL_V1:
+            yield from self._project_legacy(result, context=context)
+            return
+        if not isinstance(result, dict):
+            return
+        for output in result.get("data_plane_outputs", []):
+            rid = output.request_id
+            if self._speech_terminal is not None and any(rid == old or rid.startswith(old)
+                    and not rid[len(old):len(old) + 1].isdigit() for old in self._speech_terminal):
+                continue
+            info = self.plugin._reqs.get(rid) or self.plugin._match(rid)
+            buf = info.get("buf") if info is not None else None
+            if getattr(buf, "speech_control", None) is None:
+                yield from self._project_legacy({"data_plane_outputs": [output]}, context=context)
+                continue
+            events = self._project_speech(output, info, context or {})
+            for event in events:
+                with buf.lock:
+                    sc = buf.speech_control
+                    allowed = (sc is not None and not info.get("speech_fenced")
+                               and info.get("speech_generation") == sc["generation"])
+                # The receipt fences future projection, not output already handed to the framework.
+                if allowed: yield event
+
+    def _project_speech(self, output, info, context):
+        """Negotiated path only. Mutate under existing owners; never yield with locks held."""
+        buf = info["buf"]; calls = []; entry = None
+        with buf.lock:
+            with self.plugin._spec_lock:
+                sc = buf.speech_control
+                if sc is None: return []
+                buf._speech_expire()
+                if (not self.plugin._speech_id(output.request_id, 256) or self.is_terminal(output.request_id) or info.get("speech_done") or info.get("speech_fenced")
+                        or info.get("dropped") or info.get("speech_generation") != sc["generation"]
+                        or sc["owner"] is not None and (sc["fenced"] or info.get("speech_owner") != sc["owner"]
+                                                       or info.get("say") is None)):
+                    info["speech_fenced"] = True; info.get("held", []).clear()
+                    return []
+                stage = getattr(output, "stage_id", 0)
+                completion = next(iter(getattr(output, "outputs", ()) or ()), None)
+                delta = getattr(completion, "text", "") if stage == 0 else ""
+                if delta:
+                    raw = info.get("raw", "") + delta
+                    if len(raw.encode("utf-8")) > 16384:
+                        info["speech_fenced"] = True; info.get("held", []).clear()
+                        return []
+                    info["raw"] = raw
+                    info["a_text"] = raw if info.get("say") is not None else _tools.cut_tool(raw)
+                finished = bool(output.finished)
+                if stage == 0 and finished and info.get("say") is None:
+                    self.plugin._announce(info, _locked=True)
+                text = ""
+                if stage == 0:
+                    shown = _display(info.get("a_text", ""), finished)
+                    previous = info.get("shown", "")
+                    text = shown[len(previous):] if shown.startswith(previous) else ""
+                    info["shown"] = shown
+                mm = getattr(output, "multimodal_output", None)
+                if not isinstance(mm, Mapping) or "audio" not in mm:
+                    mm = getattr(completion, "multimodal_output", {}) or {}
+                rate = mm.get("sr", mm.get("sample_rate", 24000))
+                if isinstance(rate, (list, tuple)): rate = next((r for r in rate if r is not None), 24000)
+                rate = int(rate.item() if hasattr(rate, "item") else rate)
+                encoded = ""; duration_ms = 0.0
+                audio = mm.get("audio")
+                if audio is not None and stage == 2:
+                    chunks = audio if isinstance(audio, (list, tuple)) else [audio]
+                    arrays = [np.asarray(c.detach().float().cpu().numpy() if hasattr(c, "detach") else c,
+                                         dtype=np.float32).reshape(-1) for c in chunks]
+                    samples = np.concatenate(arrays) if arrays else np.empty(0, np.float32)
+                    duration_ms = samples.size * 1000 / rate
+                    if samples.size and "audio" in context.get("modalities", ("audio",)):
+                        encoded = self.encode_audio(samples, rate, context.get("response_format", "pcm16"), context.get("speed"))
+                done = finished and stage == 2
+                event = dict(supported=True, data_plane_request_id=output.request_id, text=text, audio_data=encoded,
+                             audio_format=context.get("response_format", "pcm16"), audio_duration_ms=duration_ms,
+                             audio_text_mark=False, text_requires_complete_audio="audio" in context.get("modalities", ()),
+                             audio_complete=done, sample_rate_hz=rate, end_of_turn=done,
+                             model_turn_id=context.get("active_response_turn_id", context.get("turn_id", 0)),
+                             runtime_impl="sophon_turn", uses_model_runner_scheduler=True, runner_kv_backed=True)
+                if info.get("spec") and not info.get("released"):
+                    if len(info["held"]) >= 32:
+                        info["speech_fenced"] = True; info["held"].clear()
+                        return []
+                    info["held"].append(event)
+                    if done: info["gen_done"] = True
+                    return []
+                events, info["held"] = info.get("held", []) + [event], []
+                sc["request_id"] = output.request_id
+                buf.inflight_t = 0.0
+                if done:
+                    calls = info.get("calls") or []
+                    entry = info.get("step")
+                    if entry is None:
+                        entry = {"user": info.get("user"), "a_text": "", "a_audio": None}
+                        buf.history.append(entry)
+                    entry.update(a_text=info.get("a_text", ""), a_audio=None, speech_source="projected_not_heard")
+                    if calls: entry["tool_calls"] = calls
+                    buf.last_said = entry["a_text"]; buf.last_play = None
+                    while len(buf.history) > HIST_TURNS: buf.history.pop(0)
+                    info["speech_done"] = True
+        if entry is not None and calls:
+            self.plugin._run_tools(buf, info.get("entry", entry), calls,
+                                   _gen=info.get("call_gen"), _key=info.get("call_key"))
+        return events
+
+    def _project_legacy(self, result, *, context=None):
         if not isinstance(result, dict):
             return
         context = context or {}
@@ -651,10 +809,10 @@ class SophonDataPlane(DuplexDataPlane):
                    "audio_complete": done, "sample_rate_hz": rate, "end_of_turn": done,
                    "model_turn_id": context.get("active_response_turn_id") if context.get("active_response_turn_id") is not None else context.get("turn_id", 0),
                    "runtime_impl": "sophon_turn", "uses_model_runner_scheduler": True, "runner_kv_backed": True}
+            if info is not None and info.get("dropped"):
+                if done: self.plugin._reqs.pop(rid, None)        # dropped speculative reply: no audio, no history
+                continue
             if info is not None and info.get("spec") and not info.get("released"):
-                if info.get("dropped"):
-                    if done: self.plugin._reqs.pop(rid, None)    # dropped speculative reply: no audio, no history
-                    continue
                 info["held"].append(ev)                          # speculative reply: hold it until the turn is judged finished
                 if done: info["gen_done"] = True
                 continue
@@ -703,7 +861,8 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         self._spec_pending: dict[str, str] = {}              # speculative replies released/dropped before being planned: spec_id -> "release"/"drop"
         self._spec_lock = threading.Lock()
         self._keys: dict[str, SophonBuffer] = {}
-        self.bridge = _bridge.Bridge(self._bridge_result, self._bridge_say)
+        self.bridge = _bridge.Bridge(self._bridge_result, self._bridge_say,
+                                     on_control=self._speech_control if NATIVE_SPEECH_CONTROL_V1 else None)
         self._orphan_say: dict = {}                  # bridge key -> [first time, [texts]] for says that arrived before the session bound
         try:
             self.bridge.start()                      # listen from the start: a say may come before any reply
@@ -748,6 +907,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                 # per-session turn-taking knobs (optional): fallback after this much silence; minimum pause before speaking,
                 # applied only once the user has spoken at least min_release_after_s
                 "tool_mode": "client" if eb.get("tool_mode") == "client" else "mock", "bridge_key": eb.get("bridge_key") if isinstance(eb.get("bridge_key"), str) else None,
+                "native_speech_control": eb.get("native_speech_control") if NATIVE_SPEECH_CONTROL_V1 else None,
                 "history": eb.get("history") if isinstance(eb.get("history"), list) else [],
                 "turn_fallback_s": eb.get("turn_fallback_s"), "min_release_s": eb.get("min_release_s"), "min_release_after_s": eb.get("min_release_after_s")}
 
@@ -803,7 +963,201 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             for r in st["results"]: msgs.append({"role": "tool", "content": r})
             self._asst(st, msgs, audios)
 
+    def _speech_id(self, value, limit=96, *, nullable=False):
+        return ((nullable and value is None) or (type(value) is str and 1 <= len(value) <= limit
+                and value.isascii() and all(c.isalnum() or c in "_.:-" for c in value)))
+
+    def _speech_bind(self, buf, config, fence):
+        opt = config.get("native_speech_control")
+        if not NATIVE_SPEECH_CONTROL_V1 or opt is None:
+            return
+        if (not isinstance(opt, dict) or set(opt) != {"version", "session_id"}
+                or type(opt.get("version")) is not int or opt["version"] != 1
+                or not self._speech_id(opt.get("session_id")) or buf is None
+                or config.get("tool_mode") != "client" or not self._speech_id(config.get("bridge_key"))
+                or not self._speech_id(getattr(fence, "session_id", None))):
+            raise DuplexRuntimeConfigError("Sophon speech control: unverified session binding")
+        with buf.lock:
+            with self._spec_lock:
+                sc = buf.speech_control
+                identity = (opt["session_id"], fence.session_id, config["bridge_key"])
+                if sc is not None:
+                    if identity != (sc["session_id"], sc["native_session_id"], sc["key"]):
+                        raise DuplexRuntimeConfigError("Sophon speech control: session rebinding rejected")
+                    return
+                other = self._keys.get(config["bridge_key"])
+                if other is not None and other is not buf:
+                    raise DuplexRuntimeConfigError("Sophon speech control: foreign bridge key")
+                buf.speech_control = dict(version=1, session_id=identity[0], native_session_id=identity[1],
+                                          key=identity[2], generation=0, owner=None, expires=0.0,
+                                          pending=None, request_id=None, fenced=False, said=False,
+                                          receipts={}, requests=set())
+                buf.bridge_key = identity[2]; self._keys[identity[2]] = buf
+
+    def _speech_close(self, session_id):
+        for buf in list(self._bufs.values()):
+            sc = getattr(buf, "speech_control", None)
+            if sc is None or sc["native_session_id"] != session_id:
+                continue
+            with buf.lock:
+                with self._spec_lock:
+                    sc.update(generation=sc["generation"] + 1, owner=None, pending=None, fenced=True)
+                    owned = {rid for rid, info in self._reqs.items() if info.get("buf") is buf} | sc["requests"]
+                    self.data_plane._speech_terminal.update(sc["requests"])
+                    for rid in owned: self._reqs.pop(rid, None)
+                    for sid, rid in list(self._spec_rid.items()):
+                        if rid in owned:
+                            self._spec_rid.pop(sid, None); self._spec_pending.pop(sid, None)
+                    for r in buf.reservations: r._active = False
+                    buf.reservations.clear(); buf.say_q.clear()
+                    buf.tool_followup = False; buf.client_followup = None
+                    if self._keys.get(sc["key"]) is buf: self._keys.pop(sc["key"])
+                    self._bufs.pop(id(buf), None)
+                    for key, value in list(self._bufs.items()):
+                        if value is buf: self._bufs.pop(key)
+                    sc["receipts"].clear(); sc["requests"].clear(); buf.speech_control = None
+
+    def _speech_keep_calls(self, buf, info):
+        """Both locks held. Retain published business identities, never execute a proposal."""
+        calls = info.get("calls") if info.get("announced") else None
+        if not calls or buf.tool_mode != "client": return
+        entry = info.get("entry") or info.get("speech_entry")
+        if entry is None:
+            entry = {"user": info.get("user"), "a_text": info.get("a_text", ""), "a_audio": None,
+                     "tool_calls": calls, "speech_source": "projected_not_heard"}
+            buf.history.append(entry); info["speech_entry"] = entry
+        step = info.get("step")
+        if step is not None: step["tool_calls"] = calls
+        self._run_tools(buf, entry, calls, _gen=info.get("call_gen"), _key=info.get("call_key"), _locked=True)
+
+    def _speech_caps(self, buf):
+        sc = buf.speech_control
+        buf._speech_expire()
+        return dict(version=1, enabled=True, session_id=sc["session_id"],
+                    native_session_id=sc["native_session_id"], bridge_key=sc["key"],
+                    generation=sc["generation"], current_owner=sc["owner"], request_id=sc["request_id"],
+                    lease_active=sc["owner"] is not None, projection_fencing=True,
+                    output_binding="capabilities_request_id_v1", native_stop="unverified",
+                    native_drain="unsupported", history_truncate="unsupported", max_control_bytes=4096)
+
+    def _speech_control(self, key, command=None):
+        """Loopback bridge callback. No inferred framework stop/drain primitive."""
+        buf = self._keys.get(key) if self._speech_id(key) else None
+        if (not NATIVE_SPEECH_CONTROL_V1 or buf is None or getattr(buf, "speech_control", None) is None
+                or buf.bridge_key != key or buf.speech_control["key"] != key or not any(b is buf for b in self._bufs.values())):
+            return 404, {"status": "unsupported"}
+        with buf.lock:
+            sc = buf.speech_control
+            if command is None:
+                return 200, self._speech_caps(buf)
+            base = {"version", "session_id", "native_session_id", "control_id", "generation", "current_owner", "op"}
+            fields = {"claim": {"owner", "lease_ms"}, "say": {"text"}, "cancel": {"target_rid"},
+                      "truncate": {"target_rid", "audio_end_ms", "content_index"}, "release": set()}
+            if (type(command) is not dict or type(command.get("op")) is not str
+                    or command["op"] not in fields or set(command) != base | fields[command["op"]]):
+                return 400, {"status": "rejected", "reason": "schema"}
+            op = command["op"]
+            if (type(command["version"]) is not int or command["version"] != 1
+                    or command["session_id"] != sc["session_id"] or command["native_session_id"] != sc["native_session_id"]
+                    or not self._speech_id(command["control_id"]) or type(command["generation"]) is not int
+                    or not 0 <= command["generation"] < 2147483647
+                    or not self._speech_id(command["current_owner"], nullable=True)):
+                return 400, {"status": "rejected", "reason": "identity"}
+            if (op == "claim" and (not self._speech_id(command["owner"]) or type(command["lease_ms"]) is not int
+                                    or not 1000 <= command["lease_ms"] <= 30000)
+                    or op == "say" and (type(command["text"]) is not str or not command["text"].strip()
+                                         or len(command["text"]) > 2048
+                                         or any(0xD800 <= ord(c) <= 0xDFFF for c in command["text"])
+                                         or len(command["text"].encode("utf-8")) > 2048)
+                    or op in ("cancel", "truncate") and not self._speech_id(command["target_rid"], 256, nullable=True)
+                    or op == "truncate" and (type(command["audio_end_ms"]) is not int
+                        or not 0 <= command["audio_end_ms"] <= 3600000
+                        or type(command["content_index"]) is not int or command["content_index"] != 0)):
+                return 400, {"status": "rejected", "reason": "values"}
+            prior = sc["receipts"].get(command["control_id"])
+            if prior is not None:
+                if command != prior[0]: return 409, {"status": "rejected", "reason": "conflicting_control_id"}
+                return 200, dict(prior[1], replayed=True)
+            buf._speech_expire()
+            if (command["generation"] != sc["generation"] or command["current_owner"] != sc["owner"]
+                    or op != "claim" and sc["owner"] is None
+                    or op in ("cancel", "truncate") and command["target_rid"] != sc["request_id"]):
+                return 409, {"status": "rejected", "reason": "stale_owner"}
+            if len(sc["receipts"]) >= 128:
+                return 429, {"status": "rejected", "reason": "capacity"}
+            if op == "say" and (sc["said"] or sc["fenced"]):
+                return 409, {"status": "rejected", "reason": "utterance_already_owned"}
+            with self._spec_lock:
+                total = len(self.data_plane._speech_terminal) + sum(len(b.speech_control["requests"])
+                    for b in list(self._bufs.values()) if getattr(b, "speech_control", None) is not None)
+                if op == "claim" and total >= 256:
+                    return 429, {"status": "rejected", "reason": "request_capacity"}
+                if op != "say":
+                    sc.update(generation=sc["generation"] + 1, pending=None, request_id=None, fenced=True)
+                    for info in self._reqs.values():
+                        if info.get("buf") is buf:
+                            self._speech_keep_calls(buf, info)
+                            info["speech_fenced"] = True; info.get("held", []).clear()
+                    buf.say_q.clear(); buf.retry = None; buf.tool_followup = False; buf.client_followup = None
+                    buf.pending_reply = False; buf.resume_pending = False; buf.decision = None
+                    buf.decision_ready = False; buf.check_inflight = False; buf.pc_hit = False; buf.spec_id = None
+                    for r in list(buf.reservations):
+                        if isinstance(r.payload, dict) and r.payload.get("sophon_kind") == "reply":
+                            r._active = False; buf.reservations.remove(r)
+                    buf.inflight_t = 0.0
+                if op == "claim":
+                    sc.update(owner=command["owner"], expires=time.monotonic() + command["lease_ms"] / 1000,
+                              fenced=False, said=False)
+                elif op == "say":
+                    sc.update(pending={"text": command["text"].strip()}, said=True)
+                elif op == "release":
+                    sc.update(owner=None, expires=0.0)
+                receipt = dict(version=1, session_id=sc["session_id"], native_session_id=sc["native_session_id"],
+                               control_id=command["control_id"], generation=sc["generation"], current_owner=sc["owner"],
+                               status="accepted" if op in ("claim", "say") else "fenced", replayed=False,
+                               native_stop="unsupported", native_drain="unsupported", device_playback="unknown",
+                               history="unsupported", position_source="client_claimed" if op == "truncate" else "unknown")
+                sc["receipts"][command["control_id"]] = (dict(command), dict(receipt))
+                return 200, receipt
+
     def plan_append(self, *, request_id, fence, session_config, runtime_config, seq, turn_seq, payload, final, sampling_params):
+        buf = self._bufs.get(payload.get("sophon_buf")) if isinstance(payload, dict) else None
+        self._speech_bind(buf, runtime_config, fence)
+        sc = getattr(buf, "speech_control", None)
+        generation = None
+        if sc is not None:
+            with buf.lock:
+                buf._speech_expire()
+                generation = sc["generation"]
+                tag = payload.get("speech_control")
+                if (not self._speech_id(request_id, 256) or len(sc["requests"]) >= 256
+                        or request_id in sc["requests"]):
+                    raise DuplexRuntimeConfigError("Sophon speech control: request capacity/identity")
+                if sc["owner"] is not None and (sc["fenced"] or tag != {"generation": generation, "owner": sc["owner"]}
+                                                or not isinstance(payload.get("say"), str)):
+                    raise DuplexRuntimeConfigError("Sophon speech control: utterance owner required")
+                if sc["owner"] is None and tag != {"generation": generation, "owner": None}:
+                    if not (generation == 0 and not sc["requests"] and tag is None):
+                        raise DuplexRuntimeConfigError("Sophon speech control: expired utterance")
+                with self._spec_lock:
+                    total = len(self.data_plane._speech_terminal) + sum(len(b.speech_control["requests"])
+                        for b in list(self._bufs.values()) if getattr(b, "speech_control", None) is not None)
+                    if total >= 256:
+                        raise DuplexRuntimeConfigError("Sophon speech control: bounded retirement capacity")
+                    sc["requests"].add(request_id)
+        plan = self._plan_append(request_id=request_id, fence=fence, session_config=session_config,
+                                 runtime_config=runtime_config, seq=seq, turn_seq=turn_seq, payload=payload,
+                                 final=final, sampling_params=sampling_params)
+        if sc is not None:
+            with buf.lock:
+                info = self._reqs.get(request_id)
+                if info is not None:
+                    info.update(speech_generation=generation, speech_owner=(payload.get("speech_control") or {}).get("owner"))
+                    if generation != sc["generation"]: info["speech_fenced"] = True
+                    else: sc["request_id"] = request_id
+        return plan
+
+    def _plan_append(self, *, request_id, fence, session_config, runtime_config, seq, turn_seq, payload, final, sampling_params):
         if not isinstance(payload, dict) or not payload.get("audio"):
             raise DuplexRuntimeConfigError("Sophon duplex needs user audio")
         buf = self._bufs.get(payload.get("sophon_buf"))
@@ -834,6 +1188,10 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                     buf.history.pop(); buf.last_said = buf.history[-1]["a_text"] if buf.history else ""
             for rid0, info0 in list(self._reqs.items()):   # a previous reply still pending = interrupted: record the text spoken so far in history (unreleased speculative replies are simply dropped)
                 if info0.get("kind") == "reply" and info0.get("buf") is buf:
+                    if getattr(buf, "speech_control", None) is not None:
+                        with buf.lock:
+                            info0["speech_fenced"] = True; info0.get("held", []).clear()
+                        continue                  # retain bounded tombstone, never migrate stale history
                     if info0.get("released"): self._finish_reply(rid0, completed=False)
                     else: self._reqs.pop(rid0, None)
         voice = str(runtime_config.get("voice") or "chelsie")
@@ -880,6 +1238,21 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             return DuplexAppendPlan(prompt={"prompt": self._render(msgs), "multi_modal_data": {"audio": audios}, "additional_information": addl})
         if payload.get("tool_followup"):
             # a tool result came back: the model answers from history (user speech, its call, the result) -- no new user speech
+            if buf is not None and buf.tool_mode == "client":
+                with buf.lock:
+                    self._prune_client_calls(buf)
+                    pending = buf.client_followup
+                    if pending is None:
+                        raise DuplexRuntimeConfigError("Sophon duplex: no current client tool follow-up")
+                    # Snapshot the exact origin under its lock. Unlike the mock
+                    # fallback below, a client receipt never migrates to a new turn.
+                    for h in buf.history: self._hist(h, msgs, audios)
+                    info = {"kind": "reply", "buf": buf, "user": None, "a_audio": [], "a_text": "", "t_plan": time.monotonic(),
+                            "spec": False, "released": True, "dropped": False, "held": [],
+                            "entry": pending["entry"], "step": pending["step"]}
+                    self._reqs[request_id] = info; buf.prev_rid = request_id
+                if dbg: info["ctx"] = (msgs, audios)
+                return DuplexAppendPlan(prompt={"prompt": self._render(msgs, tools), "multi_modal_data": {"audio": audios}, "additional_information": addl})
             if buf is not None and buf.history and not (buf.history[-1].get("chain") and "a_text" not in buf.history[-1]["chain"][-1]):
                 with buf.lock:                               # a newer turn finished after the result arrived: move the unanswered result onto it
                     for h in reversed(buf.history[:-1]):
@@ -953,14 +1326,21 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         with self._spec_lock:
             rid = self._spec_rid.get(spec_id)
             if rid is None:
+                if self._spec_pending.get(spec_id) == "drop":
+                    return False                              # a discarded reservation cannot be released later
                 if not self._spec_alive(spec_id):
                     return False                              # its append never reached the engine: emit a fresh reply instead
                 self._spec_pending[spec_id] = "release"; return True
             info = self._reqs.get(rid)
-            if info is None or info.get("gen_done"):
+            if info is None or info.get("dropped") or info.get("gen_done"):
                 return False                                  # already finished generating (all held back): can't release, send a new reply instead
+            sc = getattr(info.get("buf"), "speech_control", None)
+            if sc is not None and sc["owner"] is not None and time.monotonic() < sc["expires"]:
+                return False                     # caller owns buf.lock; never reacquire it
             info["released"] = True
             if info.get("buf") is not None: info["buf"].prev_rid = rid
+            if info.get("thinker_done"):
+                self._announce(info, _locked=True)             # owner_release already holds buf.lock, then _spec_lock
             return True
 
     def _spec_alive(self, spec_id):
@@ -977,7 +1357,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             if rid is None:
                 self._spec_pending[spec_id] = "drop"; return
             info = self._reqs.get(rid)
-            if info is not None and not info.get("released"):
+            if info is not None:
                 info["dropped"] = True
 
     def _match(self, rid):
@@ -1009,6 +1389,13 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                                               "listen_source": "model_listen", "sophon_check": True})
 
     def _finish_check(self, rid, info):
+        buf = info["buf"]
+        if buf is not None:
+            with buf.lock:
+                sc = getattr(buf, "speech_control", None)
+                if sc is not None and (info.get("speech_generation") != sc["generation"]
+                        or sc["owner"] is not None and time.monotonic() < sc["expires"]):
+                    info["done"] = True; return
         if info.get("done"):
             return
         info["done"] = True; buf = info["buf"]; perm = info["perm"]; top = info["top"]
@@ -1016,6 +1403,10 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         p = float(z[perm.index(0)])
         if buf is not None:
             with buf.lock:
+                sc = getattr(buf, "speech_control", None)
+                if sc is not None and (info.get("speech_generation") != sc["generation"]
+                        or sc["owner"] is not None and time.monotonic() < sc["expires"]):
+                    return
                 buf.decision = (p >= info["thr"], time.monotonic()); buf.decision_ready = False; buf.inflight_t = 0.0
                 logger.info("sophon timing: decision at %.3fs after silence start", time.monotonic() - buf.t_sil)
         logger.info("sophon turn check request=%s P(finished)=%.2f thr=%.2f -> %s top=%s", rid, p, info["thr"], "reply" if p >= info["thr"] else "wait",
@@ -1043,7 +1434,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                 if completed and a is not None:
                     buf.last_play = {"t0": info.get("t_out") or time.monotonic(), "dur": a.size / SR, "entry": st, "text": info["a_text"]}
                 buf.last_said = info["a_text"]
-            self._run_tools(buf, info["entry"], calls)
+            self._run_tools(buf, info["entry"], calls, _gen=info.get("call_gen"), _key=info.get("call_key"))
             return
         if info.get("say") is not None:
             full, spoken = info["say"], info["a_text"]
@@ -1077,15 +1468,58 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             buf.history.append(entry); buf.last_said = info["a_text"]
             while len(buf.history) > HIST_TURNS or (len(buf.history) > 1 and sum(h["user"].size for h in buf.history if h.get("user") is not None) / SR > HIST_SEC):
                 buf.history.pop(0)
-        self._run_tools(buf, entry, calls)
+        self._run_tools(buf, entry, calls, _gen=info.get("call_gen"), _key=info.get("call_key"))
 
-    def _run_tools(self, buf, entry, calls):
-        """Execute tool calls with the session's mock executor and queue the spoken follow-up."""
-        if not calls:
-            return
+    def _prune_client_calls(self, buf):
+        """Retire indexes with their history/call owners; caller holds buf.lock."""
+        for call_id, entry in list(buf.call_entry.items()):
+            state = buf.call_state.get(call_id)
+            members = list(entry.get("tool_calls", ()))
+            for step in entry.get("chain", ()):
+                members.extend(step.get("tool_calls", ()))
+            if (state is None or not any(h is entry for h in buf.history)
+                    or not any(c is state["call"] for c in members)
+                    or state["call"].get("id") != call_id):
+                buf.call_entry.pop(call_id, None); buf.call_state.pop(call_id, None)
+        for call_id in list(buf.call_state):
+            if call_id not in buf.call_entry: buf.call_state.pop(call_id)
+        pending = buf.client_followup
+        if pending is not None and (buf.call_entry.get(pending["call_id"]) is not pending["entry"]
+                or not buf.history or buf.history[-1] is not pending["entry"]
+                or buf.tool_mode != "client" or pending["gen"] != buf.gen or pending["key"] != buf.bridge_key or buf.speech_ms > 0
+                or "a_text" in pending["step"]
+                or not any(st is pending["step"] for st in pending["entry"].get("chain", ()))):
+            buf.client_followup = None; buf.tool_followup = False
+
+    def _run_tools(self, buf, entry, calls, *, _gen=None, _key=None, _locked=False):
+        """Register client calls at their origin, or execute the session mock."""
         if buf.tool_mode == "client":
-            with buf.lock:
-                for c in calls: buf.call_entry[c["id"]] = entry
+            if not _locked: buf.lock.acquire()
+            try:
+                self._prune_client_calls(buf)
+                if not any(h is entry for h in buf.history): return
+                members = list(entry.get("tool_calls", ()))
+                for step in entry.get("chain", ()):
+                    members.extend(step.get("tool_calls", ()))
+                for c in calls:
+                    call_id = c.get("id")
+                    if (type(call_id) is not str or not call_id or call_id != call_id.strip()
+                            or not any(member is c for member in members)):
+                        logger.warning("sophon tool: invalid client call registration"); continue
+                    if call_id in buf.call_entry:
+                        # Re-registration must not replace an owner or reset its receipt.
+                        if buf.call_entry[call_id] is not entry or buf.call_state[call_id]["call"] is not c:
+                            logger.warning("sophon tool: conflicting client call registration")
+                        continue
+                    buf.call_entry[call_id] = entry
+                    buf.call_state[call_id] = {"call": c, "gen": buf.gen if _gen is None else _gen,
+                                               "key": buf.bridge_key if _key is None else _key}
+            finally:
+                if not _locked: buf.lock.release()
+            return
+        if buf.call_entry or buf.client_followup is not None:
+            with buf.lock: self._prune_client_calls(buf)
+        if not calls:
             return
         chain = entry.setdefault("chain", [])
         if len(chain) >= _tools.MAX_STEPS:
@@ -1095,18 +1529,42 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         with buf.lock:
             chain.append({"results": results}); buf.tool_followup = True
 
-    def _announce(self, info):
-        """Client mode: as soon as the thinker has finished writing, publish its tool calls (the talker may still be speaking the lead-in)."""
-        buf = info.get("buf"); info["announced"] = True
-        if buf is not None and _tools.has_tool(info.get("raw", "")):
-            with buf.lock: buf.prev_user = None           # it called a tool: speech right after it is a new turn, never a merge & abort of this reply
-        calls = _tools.parse_tool_calls(info.get("raw", "")); info["calls"] = calls
-        if not calls or buf is None or buf.tool_mode != "client" or not buf.bridge_key:
-            if calls and (buf is None or buf.tool_mode != "client"): info["announced"] = False   # mock mode: parse again at the end as before
-            return
-        for c in calls:
-            logger.info("sophon tool: client call %s %s %s", c["id"], c["name"], json.dumps(c["arguments"], ensure_ascii=False)[:200])
-            self.bridge.push(buf.bridge_key, {"type": "tool_call", "call_id": c["id"], "name": c["name"], "arguments": c["arguments"], "t": time.time()})
+    def _announce(self, info, *, _locked=False):
+        """Publish once when both thinker completion and trusted release are ready.
+
+        _locked is only for owner_release: its caller holds buf.lock and then
+        _spec_lock. Other callers must acquire those non-reentrant locks in
+        that same order, never the reverse.
+        """
+        buf = info.get("buf")
+        if not _locked:
+            if buf is not None: buf.lock.acquire()
+            self._spec_lock.acquire()
+        try:
+            info["thinker_done"] = True
+            sc = getattr(buf, "speech_control", None)
+            if sc is not None and (info.get("speech_fenced") or info.get("speech_generation") != sc["generation"]
+                    or sc["owner"] is not None and time.monotonic() < sc["expires"]):
+                return
+            if info.get("announced") or info.get("dropped") or (info.get("spec") and not info.get("released")):
+                return
+            if "calls" not in info:
+                info["calls"] = _tools.parse_tool_calls(info.get("raw", ""))
+            calls = info["calls"]; info["announced"] = True
+            if buf is not None and _tools.has_tool(info.get("raw", "")):
+                buf.prev_user = None                          # a released tool call starts a new user turn, never a merge & abort
+            if not calls or buf is None or buf.tool_mode != "client" or not buf.bridge_key:
+                if calls and (buf is None or buf.tool_mode != "client"): info["announced"] = False   # mock mode still runs at reply completion
+                return
+            info.setdefault("call_key", buf.bridge_key)
+            info.setdefault("call_gen", buf.gen)             # native owner generation at publication, never a new wire field
+            for c in calls:
+                logger.info("sophon tool: client call %s %s %s", c["id"], c["name"], json.dumps(c["arguments"], ensure_ascii=False)[:200])
+                self.bridge.push(buf.bridge_key, {"type": "tool_call", "call_id": c["id"], "name": c["name"], "arguments": c["arguments"], "t": time.time()})
+        finally:
+            if not _locked:
+                self._spec_lock.release()
+                if buf is not None: buf.lock.release()
 
     def _bridge_say(self, key, text):
         """A say from the gateway: speak this text verbatim as the next reply (after the user is silent) and keep it in history."""
@@ -1126,17 +1584,49 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         return True
 
     def _bridge_result(self, key, call_id, output, speak):
-        """A result from the gateway: attach it to the call's history entry (or the latest one) and, if it should be spoken, queue a follow-up reply."""
+        """Accept a registered current call once; retain stale facts without speech.
+
+        False is not business-operation failure or permission to execute again.
+        An identical accepted receipt replay acknowledges delivery only. Stale
+        receipts remain tied to their retained origin, outside prompt history.
+        """
+        if (type(key) is not str or not key or key != key.strip()
+                or type(call_id) is not str or not call_id or call_id != call_id.strip()
+                or type(output) is not str):
+            logger.warning("sophon tool: invalid client result identity or output")
+            return False
         buf = self._keys.get(key)
         if buf is None:
+            logger.info("sophon tool: client result session unavailable")
             return False
         with buf.lock:
-            if not buf.history:
+            if (buf.bridge_key != key or buf.tool_mode != "client"
+                    or not any(b is buf for b in self._bufs.values())):
+                logger.info("sophon tool: client result session unavailable")
                 return False
-            entry = buf.history[-1]          # the follow-up always answers from the latest turn (if the user spoke since the call, the result joins that turn)
-            entry.setdefault("chain", []).append({"results": [output]})
-            if speak: buf.tool_followup = True
-        logger.info("sophon tool: client result call=%s speak=%s %s", call_id, speak, output[:200].replace("\n", " "))
+            self._prune_client_calls(buf)
+            entry = buf.call_entry.get(call_id)
+            state = buf.call_state.get(call_id)
+            if entry is None or state is None or state["key"] != key:
+                logger.info("sophon tool: client result call not registered")
+                return False
+            if "output" in state:
+                if state["output"] != output:
+                    logger.warning("sophon tool: conflicting client result rejected")
+                    return False
+                logger.info("sophon tool: client result replay unchanged")
+                return state["accepted"]
+            current = (buf.history[-1] is entry and state["gen"] == buf.gen and buf.speech_ms == 0)
+            state["output"] = output; state["accepted"] = current
+            if not current:
+                logger.info("sophon tool: stale client result retained without follow-up")
+                return False
+            step = {"results": [output]}
+            entry.setdefault("chain", []).append(step)
+            if speak:
+                buf.client_followup = {"entry": entry, "step": step, "gen": state["gen"], "key": key, "call_id": call_id}
+                buf.tool_followup = True
+        logger.info("sophon tool: client result accepted")
         return True
 
     @staticmethod

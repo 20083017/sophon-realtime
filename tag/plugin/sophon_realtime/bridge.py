@@ -4,6 +4,9 @@ Engine-agnostic contract (the same two calls are implemented by every engine ada
   GET  /bridge/<key>/events?wait=<s>   -> {"events": [{"type": "tool_call", "call_id", "name", "arguments"}]}  (long poll)
   POST /bridge/<key>/result            <- {"call_id": str|null, "output": str, "speak": bool}
   POST /bridge/<key>/say               <- {"text": str}   speak this text verbatim in the session voice (kept in history)
+Opt-in v1 (server flag on native plugin): GET/POST /bridge/<key>/speech-control.
+GET is explicit capabilities, not a legacy200 inference; POST schema is validated by
+its exact session owner. accepted != fenced != native drained != device played.
 <key> is the session's extra_body.bridge_key. Enabled when SOPHON_BRIDGE_PORT is set; binds 127.0.0.1 only."""
 from __future__ import annotations
 
@@ -18,13 +21,69 @@ PORT = int(os.environ.get("SOPHON_BRIDGE_PORT", "0") or 0)
 
 
 class Bridge:
-    def __init__(self, on_result, on_say=None):
+    def __init__(self, on_result, on_say=None, *, on_control=None):
         self.on_result = on_result                 # (key, call_id, output, speak) -> bool
+        self.on_control = on_control             # server-only opt-in; never a global anonymous control
         self.on_say = on_say                       # (key, text) -> bool
         self.q: dict[str, list] = {}
         self.cv = threading.Condition()
         self.seen: dict[str, float] = {}
         self._srv = None
+
+    def _control_http(self, handler):
+        """Only the new route gets strict bounded parsing; legacy contracts stay intact."""
+        u = urlparse(handler.path)
+        p = u.path.split("/")
+        if len(p) != 4 or p[1] != "bridge" or p[3] != "speech-control":
+            return False
+        handler.close_connection = True          # unread/rejected bodies cannot frame another request
+        if (self.on_control is None or u.query or not p[2] or len(p[2]) > 96
+                or not p[2].isascii() or not all(c.isalnum() or c in "_.:-" for c in p[2])):
+            handler._send(404, {"status": "unsupported"}); return True
+        if handler.command == "GET":
+            code, result = self.on_control(p[2])
+            handler._send(code, result); return True
+        if handler.command != "POST":
+            handler._send(405, {"status": "rejected"}); return True
+        length = handler.headers.get("Content-Length", "")
+        lengths = handler.headers.get_all("Content-Length", [])
+        if (len(lengths) != 1 or handler.headers.get("Transfer-Encoding") is not None or not length.isascii()
+                or not length.isdecimal() or len(length) > 4
+                or handler.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json"):
+            handler._send(400, {"status": "rejected", "reason": "framing"}); return True
+        n = int(length)
+        if not 1 <= n <= 4096:
+            handler._send(413, {"status": "rejected", "reason": "size"}); return True
+        def unique(pairs):
+            obj = {}
+            for key, value in pairs:
+                if key in obj: raise ValueError("duplicate field")
+                obj[key] = value
+            return obj
+        def finite(value):
+            raise ValueError("nonfinite value")
+        previous = handler.connection.gettimeout()
+        try:
+            deadline = time.monotonic() + 2.0
+            raw = bytearray()
+            while len(raw) < n:                   # <=4096 bytes, whole-body deadline, not per-byte timeout
+                remaining = deadline - time.monotonic()
+                if remaining <= 0: raise TimeoutError("control body deadline")
+                handler.connection.settimeout(remaining)
+                chunk = handler.rfile.read1(n - len(raw))
+                if not chunk: raise ValueError("short body")
+                raw.extend(chunk)
+            command = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_constant=finite)
+            if type(command) is not dict: raise ValueError("object required")
+        except TimeoutError:
+            handler._send(408, {"status": "rejected", "reason": "timeout"}); return True
+        except (ValueError, UnicodeError, RecursionError):
+            handler._send(400, {"status": "rejected", "reason": "json"}); return True
+        finally:
+            handler.connection.settimeout(previous)
+        code, result = self.on_control(p[2], command)
+        handler._send(code, result)
+        return True
 
     def start(self):
         if not PORT or self._srv is not None:
@@ -43,6 +102,7 @@ class Bridge:
                     pass                                  # the gateway closed the long poll (session ended)
 
             def do_GET(self):
+                if br._control_http(self): return
                 u = urlparse(self.path); p = u.path.strip("/").split("/")
                 if len(p) == 3 and p[0] == "bridge" and p[2] == "events":
                     wait = min(float(parse_qs(u.query).get("wait", ["20"])[0]), 60.0)
@@ -50,6 +110,7 @@ class Bridge:
                 self._send(404, {"error": "not found"})
 
             def do_POST(self):
+                if br._control_http(self): return
                 p = urlparse(self.path).path.strip("/").split("/")
                 n = int(self.headers.get("Content-Length") or 0)
                 try:

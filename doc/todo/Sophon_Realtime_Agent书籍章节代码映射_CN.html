@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>《深入理解 AI Agent》章节 ↔ sophon-realtime 代码映射</title>
+<style>
+  :root{
+    --bg:#1b1b19; --panel:#242422; --panel2:#2c2c2a; --line:#3a3a37;
+    --tx:#f1efe8; --tx2:#b4b2a9; --tx3:#888780;
+    --purple:#afa9ec; --purple-bg:#3c3489;
+    --teal:#5dcaa5; --teal-bg:#085041;
+    --amber:#ef9f27; --amber-bg:#633806;
+    --coral:#f0997b; --coral-bg:#712b13;
+    --blue:#85b7eb; --blue-bg:#0c447c;
+    --green:#97c459; --green-bg:#27500a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.75;}
+  .wrap{display:flex;max-width:1280px;margin:0 auto;}
+  nav{width:250px;flex:0 0 250px;padding:32px 16px 32px 24px;position:sticky;top:0;
+    height:100vh;overflow-y:auto;border-right:1px solid var(--line);}
+  nav h4{font-size:11px;letter-spacing:.08em;color:var(--tx3);margin:0 0 12px;font-weight:500}
+  nav a{display:block;color:var(--tx2);text-decoration:none;font-size:12.5px;padding:4px 8px;
+    border-radius:6px;line-height:1.5}
+  nav a:hover{background:var(--panel2);color:var(--tx)}
+  nav .grp{margin:14px 0 4px;font-size:11px;color:var(--tx3);padding-left:8px}
+  main{flex:1;min-width:0;padding:36px 44px 80px;}
+  h1{font-size:24px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:13px;margin:0 0 28px}
+  h2{font-size:19px;font-weight:600;margin:44px 0 14px;padding-bottom:8px;
+    border-bottom:1px solid var(--line)}
+  h3{font-size:15px;font-weight:600;margin:26px 0 10px;color:var(--tx)}
+  h4{font-size:13px;font-weight:600;margin:18px 0 6px;color:var(--tx2)}
+  p{margin:0 0 12px}
+  code{font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-size:12.5px;
+    background:var(--panel2);padding:1px 5px;border-radius:4px;color:#d8d5cc}
+  pre{background:#161615;border:1px solid var(--line);border-radius:8px;padding:14px 16px;
+    overflow-x:auto;margin:0 0 14px}
+  pre code{background:none;padding:0;font-size:12px;line-height:1.65;color:#d8d5cc}
+  table{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:12.5px}
+  th{text-align:left;color:var(--tx3);font-weight:500;font-size:11.5px;letter-spacing:.04em;
+    padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:bottom}
+  td{padding:9px 10px;border-bottom:1px solid #2e2e2b;vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:none}
+  td.c{font-family:"Cascadia Code",Consolas,monospace;font-size:11.5px;color:var(--teal);white-space:nowrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:16px 20px;margin:0 0 18px}
+  .card.p{border-left:3px solid var(--purple)}
+  .card.t{border-left:3px solid var(--teal)}
+  .card.a{border-left:3px solid var(--amber)}
+  .card.c{border-left:3px solid var(--coral)}
+  .lbl{font-size:11px;letter-spacing:.06em;color:var(--tx3);margin-bottom:6px}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:20px;margin-right:6px;
+    background:var(--panel2);color:var(--tx2)}
+  .tag.p0{background:#3c3489;color:#cecbf6}
+  .tag.p1{background:#633806;color:#fac775}
+  .tag.p2{background:#2c2c2a;color:#b4b2a9}
+  .svgbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:14px;margin:0 0 20px;overflow-x:auto}
+  .note{color:var(--tx2);font-size:12.5px}
+  ul{margin:0 0 14px;padding-left:22px}
+  li{margin-bottom:5px}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:4px 14px;font-size:12.5px;margin-bottom:10px}
+  .kv dt{color:var(--tx3)}
+  .kv dd{margin:0}
+  hr{border:none;border-top:1px solid var(--line);margin:34px 0}
+  .foot{color:var(--tx3);font-size:11.5px;margin-top:40px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <h4>目录</h4>
+  <a href="#how">0 · 怎么用这份映射</a>
+  <div class="grp">总览</div>
+  <a href="#overview">1 · 全书映射总览</a>
+  <a href="#fig">2 · 三张核心图</a>
+  <div class="grp">逐章映射</div>
+  <a href="#ch1">第 1 章 入门</a>
+  <a href="#ch2">第 2 章 上下文工程</a>
+  <a href="#ch3">第 3 章 记忆与知识库</a>
+  <a href="#ch4">第 4 章 工具</a>
+  <a href="#ch5">第 5 章 Coding Agent</a>
+  <a href="#ch6">第 6 章 交互 ★</a>
+  <a href="#ch7">第 7 章 评估</a>
+  <a href="#ch8">第 8 章 模型后训练</a>
+  <a href="#ch9">第 9 章 持续进化</a>
+  <a href="#ch10">第 10 章 多 Agent 协作</a>
+  <div class="grp">落地</div>
+  <a href="#path">学习路线（P0/P1/P2）</a>
+  <a href="#boundary">边界：哪里没有对应</a>
+  <a href="#terms">术语表</a>
+</nav>
+
+<main>
+
+<h1>《深入理解 AI Agent：设计原理与工程实践》↔ sophon-realtime 代码映射</h1>
+<p class="sub">书：李博杰《深入理解 AI Agent》中文版（325 页，10 章） · 工程：sophon-realtime（全双工语音 Agent，tag / flash / e2e 三个构建 + live 网关 + mac 移植 + finetune 微调）</p>
+
+<h2 id="how">0 · 怎么用这份映射</h2>
+<p>这本书讲的是<strong>通用文本 Agent</strong> 的 Harness 工程；sophon-realtime 是一个<strong>全双工语音 Agent</strong>。两者不是包含关系，而是<strong>同一套原理在不同观测/动作空间上的实例</strong>。书里的每一个概念，几乎都能在 sophon 的某一小段代码里找到对应的工程决策。</p>
+<p>因此这份映射按「书章节 → Agent 概念 → sophon 代码位置 → 可跑的 demo」组织。读法是：</p>
+<ul>
+  <li><strong>先读概念</strong>：书的对应小节（给了页码）。</li>
+  <li><strong>再看代码</strong>：映射到具体文件与函数，都是仓库里真实存在的入口。</li>
+  <li><strong>最后跑 demo</strong>：每一章都标了验证方式，多数不需要 GPU 也能看。</li>
+</ul>
+<p class="note">仓库根目录：<code>sophon-realtime-main/</code>（本机 <code>C:\Users\TINNOVE\WorkBuddy\2026-11-24-17-46-01\sophon-realtime-main</code>）。行号对应本次梳理的版本，后续可能有小幅漂移。</p>
+
+<h2 id="overview">1 · 全书映射总览</h2>
+<table>
+<thead><tr><th style="width:110px">书章节</th><th style="width:150px">核心 Agent 概念</th><th>sophon-realtime 对应实现</th><th style="width:78px">相关度</th></tr></thead>
+<tbody>
+<tr><td>第 1 章 入门</td><td>Agent = LLM + 上下文 + 工具；ReAct 循环；Harness 五项功能</td><td class="c">tag/plugin/sophon_realtime/duplex.py<br>tools.py</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>第 2 章 上下文工程</td><td>Chat Template、KV Cache 友好前缀、提示注入、压缩</td><td class="c">finetune/sophon_swift/swift_register.py<br>segreg.py</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>第 3 章 记忆与知识库</td><td>用户记忆、RAG、结构化索引</td><td class="c">（无直接对应）voices.from_clip()</td><td><span class="tag p2">选读</span></td></tr>
+<tr><td>第 4 章 工具</td><td>五类工具、工具描述、参数保真、权限约束</td><td class="c">tools.py · live/sophon_live/grounding.py<br>backend.py DELEGATE_TOOL</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>第 5 章 Coding Agent</td><td>代码作为元能力、测试驱动、错误恢复</td><td class="c">（无直接对应）</td><td><span class="tag p2">选读</span></td></tr>
+<tr><td>第 6 章 交互</td><td>级联 / Omni / 全双工三范式、异步事件、前后台分工</td><td class="c">duplex.py turn_question()<br>gateway.py · backend.py</td><td><span class="tag p0">P0 ★</span></td></tr>
+<tr><td>第 7 章 评估</td><td>验证器、LLM-as-a-Judge、端到端回归、可观测性</td><td class="c">finetune/tools/regress.py<br>flash/benchmark_http.py</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>第 8 章 模型后训练</td><td>四阶段、SFT/loss masking、GRPO、奖励设计、蒸馏</td><td class="c">finetune/sophon_swift/*.py<br>DuplexJev 三阶段</td><td><span class="tag p1">P1</span></td></tr>
+<tr><td>第 9 章 持续进化</td><td>经验沉淀为知识/指令/程序/参数</td><td class="c">finetune/ LoRA 续训<br>mac/adapt.py</td><td><span class="tag p1">P1</span></td></tr>
+<tr><td>第 10 章 多 Agent</td><td>上下文共享与否、协作拓扑、管理者模式、失败模式</td><td class="c">backend.py BackOffice<br>bridge.py</td><td><span class="tag p0">P0 ★</span></td></tr>
+</tbody>
+</table>
+
+<h2 id="fig">2 · 三张核心图</h2>
+
+<h3>2.1 章节 ↔ 代码映射总览</h3>
+<div class="svgbox">
+<svg viewBox="0 0 680 540" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>书籍章节与代码映射总览</title>
+<desc>七组书章节到 sophon-realtime 代码位置的映射</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">《深入理解 AI Agent》章节 ↔ sophon-realtime 代码</text>
+<text x="40" y="52" font-size="11" fill="#b4b2a9" font-family="sans-serif">书章节</text>
+<text x="212" y="52" font-size="11" fill="#b4b2a9" font-family="sans-serif">Agent 概念</text>
+<text x="412" y="52" font-size="11" fill="#b4b2a9" font-family="sans-serif">sophon-realtime 代码位置</text>
+<line x1="40" y1="60" x2="640" y2="60" stroke="#5f5e5a" stroke-width="0.5"/>
+<g><rect x="40" y="70" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="90" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 1 章 入门</text><text x="52" y="108" font-size="11" fill="#d3d1c7" font-family="sans-serif">Agent 公式 + Harness</text><line x1="196" y1="97" x2="208" y2="97" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="70" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="90" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">LLM + 上下文 + 工具</text><text x="224" y="108" font-size="11" fill="#afa9ec" font-family="sans-serif">ReAct 循环 · 五项功能</text><line x1="396" y1="97" x2="408" y2="97" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="70" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="88" font-size="11" fill="#9fe1cb" font-family="monospace">tag/plugin/sophon_realtime/</text><text x="424" y="102" font-size="11" fill="#9fe1cb" font-family="monospace">duplex.py · tools.py</text><text x="424" y="116" font-size="11" fill="#5dcaa5" font-family="sans-serif">thinker / _render / _run_tools</text></g>
+<g><rect x="40" y="132" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="152" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 2 章 上下文</text><text x="52" y="170" font-size="11" fill="#d3d1c7" font-family="sans-serif">上下文工程</text><line x1="196" y1="159" x2="208" y2="159" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="132" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="152" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">Chat Template · KV Cache</text><text x="224" y="170" font-size="11" fill="#afa9ec" font-family="sans-serif">提示注入 · 压缩</text><line x1="396" y1="159" x2="408" y2="159" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="132" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="150" font-size="11" fill="#9fe1cb" font-family="monospace">finetune/sophon_swift/</text><text x="424" y="164" font-size="11" fill="#9fe1cb" font-family="monospace">swift_register.py</text><text x="424" y="178" font-size="11" fill="#5dcaa5" font-family="sans-serif">context_locked · segreg.py</text></g>
+<g><rect x="40" y="194" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="214" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 4 章 工具</text><text x="52" y="232" font-size="11" fill="#d3d1c7" font-family="sans-serif">工具设计与约束</text><line x1="196" y1="221" x2="208" y2="221" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="194" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="214" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">五类工具 · 参数保真</text><text x="224" y="232" font-size="11" fill="#afa9ec" font-family="sans-serif">工具描述 · 权限</text><line x1="396" y1="221" x2="408" y2="221" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="194" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="212" font-size="11" fill="#9fe1cb" font-family="monospace">tools.py · live/sophon_live/</text><text x="424" y="226" font-size="11" fill="#9fe1cb" font-family="monospace">grounding.py</text><text x="424" y="240" font-size="11" fill="#5dcaa5" font-family="sans-serif">DELEGATE_TOOL · MAX_STEPS</text></g>
+<g><rect x="40" y="256" width="152" height="54" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="276" font-size="13" font-weight="500" fill="#fac775" font-family="sans-serif">第 6 章 交互</text><text x="52" y="294" font-size="11" fill="#ef9f27" font-family="sans-serif">观测与动作空间 ★</text><line x1="196" y1="283" x2="208" y2="283" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="256" width="180" height="54" rx="8" fill="#712b13" stroke="#f0997b" stroke-width="0.5"/><text x="224" y="276" font-size="12" font-weight="500" fill="#f5c4b3" font-family="sans-serif">级联 / Omni / 全双工</text><text x="224" y="294" font-size="11" fill="#f0997b" font-family="sans-serif">异步事件 · 前后台</text><line x1="396" y1="283" x2="408" y2="283" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="256" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="274" font-size="11" fill="#9fe1cb" font-family="monospace">duplex.py turn_question()</text><text x="424" y="288" font-size="11" fill="#9fe1cb" font-family="monospace">gateway.py _barge_check()</text><text x="424" y="302" font-size="11" fill="#5dcaa5" font-family="sans-serif">backend.py BackOffice</text></g>
+<g><rect x="40" y="318" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="338" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 7 章 评估</text><text x="52" y="356" font-size="11" fill="#d3d1c7" font-family="sans-serif">验证器与回归</text><line x1="196" y1="345" x2="208" y2="345" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="318" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="338" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">验证器 · LLM-as-a-Judge</text><text x="224" y="356" font-size="11" fill="#afa9ec" font-family="sans-serif">端到端回归 · 可观测</text><line x1="396" y1="345" x2="408" y2="345" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="318" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="336" font-size="11" fill="#9fe1cb" font-family="monospace">finetune/tools/regress.py</text><text x="424" y="350" font-size="11" fill="#9fe1cb" font-family="monospace">flash/benchmark_http.py</text><text x="424" y="364" font-size="11" fill="#5dcaa5" font-family="sans-serif">live/cases/cases.json</text></g>
+<g><rect x="40" y="380" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="400" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 8 章 后训练</text><text x="52" y="418" font-size="11" fill="#d3d1c7" font-family="sans-serif">SFT / RL / 奖励</text><line x1="196" y1="407" x2="208" y2="407" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="380" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="400" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">SFT · GRPO · 奖励设计</text><text x="224" y="418" font-size="11" fill="#afa9ec" font-family="sans-serif">在轨蒸馏 · loss masking</text><line x1="396" y1="407" x2="408" y2="407" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="380" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="398" font-size="11" fill="#9fe1cb" font-family="monospace">finetune/sophon_swift/*.py</text><text x="424" y="412" font-size="11" fill="#9fe1cb" font-family="monospace">tag-tts 说话人 GRPO</text><text x="424" y="426" font-size="11" fill="#5dcaa5" font-family="sans-serif">DuplexJev 三阶段训练</text></g>
+<g><rect x="40" y="442" width="152" height="54" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="462" font-size="13" font-weight="500" fill="#f1efe8" font-family="sans-serif">第 10 章 多 Agent</text><text x="52" y="480" font-size="11" fill="#d3d1c7" font-family="sans-serif">协作拓扑</text><line x1="196" y1="469" x2="208" y2="469" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="212" y="442" width="180" height="54" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="224" y="462" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">上下文共享与否</text><text x="224" y="480" font-size="11" fill="#afa9ec" font-family="sans-serif">管理者模式 · 失败模式</text><line x1="396" y1="469" x2="408" y2="469" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="412" y="442" width="228" height="54" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="424" y="460" font-size="11" fill="#9fe1cb" font-family="monospace">backend.py relay / asr</text><text x="424" y="474" font-size="11" fill="#9fe1cb" font-family="monospace">bridge.py push / pop</text><text x="424" y="488" font-size="11" fill="#5dcaa5" font-family="sans-serif">MAX_FAILS 防错误级联</text></g>
+<text x="40" y="522" font-size="11" fill="#888780" font-family="sans-serif">第 3 章（记忆 / RAG）、第 5 章（Coding Agent）、第 9 章（持续进化）在本工程中仅有弱对应，可作选读。</text>
+</svg>
+</div>
+
+<h3>2.2 sophon 的全双工 ReAct 循环</h3>
+<p>这是全书最重要的一张图：把书的「调用模型 → 执行工具 → 回传结果 → 再次调用模型」（§2.2.4）搬到连续音频流上，再加上全双工特有的「话轮决策」和「插话打断」两条边。</p>
+<div class="svgbox">
+<svg viewBox="0 0 680 460" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>全双工 ReAct 循环</title>
+<desc>sophon-realtime 中音频输入到语音输出的完整循环，含工具分支与插话打断</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">sophon-realtime 的全双工 ReAct 循环（书 §1.1.5 / §2.2.4 / §6.3.4）</text>
+<g><rect x="190" y="42" width="300" height="46" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="340" y="58" font-size="13" font-weight="500" fill="#b5d4f4" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">麦克风音频 · 16 kHz PCM</text><text x="340" y="76" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">input_audio_buffer.append</text><line x1="340" y1="88" x2="340" y2="102" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g><rect x="190" y="104" width="300" height="46" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="340" y="120" font-size="13" font-weight="500" fill="#f1efe8" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">VAD + 端点检测</text><text x="340" y="138" font-size="11" fill="#d3d1c7" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">Silero VAD / server_vad</text><line x1="340" y1="150" x2="340" y2="164" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g><rect x="190" y="166" width="300" height="52" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="340" y="183" font-size="13" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">话轮决策 · 单 token 读出</text><text x="340" y="201" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">turn_prob_http → P(说完) / P(附和)</text><line x1="340" y1="218" x2="340" y2="232" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g><rect x="190" y="234" width="300" height="52" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="340" y="251" font-size="13" font-weight="500" fill="#cecbf6" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">thinker · DuplexJev 生成文本</text><text x="340" y="269" font-size="11" fill="#afa9ec" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">带声音标签 [laughter] / &lt;strong&gt;</text></g>
+<g><rect x="510" y="228" width="130" height="40" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="575" y="241" font-size="11" font-weight="500" fill="#9fe1cb" text-anchor="middle" dominant-baseline="central" font-family="monospace">_announce</text><text x="575" y="257" font-size="11" fill="#5dcaa5" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">bridge.push</text><line x1="490" y1="248" x2="506" y2="248" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><line x1="575" y1="268" x2="575" y2="284" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="510" y="286" width="130" height="40" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="575" y="299" font-size="11" font-weight="500" fill="#9fe1cb" text-anchor="middle" dominant-baseline="central" font-family="monospace">客户端执行</text><text x="575" y="315" font-size="11" fill="#5dcaa5" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">run_mock / 真实 API</text><line x1="575" y1="326" x2="575" y2="342" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><rect x="510" y="344" width="130" height="40" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="575" y="357" font-size="11" font-weight="500" fill="#9fe1cb" text-anchor="middle" dominant-baseline="central" font-family="monospace">_bridge_result</text><text x="575" y="373" font-size="11" fill="#5dcaa5" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">tool_followup</text><path d="M510 364 L498 364 L498 260 L490 260" fill="none" stroke="#5dcaa5" stroke-width="1.5" marker-end="url(#arrow)"/><text x="575" y="402" font-size="11" fill="#888780" text-anchor="middle" font-family="sans-serif">工具分支（最多 3 轮）</text></g>
+<line x1="340" y1="286" x2="340" y2="300" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<g><rect x="190" y="302" width="300" height="46" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="340" y="318" font-size="13" font-weight="500" fill="#9fe1cb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">talker · 流式合成</text><text x="340" y="336" font-size="11" fill="#5dcaa5" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">tag-tts / CosyVoice3 + flow + HiFT</text><line x1="340" y1="348" x2="340" y2="362" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g><rect x="190" y="364" width="300" height="46" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="340" y="380" font-size="13" font-weight="500" fill="#b5d4f4" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">扬声器 · 24 kHz</text><text x="340" y="398" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">response.audio.delta</text></g>
+<path d="M190 387 C 96 387, 96 127, 186 127" fill="none" stroke="#f0997b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="104" y="240" font-size="11" fill="#f5c4b3" text-anchor="middle" font-family="sans-serif">barge-in</text>
+<text x="104" y="256" font-size="11" fill="#f0997b" text-anchor="middle" font-family="monospace">_barge_check</text>
+<text x="104" y="272" font-size="11" fill="#f0997b" text-anchor="middle" font-family="monospace">_drop_playback</text>
+<text x="40" y="440" font-size="11" fill="#888780" font-family="sans-serif">一边听一边说：模型持续收声，可随时决定继续说、停一下、附和或打断自己。</text>
+</svg>
+</div>
+
+<h3>2.3 前台 / 后台委派</h3>
+<p>对应书 §6.3.5「认知时序」和 §10.4.4「管理者模式」。sophon 用 <code>delegate(task)</code> 这一个工具，把「听说」和「查系统」拆成两个模型，是书里这套分工最完整的开源实现之一。</p>
+<div class="svgbox">
+<svg viewBox="0 0 680 320" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>前台后台委派</title>
+<desc>sophon-realtime 前台模型与后台模型的委派关系及延迟构成</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">前台 / 后台委派（书 §6.3.5 认知时序 + §10.4.4 管理者模式）</text>
+<g><rect x="40" y="56" width="210" height="62" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="145" y="76" font-size="13" font-weight="500" fill="#b5d4f4" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">前台 Sophon（DuplexJev）</text><text x="145" y="94" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">听 · 判断话轮 · 开口说</text><text x="145" y="110" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="monospace">Lf</text></g>
+<g><rect x="300" y="66" width="120" height="42" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="360" y="80" font-size="12" font-weight="500" fill="#f1efe8" text-anchor="middle" dominant-baseline="central" font-family="monospace">delegate</text><text x="360" y="96" font-size="11" fill="#d3d1c7" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">task 参数</text><line x1="250" y1="87" x2="294" y2="87" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/><line x1="420" y1="87" x2="464" y2="87" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/></g>
+<g><rect x="470" y="56" width="170" height="62" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="555" y="76" font-size="13" font-weight="500" fill="#cecbf6" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">后台 BackOffice</text><text x="555" y="94" font-size="11" fill="#afa9ec" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">查系统 · 多步推理</text><text x="555" y="110" font-size="11" fill="#afa9ec" text-anchor="middle" dominant-baseline="central" font-family="monospace">Lb</text></g>
+<line x1="555" y1="118" x2="555" y2="150" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="585" y1="150" x2="585" y2="118" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<g><rect x="470" y="152" width="170" height="44" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="555" y="167" font-size="12" font-weight="500" fill="#9fe1cb" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">客户端真实工具</text><text x="555" y="183" font-size="11" fill="#5dcaa5" text-anchor="middle" dominant-baseline="central" font-family="monospace">T · 最多 8 轮</text></g>
+<path d="M470 100 C 380 100, 380 40, 250 40 L 250 56" fill="none" stroke="#f0997b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="360" y="34" font-size="11" fill="#f5c4b3" text-anchor="middle" font-family="sans-serif">返回 SAY: 给用户的一句话</text>
+<g><rect x="40" y="140" width="380" height="52" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="56" y="160" font-size="12" font-weight="500" fill="#fac775" font-family="sans-serif">延迟账（书 §6.3.5）</text><text x="56" y="180" font-size="11" fill="#ef9f27" font-family="monospace">直接调用 2Lf + T      委派 2Lf + 2Lb + T</text></g>
+<g><rect x="40" y="212" width="600" height="72" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="56" y="234" font-size="12" font-weight="500" fill="#f1efe8" font-family="sans-serif">上下文共享与否（书 §10.1.1）· backend.py RELAY 开关</text><text x="56" y="254" font-size="11" fill="#d3d1c7" font-family="monospace">RELAY=relay：后台只看前台转述的 task（不共享上下文，默认）</text><text x="56" y="272" font-size="11" fill="#d3d1c7" font-family="monospace">RELAY=asr  ：后台额外看到侧信道 ASR 转写（共享一部分）</text></g>
+</svg>
+</div>
+
+<hr>
+
+<h2 id="ch1">第 1 章 · AI Agent 入门</h2>
+<p class="note">对应页码：§1.1（p8–22）、§1.1.5 ReAct 循环（p13）、§1.2.6 Harness 五项功能（p26）、§1.3 设计模式（p27–29）。</p>
+
+<h4>1.1 Agent = LLM + 上下文 + 工具</h4>
+<table>
+<thead><tr><th style="width:110px">书的要素</th><th>sophon 对应</th><th style="width:290px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>LLM（大脑）</td><td>thinker = DuplexJev（Qwen3-ASR 音频编码器 + Ultravox 风格 projector + Qwen3 LLM 主干），外挂 tag-writing LoRA 决定「写什么标签」</td><td class="c">finetune/sophon_swift/modeling_duplexjev.py<br>tag/plugin/sophon_realtime/duplex.py L693</td></tr>
+<tr><td>上下文</td><td><code>_render()</code> 把 system prompt + 历史消息 + 本轮音频拼成 OpenAI 风格 messages；音频不落文本，直接以 <code>&lt;|audio|&gt;</code> 占位</td><td class="c">duplex.py _render L776<br>_asst L788 · _hist L797</td></tr>
+<tr><td>工具</td><td><code>tool_block()</code> 把工具定义渲染进 system prompt；<code>normalize_tools()</code> 归一化 schema；<code>flatten()</code> 压平多轮消息</td><td class="c">tag/plugin/sophon_realtime/tools.py<br>L85 / L119 / L128</td></tr>
+<tr><td>观测空间</td><td>音频 + 可选视觉。<code>env.vision()</code> 探测 thinker 是否带视觉塔，无需改配置</td><td class="c">tag/plugin/sophon_realtime/env.py</td></tr>
+<tr><td>动作空间</td><td>生成文本（含声音标签）+ 发起工具调用 + <code>say</code> 让网关直接念一句话</td><td class="c">duplex.py _bridge_say L1111</td></tr>
+</tbody>
+</table>
+
+<h4>1.1.5 ReAct 循环 → 全双工版</h4>
+<p>书的循环是「reasoning → acting → observation」。sophon 的对应物在 <code>duplex.py</code> 里是一条完整的状态机：</p>
+<pre><code>plan_append()            L806   收一段用户音频，判断要不要现在回话
+  └─ turn_prob_http()   L197   单 token 读出 P(说完) / P(附和)   ← 这就是「要不要行动」
+decide_output()          L993   thinker 出稿，切掉声音标签以外的杂质
+_finish_reply_inner()    L1031  收尾：把文本交给 talker，或挂起等工具
+_run_tools()             L1082  执行工具（mock 或客户端），置 tool_followup
+_bridge_result()         L1128  客户端结果回填，触发下一轮回复
+history.append(...)             只增不改，供缓存与审计</code></pre>
+<p>和书 §2.2.4 的 Python 伪代码逐行对照：<code>messages.append(assistant)</code> ↔ <code>history</code>；<code>messages.append(tool)</code> ↔ <code>entry["chain"].append({"results": [...]})</code>；<code>tool_call_id</code> 对回 ↔ <code>buf.call_entry[c["id"]]</code>。</p>
+
+<h4>1.2.6 Harness 五项功能 → sophon 的落点</h4>
+<table>
+<thead><tr><th style="width:130px">Harness 功能</th><th>sophon 实现</th><th style="width:250px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>上下文管理</td><td>双语 system prompt 硬编码在插件里（tag LoRA 就是按它训的，缺了标签率暴跌）；长回复按语义切段，每段新起 LM context</td><td class="c">duplex.py SYS L109<br>tag/plugin/sophon_realtime/segreg.py</td></tr>
+<tr><td>工具接口与约束</td><td>单轮最多 3 次工具往返（<code>MAX_STEPS</code>）；超了直接停并告警</td><td class="c">tools.py MAX_STEPS L18<br>duplex.py _run_tools L1091</td></tr>
+<tr><td>验证</td><td>回复退化检测（连续重复字符）、声音标签合法性、语种一致性</td><td class="c">duplex.py _degenerate L679<br>finetune/tools/regress.py L66</td></tr>
+<tr><td>纠正</td><td>投机输出的撤销：<code>_release()</code>/<code>_drop()</code>/<code>_undo_merge()</code>；插话即静音</td><td class="c">duplex.py L952 / L974 / L340<br>gateway.py _drop_playback L435</td></tr>
+<tr><td>上下文管理（跨会话）</td><td>弱对应：history 随会话消亡，无长期记忆</td><td class="c">—</td></tr>
+</tbody>
+</table>
+
+<h4>1.3 贯穿全书的设计模式 → 在 sophon 里找</h4>
+<div class="card p">
+<div class="lbl">提议者—审核者（Proposer–Reviewer）</div>
+<p class="note" style="margin:0">thinker 写「要说什么」，talker 决定「怎么说」（重音、停顿、笑声）。两个模型、两套目标，互相独立可替换——正是「产出与评判交给两个独立角色」。tag / flash / e2e 三个构建共用同一个 thinker，只换 talker，就是这个模式的红利。</p>
+</div>
+<div class="card p">
+<div class="lbl">渐进式披露（Progressive Disclosure）</div>
+<p class="note" style="margin:0"><code>turn_question()</code>（L118）按需生成一道单选题去问 stage-0，而不是把所有话轮规则常驻上下文；<code>voices.py</code> 的音色提示也是按会话加载。</p>
+</div>
+<div class="card p">
+<div class="lbl">只增不改（Append-only）</div>
+<p class="note" style="margin:0"><code>buf.history</code> 只追加；<code>_SophonSessionState.context_locked</code> 恒为 <code>False</code>（L1165），意味着 system prompt 可以随时热替换而不破坏缓存语义——这是书 §2.3「稳定前缀利于复用 KV Cache」的反向运用：sophon 选择牺牲前缀稳定性换取可配置性。</p>
+</div>
+<div class="card p">
+<div class="lbl">边界集 + 保留集</div>
+<p class="note" style="margin:0"><code>finetune/tools/regress.py</code> 同时跑 <code>--base tag</code> 和 <code>--new mine</code> 两个 LoRA，比较声音标签率、格式错误、语种错误、回复长度、以及两者给出同一 greedy 回复的比例——这就是「修好的要复现，原来做对的不能退」。</p>
+</div>
+<div class="card p">
+<div class="lbl">最小 diff + 可回滚</div>
+<p class="note" style="margin:0">官方微调文档明确：只训 LLM LoRA、必须续训 tag LoRA、<strong>不要 merge LoRA</strong>。适配器可随时摘掉回到基线，是最小 diff 的工程化。</p>
+</div>
+
+<h4>Demo</h4>
+<ul>
+<li><code>tag/client_example.py</code> / <code>e2e/client_example.py</code> / <code>flash/client_example.py</code>：发一个 <code>examples/hello_zh.wav</code>，收文本 + 音频，打印首音延迟。最小可跑循环。</li>
+<li><code>live/examples/pipecat_bot.py</code>：把 sophon 当 OpenAI Realtime 服务接进 Pipecat，浏览器里直接对话。</li>
+</ul>
+
+<h2 id="ch2">第 2 章 · 上下文工程</h2>
+<p class="note">对应页码：§2.2.4 核心循环（p38）、§2.3.1 Chat Template（p43）、§2.3.2 KV Cache（p47–48）、§2.4.6 工具定义（p54）、§2.4.7 提示注入（p54–55）、§2.7 压缩（p65–67）。</p>
+
+<h4>2.2 API 的上下文结构 → OpenAI Realtime 事件流</h4>
+<p>书用 Chat Completions 的 <code>system / user / assistant / tool</code> 四种角色讲上下文。sophon 的 live 网关完全实现了另一套协议——OpenAI Realtime / GPT-Live 事件：</p>
+<table>
+<thead><tr><th style="width:230px">事件</th><th>作用</th><th style="width:210px">代码位置</th></tr></thead>
+<tbody>
+<tr><td class="c">session.update</td><td>设置模态、音频格式、turn_detection（server_vad）</td><td class="c">realtime.py on_update L240</td></tr>
+<tr><td class="c">input_audio_buffer.append</td><td>追加一路 16 kHz PCM</td><td class="c">realtime.py / duplex.py prepare_append L362</td></tr>
+<tr><td class="c">response.create</td><td>客户端显式要求回复</td><td class="c">duplex.py prepare_commit L556</td></tr>
+<tr><td class="c">function_call / function_call_output</td><td>工具调用与结果回传</td><td class="c">realtime.py _guard L541 · _delegate L600</td></tr>
+<tr><td class="c">session.delegation.created</td><td>通知客户端：有个委派任务要你跑</td><td class="c">gateway.py _delegate L512</td></tr>
+<tr><td class="c">session.output_audio.delta</td><td>100 ms 一帧的播放帧，带时间轴</td><td class="c">gateway.py _pump L529</td></tr>
+</tbody>
+</table>
+
+<h4>2.3.1 Chat Template → <code>&lt;audio&gt;</code> 展开成 N 个占位 token</h4>
+<pre><code>finetune/sophon_swift/swift_register.py
+  AUDIO_TOKEN_INDEX = 151669
+  register_model_arch(MultiModelKeys(ARCH,
+      language_model="language_model",
+      aligner="multi_modal_projector",
+      vision_tower="audio_tower"), exist_ok=True)
+
+modeling_duplexjev.py
+  def _merge_audio(self, input_ids, inputs_embeds, audio_values, ...):
+      pos = input_ids == self.config.audio_token_index
+      a = self.get_audio_embeds(...)
+      return inputs_embeds.masked_scatter(pos, a)</code></pre>
+<p>书里讲「Chat Template 负责把带角色的消息变成一串 token」；sophon 多了一步：模板里的一个 <code>&lt;audio&gt;</code> 标签被展开成 N 个 <code>&lt;|audio|&gt;</code> token，推理时再用音频 embedding 把这些位置<strong>原地替换</strong>掉。<strong>音频位置不参与 label loss</strong>——这正是书 §8.1.3 说的 loss masking。</p>
+
+<h4>2.3.2 KV Cache 友好 → 三个真实的取舍</h4>
+<ul>
+<li><code>context_locked</code> 恒 <code>False</code>（L1165）：允许客户端随时改 system prompt，代价是前缀变化后缓存失效。书 §2.3.4「缓存作为架构约束」的活案例。</li>
+<li><code>segreg.py</code>：长回复按语义切段，<strong>每段新起一份 LM context</strong>——用「丢掉旧缓存」换「不会越说越跑偏」。</li>
+<li><code>sophon_expressive/engine.py</code> 的 <code>ctx_extend()</code> / CUDA Graph 捕获：把已算过的 K/V 复用，新 token 只做增量——延迟优化的正面样板。</li>
+</ul>
+
+<h4>2.4.6 工具定义设计 → 全仓库最好的范例</h4>
+<p><code>live/sophon_live/backend.py</code> 的 <code>DELEGATE_TOOL</code>（L42–51）值得逐字读。它的 description 做了三件事：说明用途、说明后台<strong>听不到电话</strong>、把「task 参数必须包含什么」列成清单（全名含拼写、号码逐位、邮编、订单号、日期、金额、是否已确认）。这是书 §4.2.2「说明用途、参数与反馈」的工业级范本。</p>
+
+<h4>2.4.7 提示注入 → 语音场景的两种新面孔</h4>
+<div class="card c">
+<div class="lbl">ASR 错听注入</div>
+<p class="note" style="margin:0">书里讲「外部内容夹带指令改变任务目标」。语音里更常见的是<strong>错听</strong>：用户说 "Yusuf"，ASR 转成 "You suffice"。<code>grounding.py</code> 的 <code>spelled_joins()</code>（L116）把用户逐个字母拼的 "Y, U, S, U, F" 拼回名字，<code>check()</code>（L141）校验工具参数值是否真的来自「用户说过的话 / 工具结果 / schema」，对不上的不回传执行，而是把 <code>guard_message()</code>（L181）发回模型让它重新问。</p>
+</div>
+<div class="card c">
+<div class="lbl">占位符与臆造注入</div>
+<p class="note" style="margin:0"><code>PLACEHOLDER_NAMES / PLACEHOLDER_VALUES / PLACEHOLDER_DOMAINS</code>（L11–13）直接拦 "John Doe"、"12345"、"example.com" 这类模型自己编的值。<code>backend.py</code> 规则 2 更狠：一次请求内同一工具失败两次就不再猜，改为让用户拼写。</p>
+</div>
+
+<h4>Demo</h4>
+<ul>
+<li><code>live/sophon_live/grounding.py</code>：纯 Python、无模型依赖，可直接 import 跑 <code>word_numbers("four thousand dollars")</code> → <code>['4000']</code>。</li>
+<li><code>scripts/constraints-thinker.txt</code> / <code>constraints-engine.txt</code>：官方维护的提示词约束文件，可当提示工程教材读。</li>
+</ul>
+
+<h2 id="ch3">第 3 章 · 用户记忆和知识库</h2>
+<p class="note">对应页码：§3.1（p74–90）、§3.2 RAG（p91–102）、§3.3 知识组织（p103–108）。</p>
+<p><strong>本章在 sophon-realtime 中基本没有对应</strong>——工程没有跨会话记忆，也没有检索管道。这不是疏漏，而是产品定位：一个实时语音对话模型，记忆应由客户端（手机/车机/Agent 平台）承担，模型侧只保持会话内历史。</p>
+<p>唯一的弱对应是<strong>参数化记忆</strong>：</p>
+<ul>
+<li><code>tag/plugin/sophon_realtime/voices.py</code> 的 <code>from_clip()</code>：从一段参考音频提取音色嵌入，零样本复刻说话人——把「这个人怎么说话」存进一个向量，而不是存进文本。</li>
+<li><code>e2e/plugin/sophon_realtime/clone.py</code>：e2e 构建的音色克隆。</li>
+<li><code>finetune/</code> 整条链路：书 §3.3.7「前沿探索：多模态与参数化记忆」说的「把知识写进参数」，在 sophon 这里就是 LoRA。</li>
+</ul>
+<p class="note">建议：本章可跳过，或只读 §3.1.6「记忆框架案例」建立概念，等要做带记忆的语音产品时再回头。</p>
+
+<h2 id="ch4">第 4 章 · 工具</h2>
+<p class="note">对应页码：§4.1 分类（p109–110）、§4.2.2 工具描述（p112）、§4.2.3 参数保真（p113）、§4.4 层次化与主动发现（p106–108）、§4.5 感知工具（p119–121）、§4.6 执行工具（p122）、§4.7 协作工具（p123）。</p>
+
+<h4>4.1 五类工具 → sophon 有四类</h4>
+<table>
+<thead><tr><th style="width:110px">书的分类</th><th>sophon 对应</th><th style="width:250px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>感知工具</td><td>音频塔（听）+ 视觉塔（看）。音频是主通道，视觉按需启用</td><td class="c">env.py vision()<br>mac/mlx_ear.py Ear</td></tr>
+<tr><td>执行工具</td><td>mock 执行器（内置演示数据）或桥接到客户端真实 API</td><td class="c">tools.py run_mock L103<br>bridge.py</td></tr>
+<tr><td>协作工具</td><td><code>delegate(task)</code>：唯一一个把活儿交给另一个 Agent 的工具</td><td class="c">backend.py DELEGATE_TOOL L42</td></tr>
+<tr><td>事件触发工具</td><td>无（语音是持续流，不需要「事件唤醒」；WebSocket 本身就是事件源）</td><td class="c">—</td></tr>
+</tbody>
+</table>
+
+<h4>4.2.3 参数传递的保真性 → <code>grounding.py</code> 是专门为它写的</h4>
+<p>书里说「模型得知道执行端究竟收到了什么，才能改对下一次调用」。语音链路上这句话的字面意思就是：<strong>用户嘴里说的 "four thousand" 和执行端期望的 <code>4000</code> 之间，差着一整套口语规范化</strong>。<code>grounding.py</code> 把这套规范化写全了：</p>
+<table>
+<thead><tr><th style="width:150px">函数</th><th>做什么</th></tr></thead>
+<tbody>
+<tr><td class="c">word_numbers() L28</td><td>"four thousand" → "4000"；"two hundred fifty" → "250"；"$4,000" → "4000"</td></tr>
+<tr><td class="c">spoken_forms() L62</td><td>"december 14th, 2026" / "december fourteenth twenty twenty six" / "the 14th of december" → <code>12-14</code>、<code>2026-12-14</code>；口语邮箱</td></tr>
+<tr><td class="c">spelled_joins() L116</td><td>"Y, U, S, U, F" → "Yusuf"；逐位数字 → 完整号码</td></tr>
+<tr><td class="c">check() L141</td><td>每个短参数值必须能在「用户说过 / 工具返回 / schema」中找到依据，否则判定未落地</td></tr>
+<tr><td class="c">guard_message() L181</td><td>把未落地的值回给模型，让它改口问用户，而不是硬执行</td></tr>
+<tr><td class="c">failure_hint() L195</td><td>工具报错后给出可操作的下一步提示</td></tr>
+</tbody>
+</table>
+
+<h4>4.4 工具太多怎么办 → sophon 的反向选择</h4>
+<p>书讲「层次化组织 + 主动工具发现」，sophon 的选择是<strong>把工具集压到极小</strong>：前台只有一个 <code>delegate</code>，后台用客户端给的真实工具但设 <code>MAX_STEPS=8</code> 和 <code>MAX_FAILS=2</code>。工具越少，语音模型选错工具的概率越低——这是延迟敏感场景下的合理简化，也说明书里的方法不是唯一答案。</p>
+
+<h4>4.5 / 4.6 感知与执行 → 两个值得读的实现</h4>
+<ul>
+<li><code>mac/mlx_ear.py</code>：把服务端音频塔 + projector 移植到 Apple MLX，<code>Ear.encode()</code> / <code>project()</code> 完整体现「感知工具把物理信号转成模型可接收的表示」。</li>
+<li><code>duplex.py _announce()</code>（L1098）：thinker 刚一写完就发布工具调用，不等 talker 把开场白念完——书 §6.3.2.1「LLM 推测执行」的对应物：把工具调用和语音播放重叠起来。</li>
+</ul>
+
+<h2 id="ch5">第 5 章 · Coding Agent 与通用 Agent</h2>
+<p class="note">对应页码：§5.1（p129–152）、§5.2 代码作为元能力（p152–157）。</p>
+<p><strong>无直接对应。</strong> sophon-realtime 不写代码、不操作文件系统、没有 shell。</p>
+<p>但有两处可以对照着读，帮助理解「Harness 工程在另一个领域长什么样」：</p>
+<ul>
+<li><code>finetune/README.md</code> 的回归流程：改 LoRA → <code>regress.py</code> 比较 → 不过就回滚。和书 §5.1.5「故障与错误恢复」是同一套「测试驱动 + 小步迭代」。</li>
+<li><code>flash/benchmark_http.py</code> + <code>flash/docs/benchmark_http.md</code>：一个严格的基准测试工具，连「输出目录必须不存在」「warmup 失败即中止」「部分延迟保留但不进分位数」都写明了——这就是书 §7.4.5「质量控制与长期维护」的工程纪律。</li>
+</ul>
+
+<h2 id="ch6">第 6 章 · 交互：观测与动作空间的扩展 ★</h2>
+<p class="note">对应页码：§6.2 异步与事件驱动（p153–166）、§6.3.1 从级联到全双工（p167–168）、§6.3.2 级联（p168–170）、§6.3.2.1 串行到流式（p170）、§6.3.3 Omni（p171）、§6.3.4 全双工（p171–172）、§6.3.5 认知时序（p172–174）、§6.3.6 语音合成（p174）。</p>
+<p><strong>这是全书与 sophon 重合度最高的一章。</strong>书把语音交互拆成三种范式，sophon 三个构建正好一样一个：</p>
+
+<table>
+<thead><tr><th style="width:120px">书的范式</th><th>sophon 构建</th><th>代码位置</th><th style="width:200px">特征</th></tr></thead>
+<tbody>
+<tr><td>范式一 · 级联</td><td>live 网关</td><td class="c">live/sophon_live/gateway.py<br>realtime.py</td><td>Silero VAD → ASR → 引擎 → 播放，模块可独立替换</td></tr>
+<tr><td>范式二 · Omni</td><td>e2e</td><td class="c">e2e/plugin/sophon_realtime/<br>talker_e2e.py · decoder_e2e.py</td><td>模型直接吃音频、直接出语音向量，不停留文本</td></tr>
+<tr><td>范式三 · 全双工</td><td>tag / flash / e2e 全部</td><td class="c">duplex.py（三份同源）<br>mac/engine.py</td><td>一边听一边说，可附和、可被打断、可自我修正</td></tr>
+</tbody>
+</table>
+
+<h4>6.3.2 级联 → live 网关就是书图 6-7 的完整实现</h4>
+<pre><code>gateway.py
+  class ASR                侧信道转写（给委派和日志用）
+  LiveSession._cut_user()  L441   闭合用户片段，截掉首尾静音
+  _asr()                   L458   异步转写，按句子切片回传 delta
+  _barge_check()           L417   20 ms 一帧的 RMS 能量 + 自适应噪声门限
+  _drop_playback()         L435   插话即清空播放缓冲
+  _pump()                  L529   100 ms 一帧的输出泵，带时间轴</code></pre>
+<p class="note">书实验 6-4 用 Silero VAD + 500 ms 静音做出 6.3 秒的端到端延迟；sophon 用 <code>_barge_check</code> 的自适应门限把这段压到接近实时，并在 <code>_drop_playback</code> 里显式处理「GPT-Live 客户端期望服务端静音」这个协议细节。</p>
+
+<h4>6.3.4 全双工 → <code>turn_question()</code> 是本书最值得读的 30 行</h4>
+<pre><code>duplex.py L118
+def turn_question(lang, said):
+    q, opts = TURN_Q[lang]
+    p = perm_of("turn", opts)          # 选项顺序用 blake2b 固定种子打乱
+    text = ... + head + A/B/C/D 选项 + 结尾指令
+    return text, p
+
+duplex.py L197
+def turn_prob_http(audio, lang, said):
+    body = {..., "max_tokens": 1, "temperature": 0,
+            "logprobs": True, "top_logprobs": 20, ...}
+    ...
+    return float(z[perm.index(0)]), float(z[perm.index(2)])
+    #         ^ P(finished)          ^ P(backchannel)</code></pre>
+<p>机制：把「用户说完了吗」变成一道四选一的选择题，让模型<strong>只生成一个 token</strong>，从 top-20 logprobs 里读出两个概率——「说完了」和「该附和了」。这就是书 §6.3.4 说的「把何时开口、何时继续听交给模型持续判断」，而且是用最低的推理成本做到的。</p>
+<p>mac 移植版在同一文件族里：<code>mac/engine.py</code> 的 <code>turn_p()</code> / <code>turn_check()</code> / <code>_is_bc()</code>（L552，判断是否背景音）/ <code>_onset()</code>（L557）。</p>
+
+<h4>6.3.2.1 串行到流式 → 书提的四条改造，sophon 全做了</h4>
+<table>
+<thead><tr><th style="width:150px">书的建议</th><th>sophon 实现</th><th style="width:230px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>ASR 边听边转</td><td>音频以 chunk 追加，不等人说完</td><td class="c">duplex.py prepare_append L362</td></tr>
+<tr><td>LLM 推测执行</td><td>thinker 出稿即广播工具调用，不等念完</td><td class="c">duplex.py _announce L1098</td></tr>
+<tr><td>LLM 分段输出</td><td>长回复按语义切段，每段独立 LM context</td><td class="c">segreg.py speech_seconds / find_cut</td></tr>
+<tr><td>TTS 增量合成</td><td>talker 双流输入，边收文本边出音频</td><td class="c">talker_tag.py _sync_text<br>proc.py thinker2talker_async_chunk</td></tr>
+</tbody>
+</table>
+
+<h4>6.3.5 认知时序 → 前台/后台的完整算账</h4>
+<p>书给出公式：直接调用约 <code>2Lf + T</code>，委派约 <code>2Lf + 2Lb + T</code>，多出的 <code>2Lb</code> 与工具耗时无关。sophon 的 <code>live/sophon_live/backend.py</code> 是这套分工的开源实现：</p>
+<dl class="kv">
+<dt>RELAY</dt><dd><code>relay</code>（默认）后台只看前台转述的 task；<code>asr</code> 额外看到侧信道 ASR 转写——书 §10.1.1「上下文是否共享」的两个选项，一个环境变量切换</dd>
+<dt>BACK_SYS</dt><dd>六条后台规则：按公司政策执行、只用听到的参数、失败两次就停、改动前必须确认、用 <code>SAY:</code> 格式回话、尽量多链式调用</dd>
+<dt>MAX_STEPS</dt><dd>一次委派最多 8 轮工具往返</dd>
+<dt>MAX_FAILS</dt><dd>同一工具失败 2 次后强制改为让用户拼写——直接对抗书 §10.5.2「错误的级联放大」</dd>
+</dl>
+<p class="note">这个文件还是书 §6.3.6「更像人的语音合成」的注脚：前台规则要求「一次只说一件事、回复要短、先说一句 'Let me check that' 再调工具」，这些全是说出口的话的写法约束。</p>
+
+<h4>6.3.6 语音合成 → 声音标签是一条独立的信息通道</h4>
+<ul>
+<li><code>sophon_expressive/ev_tags.py</code> 的 <code>walk()</code>：把 thinker 写的 <code>[laughter]</code>、<code>&lt;strong&gt;</code> 解析成逐字的事件标记，交给 talker 在对应位置表现笑声和重读。</li>
+<li><code>duplex.py SYS</code>（L109）：system prompt 明确要求「数字、日期、金额、符号都直接写成口语念法」——这是 TTS 友好的文本生成约束。</li>
+<li><code>talker_tag.py _plan_segment_end()</code>：预测该在哪个字后面断句，避免把词切坏。</li>
+</ul>
+
+<h4>Demo</h4>
+<ul>
+<li><code>live/live_test.py</code> + <code>live/cases/cases.json</code>：14 条中英文用例（问时间/天气/开灯/记忆 → 期望 delegate；闲聊/常识/笑话 → 期望 none），一把梭验证前台分流是否正确。</li>
+<li><code>live/examples/livekit_agent.py</code>：接 LiveKit 的实时语音 Agent。</li>
+<li><code>tag/plugin/sophon_realtime/deploy/warmup.wav</code> + <code>_warm_realtime()</code>（L162）：冷启动自检，服务起来先自己跑一遍全双工会话。</li>
+</ul>
+
+<h2 id="ch7">第 7 章 · Agent 的评估</h2>
+<p class="note">对应页码：§7.4.2 验证器（p196）、§7.5.1 LLM-as-a-Judge（p199）、§7.5.3 端到端回归（p204）、§7.6.3 成本分析（p206–208）、§7.8 可观测性（p213）、§7.9 从报告到改进（p214–218）。</p>
+
+<h4>7.4.2 验证器 → <code>regress.py</code> 的五个指标</h4>
+<pre><code>finetune/tools/regress.py L66
+def stats(replies, systems):
+    tag        = TAG_OK 命中率        # [laughter]/[cough]/[sigh]/[breath]/&lt;strong&gt;
+    bad        = 非法标记               # 有形如 [xxx] 但不在白名单里的
+    wrong_lang = 语种错误               # 回复语言与 system prompt 语言不符
+    lens       = 回复长度中位数
+    same       = 两个 LoRA 给出同一 greedy 回复的比例</code></pre>
+<p>书说「验收应以独立取得的证据为准」。这里每个指标都是程序可判定的，没有一个依赖模型自评——这是刻意的设计：<code>regress.py</code> 的 docstring 明确写着「Turn-taking questions go to the plain base model, so a reply LoRA cannot change them」，把不可测的部分明确排除在结论外。</p>
+
+<h4>7.5.1 LLM-as-a-Judge → sophon 里模型当裁判的三处</h4>
+<ul>
+<li><code>turn_prob_http()</code>：用模型自己判断「用户说完了吗」——最轻量的模型裁判，一次前向、一个 token。</li>
+<li><code>backend.py</code> 的 <code>BackOffice</code>：对前台转述的任务做多步推理并给出 <code>SAY:</code> 结论，本质是给前台当外部裁判。</li>
+<li><code>grounding.check()</code>：确定性裁判，参数值必须能在观测里找到出处。</li>
+</ul>
+
+<h4>7.5.3 端到端回归 vs 轨迹前缀回归</h4>
+<p><code>regress.py</code> 做的是<strong>端到端</strong>回归：喂完整 messages，比完整回复。<code>duplex.py _dump()</code>（L1143）提供<strong>轨迹前缀</strong>回归的原料——它把每一次回复的完整上下文（system prompt + history + 本轮音频，音频存 fp16）连同回复文本一起落盘：</p>
+<pre><code>ctx_&lt;ts&gt;_&lt;rid&gt;.npz     messages + a0..aN（fp16 音频）
+replies.jsonl         {"ctx": tag, "completed": bool, "text": "..."}</code></pre>
+<p>任意一次线上回复都能离线复现，这是书 §7.8「可观测性」最实在的形态。</p>
+
+<h4>7.6.3 成本分析 → <code>flash/benchmark_http.py</code></h4>
+<p>这个基准工具的指标体系可以直接当书 §7.6.3 的参考实现：<code>first_audio_received_s</code>（首音）、<code>first_audible_s</code>（首个可闻帧）、<code>stall_s</code>（模拟播放欠载）、<code>e2e_s</code>、<code>audio_seconds_per_s</code>（音频吞吐，而不只是请求吞吐）、<code>send_lag_s</code>（开环调度迟到）。文档还明确提醒「答案时长不同时要比较音频吞吐，而不是请求吞吐」——正是书里「联合比较质量与成本」的做法。</p>
+<p>配套单测 <code>flash/tests/test_benchmark_http.py</code> 不需要 NPU/模型即可运行：</p>
+<pre><code>python -m unittest discover -s flash/tests -p test_benchmark_http.py -v</code></pre>
+
+<h4>Demo</h4>
+<ul>
+<li><code>finetune/tools/regress.py</code>：需要起 vLLM + 两个 LoRA，是微调后的标准动作。</li>
+<li><code>flash/benchmark_http.py</code>：需要起服务；<code>flash/tests/</code> 不需要。</li>
+<li><code>live/live_test.py</code>：需要起 live 网关。</li>
+</ul>
+
+<h2 id="ch8">第 8 章 · 模型后训练</h2>
+<p class="note">对应页码：§8.1 四阶段（p224–227）、§8.1.3 SFT 与 loss masking（p225）、§8.1.4 先 SFT 后 RL（p226）、§8.5 SFT（p237）、§8.9 RL 算法（p249–251）、§8.10 RL 环境（p252）、§8.12 奖励设计（p254–256）、§8.12.4 RLVP（p256）、§8.13 蒸馏（p257）、§8.14 案例（p268–270）。</p>
+
+<h4>8.1 四阶段 → DuplexJev 的三阶段</h4>
+<p>仓库文档与 CHANGELOG 记录：4B 大脑是 <code>DuplexJev-4B-Para</code> + tag-writing adapter。其训练可对照书的四阶段理解：</p>
+<table>
+<thead><tr><th style="width:130px">书的阶段</th><th>DuplexJev / sophon 对应</th></tr></thead>
+<tbody>
+<tr><td>预训练</td><td>Qwen3 主干 + Qwen3-ASR 音频编码器，各自预训练后组装</td></tr>
+<tr><td>Mid-training</td><td>音频-文本对齐语料上继续训练（把音频塔接到 LLM）</td></tr>
+<tr><td>SFT / 蒸馏</td><td>阶段一「内容蒸馏」：让会读文本的模型学会听音频；阶段二「单选项字母交叉熵决策监督」：只训话轮/情绪/重音这一个 token 的读出</td></tr>
+<tr><td>RL</td><td>阶段三「内容/决策混合训练」；tag-tts 说话人用 GRPO，DuplexJev 兼任奖励裁判</td></tr>
+</tbody>
+</table>
+<p class="note">这个「把一个多分类决策压成单 token 读出」的技巧，是书 §8.12.2「奖励在什么时候给」的极端形式——每个音频 chunk 都给一次密集的过程信号，而不是等一句话结束。</p>
+
+<h4>8.1.3 loss masking → 已经写进注册脚本</h4>
+<p><code>swift_register.py</code> 的模板把 <code>&lt;audio&gt;</code> 展开成 N 个 <code>&lt;|audio|&gt;</code>，<strong>这些位置不计 loss</strong>。书里讲「若把订单内容也标作助手输出，就会教模型自己续写本该由订单系统提供的信息」——音频位置就是这句话的字面执行。</p>
+
+<h4>8.5 / 8.1.4 实操 → 官方微调配方</h4>
+<pre><code>CUDA_VISIBLE_DEVICES=0 swift sft \
+  --custom_register_path sophon_swift/swift_register.py \
+  --model Sophon-Realtime-v1 \
+  --adapters tag_swift \
+  --tuner_type lora \
+  --torch_dtype bfloat16 \
+  --dataset my_data.jsonl \
+  --max_length 4096 --num_train_epochs 2 --learning_rate 5e-5 \
+  --per_device_train_batch_size 1 --gradient_accumulation_steps 8 \
+  --gradient_checkpointing true \
+  --freeze_vit true --freeze_aligner true</code></pre>
+<p>四条硬约束，每条都能在书里找到依据：</p>
+<ul>
+<li>只训 thinker 的 LLM LoRA → 书 §8.1.4「先检查输出协议，用 SFT 稳定接口」</li>
+<li>audio encoder / projector / talker / vocoder 全冻结 → 改动范围最小，回归可预期</li>
+<li>必须续训 tag LoRA，<strong>不要 merge</strong> → 最小 diff + 可回滚</li>
+<li>训完必须跑 <code>tools/regress.py</code> → 边界集 + 保留集</li>
+</ul>
+
+<h4>8.12 奖励设计 → 语音场景的三个可验证信号</h4>
+<table>
+<thead><tr><th style="width:130px">信号</th><th>来源</th><th style="width:210px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>结果：标签合法</td><td>程序可判</td><td class="c">regress.py TAG_OK / TAG_ANY</td></tr>
+<tr><td>结果：语种正确</td><td>程序可判</td><td class="c">regress.py CJK 匹配</td></tr>
+<tr><td>过程：话轮纪律</td><td>模型自评（P(说完)/P(附和)）</td><td class="c">duplex.py turn_prob_http L197</td></tr>
+</tbody>
+</table>
+<p>书 §8.12.4 的 RLVP「奖励结果、惩罚路径」在语音里的天然对应就是<strong>抢话惩罚</strong>：该听时说、不该说时说，都是路径违规，而任务结果（回答正确）可能完全不受影响。tag-tts 用 GRPO 训练说话人、由 DuplexJev 当裁判，正是「用模型评判补足程序验不了的维度」。</p>
+
+<h4>8.13 蒸馏 → 阶段一就是它</h4>
+<p>DuplexJev 的阶段一「内容蒸馏」对应书 §8.13.1 的在轨蒸馏思想：让学生在真实会到达的状态上（连续的音频流）接受教师的密集监督，而不是只在干净的文本样本上。tag-tts 用 GRPO 训练时 DuplexJev 当裁判，则是 §8.13.2「用额外上下文构造教师」的变体。</p>
+
+<h4>8.14 从问题案例到后训练 → 现成的三条入口</h4>
+<p>书章末三个案例（过早结束、中文引号、编辑失败）都能在 sophon 找到同类：<code>regress.py</code> 报的 <code>malformed</code>（标签写坏）、<code>wrong_language</code>（该说中文说了英文）、<code>median_chars</code>（该短话说长了）——每一个统计量就是一条问题案例的入口，收集样本 → 造偏好对/示范 → LoRA 训练 → 留出评估，链路和书完全一致。</p>
+
+<h2 id="ch9">第 9 章 · Agent 的持续进化</h2>
+<p class="note">对应页码：§9.1 从轨迹获得信号（p273）、§9.2 四种方法（p275–277）、§9.3 安全边界（p278–280）。</p>
+<p>本章与 sophon 的对应集中在「把经验写进参数」和「把经验写成指令」两类：</p>
+<table>
+<thead><tr><th style="width:150px">书的更新产物</th><th>sophon 对应</th><th style="width:230px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>写入参数</td><td>LoRA 续训；<code>mac/adapt.py</code> 做量化适配后仍是同一套权重语义</td><td class="c">finetune/ · mac/adapt.py</td></tr>
+<tr><td>写成指令</td><td>system prompt 迭代（<code>SYS</code> 常量 + <code>config/system_prompt.json</code>）；CHANGELOG 记录每次行为变化</td><td class="c">duplex.py SYS L109<br>tag/config/system_prompt.json</td></tr>
+<tr><td>写成程序</td><td>退化检测、 grounding 校验这类确定性规则，都是「经验固化成代码」</td><td class="c">duplex.py _degenerate L679<br>grounding.py check L141</td></tr>
+<tr><td>写成知识</td><td>弱对应（无 RAG）</td><td class="c">—</td></tr>
+</tbody>
+</table>
+<p>书 §9.3.2「持续进化的安全边界」在 sophon 有两条具体落实：<code>grounding.check()</code> 阻止臆造参数进入执行层；<code>backend.py</code> 规则 3「任何改动前，用户必须已明确确认过细节」——不可逆操作前必须有人类 yes。</p>
+
+<h2 id="ch10">第 10 章 · 多 Agent 协作</h2>
+<p class="note">对应页码：§10.1 分类框架（p282–283）、§10.1.1 上下文是否共享（p282）、§10.1.2 协作拓扑（p283）、§10.2 何时优于单 Agent（p284）、§10.3 共享上下文（p285）、§10.4 不共享上下文（p286–288）、§10.4.4 管理者模式（p290）、§10.5 失败模式（p303）。</p>
+<p><strong>sophon 的前台/后台架构是书第 10 章一个尺寸很小的完整实例。</strong>它只有两个成员，但两个维度都占全了。</p>
+
+<h4>10.1.1 维度一：上下文是否共享</h4>
+<pre><code>backend.py L28
+RELAY = os.environ.get("SOPHON_LIVE_BACKEND_INPUT", "relay") == "relay"
+
+transcript()  L138
+  relay → 只给 "Front relayed: ..." 和 "Front said to the caller: ..."
+  asr   → 额外给 "Caller: ..."（侧信道 ASR 的原始转写）</code></pre>
+<p>默认 <code>relay</code> 是<strong>不共享上下文</strong>：后台看不到用户原话，只看到前台转述的 task——正是书说的「各自的工作过程保存在独立上下文中，通过明确的接口交换信息」。好处是后台不会被前台的客套话和语气干扰；代价是前台转述漏一个细节，后台就永远不知道。<code>asr</code> 模式则是把这条边界打开一半。</p>
+
+<h4>10.1.2 / 10.4.4 维度二：协作拓扑</h4>
+<p>前台/后台是<strong>管理者模式的一个特化</strong>：Manager（前台）负责拆分任务、维护与用户的接口；Worker（后台）只干活，不直接面对用户。它比对等协作更适合语音，因为「谁有资格对用户开口」必须唯一——书 §10.4.4 说 Manager 按任务难度分配步骤，sophon 里这一步被简化成一条规则：<strong>凡是需要查系统或多步推理，一律 delegate；闲聊和常识自己答</strong>。<code>live/cases/cases.json</code> 的 <code>expect</code> 字段（delegate / none）就是在测这条分流规则。</p>
+
+<h4>10.4.2 通信与控制 → <code>bridge.py</code></h4>
+<p>书的表格把 OS 概念映射到多 Agent（fork ↔ spawn_subagent、kill ↔ cancel_subagent）。sophon 的 <code>tag/plugin/sophon_realtime/bridge.py</code> 是一个跨进程的极简版：</p>
+<pre><code>class Bridge:
+    start()                     起一个 HTTP 服务
+    push(key, ev)               引擎侧推事件（tool_call / say / result）
+    pop(key, wait)              网关侧取事件</code></pre>
+<p>它解决的是一个很具体的问题：vLLM-Omni 服务进程里跑着模型，网关在另一个进程，两者要用「会话 key」把工具调用和结果对上。<code>duplex.py _bridge_say()</code>（L1111）还处理了「key 还没绑上」的竞态——把 say 挂到 orphan 队列，再让所有未绑定会话去认领。这是书 §10.4.2「协作接口还要处理消息丢失、重复交付和状态滞后」的真实案例。</p>
+
+<h4>10.5 失败模式 → sophon 的六条防线</h4>
+<table>
+<thead><tr><th style="width:150px">书的失败模式</th><th>sophon 的应对</th><th style="width:230px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>错误级联放大</td><td>同一工具失败 2 次即停止猜测，改为让用户拼写</td><td class="c">backend.py MAX_FAILS L27</td></tr>
+<tr><td>循环失控</td><td>单轮工具最多 3 次（引擎侧）/ 一次委派最多 8 轮（后台）</td><td class="c">tools.py MAX_STEPS L18<br>backend.py MAX_STEPS L23</td></tr>
+<tr><td>臆造参数</td><td>grounding 校验 + 占位符黑名单</td><td class="c">grounding.py L11–13 / L141</td></tr>
+<tr><td>越权改动</td><td>改动前必须已在转写中看到明确确认</td><td class="c">backend.py BACK_SYS 规则 3</td></tr>
+<tr><td>职责争议</td><td>前台只听说、后台只干活，接口只有 delegate 一个</td><td class="c">backend.py DELEGATE_TOOL L42</td></tr>
+<tr><td>重复执行</td><td>_release / _drop / _undo_merge 管理投机输出的撤销</td><td class="c">duplex.py L952 / L974 / L340</td></tr>
+</tbody>
+</table>
+
+<h4>Demo</h4>
+<ul>
+<li><code>live/live_test.py</code> + <code>live/cases/cases.json</code>：一把验证前台分流（delegate vs none）。</li>
+<li><code>SOPHON_LIVE_BACKEND=&lt;model&gt; bash live/start_live.sh</code>：起真实前后台，然后对着麦克风问「明天上海会下雨吗」。</li>
+<li>改 <code>SOPHON_LIVE_BACKEND_INPUT=asr</code> 再跑同一批用例，直接观察「上下文共享与否」对答对率的影响——这是书实验 10-1 的语音版。</li>
+</ul>
+
+<hr>
+
+<h2 id="path">学习路线（P0 / P1 / P2）</h2>
+
+<h3><span class="tag p0">P0</span> 先建立骨架（约 2–3 小时）</h3>
+<ol>
+<li>书 §1.1 + §1.2.6 → 读 <code>tag/plugin/sophon_realtime/duplex.py</code> 的 <code>plan_append → decide_output → _finish_reply_inner → _run_tools</code> 一条线，把「Agent 三件套」落到具体函数。</li>
+<li>书 §6.3.1–6.3.4 → 读 <code>turn_question()</code> + <code>turn_prob_http()</code>（L118 / L197），理解全双工的心脏。</li>
+<li>书 §6.3.5 + §10.4.4 → 读 <code>live/sophon_live/backend.py</code> 全文（196 行，一小时能啃完），理解前后台分工。</li>
+<li>跑 <code>live/examples/pipecat_bot.py</code>，在浏览器里真机对话一次。</li>
+</ol>
+
+<h3><span class="tag p1">P1</span> 再补工程细节（约 3–4 小时）</h3>
+<ol>
+<li>书 §2.3 + §4.2.3 → 读 <code>grounding.py</code> 全文 + <code>tools.py</code>，理解「语音参数保真」这套专门机制。</li>
+<li>书 §7.4.2 + §7.5.3 → 读 <code>finetune/tools/regress.py</code> 和 <code>flash/docs/benchmark_http.md</code>，建立评估口径。</li>
+<li>书 §6.3.6 + §9.2 → 读 <code>ev_tags.py</code>、<code>segreg.py</code>、<code>SYS</code> 提示词，理解「像人一样说话」是怎么被约束出来的。</li>
+<li>跑 <code>python -m unittest discover -s flash/tests -p test_benchmark_http.py -v</code>（无需 GPU）。</li>
+</ol>
+
+<h3><span class="tag p2">P2</span> 按需深入</h3>
+<ol>
+<li>书 §8 全书 + <code>finetune/</code> → 想动手微调时再读；先跑通 <code>swift sft</code> 命令和 <code>regress.py</code>。</li>
+<li>书 §3 / §5 → 与本职项目相关时再读。</li>
+<li>性能方向：<code>sophon_expressive/engine.py</code>（CUDA Graph、KV Cache 图化、批量槽位）和 <code>flash/benchmark_http.py</code>。</li>
+</ol>
+
+<h2 id="boundary">边界：哪里没有对应，为什么</h2>
+<table>
+<thead><tr><th style="width:200px">书的内容</th><th>为什么在 sophon 找不到</th></tr></thead>
+<tbody>
+<tr><td>第 3 章 记忆 / RAG</td><td>实时语音产品的记忆在客户端；模型侧无检索管道</td></tr>
+<tr><td>第 5 章 Coding Agent</td><td>产品形态是语音对话，不涉及代码与文件系统</td></tr>
+<tr><td>§4.4 主动工具发现</td><td>工具集被刻意压到最小（前台只有一个 delegate），不需要发现机制</td></tr>
+<tr><td>§6.4 Computer Use / §6.5 机器人</td><td>不同模态，无对应</td></tr>
+<tr><td>§2.5 Agent Skills</td><td>sophon 用硬编码 system prompt + LoRA，不是渐进式披露的 Skill 体系</td></tr>
+<tr><td>§10.6 Agent 社会</td><td>规模完全不同（两个成员 vs 上万个）</td></tr>
+</tbody>
+</table>
+<p class="note">反过来，sophon 有一些书里没有的东西：<strong>话轮决策的单 token 读出</strong>、<strong>声音标签这条并行信息通道</strong>、<strong>插话时的播放缓冲清理</strong>、<strong>ASR 错听导致的参数未落地</strong>。这些是全双工语音特有的工程问题，书的框架覆盖不到，需要直接读代码。</p>
+
+<h2 id="terms">术语表</h2>
+<table>
+<thead><tr><th style="width:180px">术语</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>DuplexJev</td><td>sophon 的思考器（thinker）：Qwen3-ASR 音频编码器 + Ultravox 风格 projector + Qwen3 LLM 主干，负责听、想、决定何时说</td></tr>
+<tr><td>thinker / talker</td><td>思考器（决定说什么）/ 发声器（决定怎么说）。三构建共用 thinker，只换 talker</td></tr>
+<tr><td>tag / flash / e2e</td><td>三个构建。tag：thinker + tag-tts + flow + HiFT；flash：轻量自回归 Qwen3-TTS；e2e：talker220 + DiT decoder，端到端出语音向量</td></tr>
+<tr><td>LoRA（Low-Rank Adaptation）</td><td>低秩适配：冻结原权重，只训两个小矩阵的乘积，r 控制容量。sophon 官方微调只训 LLM LoRA，r16/α32</td></tr>
+<tr><td>tag LoRA（tl2）</td><td>教 thinker 写声音标签的适配器。没有它，标签率大幅下降</td></tr>
+<tr><td>VAD（Voice Activity Detection）</td><td>语音活动检测，判断音频里有没有人在说话。声学 VAD 看能量，语义 VAD 看句子是否说完</td></tr>
+<tr><td>barge-in</td><td>插话：用户在上司说话时开口，系统须立即静音</td></tr>
+<tr><td>backchannel</td><td>附和：「嗯」「对」这类短反馈，表示在听</td></tr>
+<tr><td>话轮（turn）</td><td>一次说话权。话轮切换 = 谁来说下一句</td></tr>
+<tr><td>delegate</td><td>前台把任务交给后台模型的唯一工具，参数是一个自然语言 task</td></tr>
+<tr><td>BackOffice</td><td>live 网关里的后台 Agent 实现，跑在另一个（通常更强的）文本模型上</td></tr>
+<tr><td>grounding</td><td>落地：校验工具参数值确实来自用户说过的话或工具返回，而非模型臆造</td></tr>
+<tr><td>GRPO（Group Relative Policy Optimization）</td><td>一种 RL 算法，用同一题的多条 rollout 构造组内基线，不需要价值网络。tag-tts 说话人用它训练</td></tr>
+<tr><td>RLVP</td><td>Reinforcement Learning with Verified Penalty：奖励结果、惩罚路径违规</td></tr>
+<tr><td>loss masking</td><td>损失屏蔽：只有助手该生成的位置计 loss，输入/工具返回不计</td></tr>
+<tr><td>Chat Template</td><td>把带角色的消息列表转成一串 token 的模板；sophon 里 <code>&lt;audio&gt;</code> 会被展开成 N 个 <code>&lt;|audio|&gt;</code></td></tr>
+<tr><td>ReAct</td><td>Reasoning + Acting：推理与行动交替的 Agent 循环</td></tr>
+<tr><td>Harness</td><td>模型之外的工程外壳：上下文管理、工具接口、约束、验证、纠正</td></tr>
+<tr><td>GPTQ W4A16 / FP8 / MLX 8-bit</td><td>训练后量化，属于推理加速，不是训练</td></tr>
+</tbody>
+</table>
+
+<p class="foot">映射依据：PDF 全文 325 页 / 295 条目录项（pypdf 提取）+ sophon-realtime 仓库源码（graphify 图谱 + 逐文件阅读）。行号对应本次梳理版本。</p>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,368 @@
+{
+  "schema": "FICT.vehicle.snapshot.v1",
+  "domain": "FICT_V13_ONLY",
+  "snapshot_id": "FICT-catalog",
+  "snapshot_revision": "FICT-snapshot-r1",
+  "notice": "FICT: INVENTED FIXTURE ONLY; NOT A PRODUCTION CORPUS OR APPROVAL.",
+  "sources": [
+    {
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "source_kind": "SPEC_TABLE",
+      "title": "FICT invented table",
+      "use_rights": "FIXTURE_ONLY",
+      "review": "REVIEWED_FICTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31"
+    },
+    {
+      "source_id": "FICT-manual",
+      "source_revision": "FICT-source-r1",
+      "source_kind": "MANUAL",
+      "title": "FICT invented manual",
+      "use_rights": "FIXTURE_ONLY",
+      "review": "REVIEWED_FICTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31"
+    },
+    {
+      "source_id": "FICT-denied",
+      "source_revision": "FICT-source-r1",
+      "source_kind": "SPEC_TABLE",
+      "title": "FICT invented denied",
+      "use_rights": "DENIED",
+      "review": "REVIEWED_FICTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31"
+    },
+    {
+      "source_id": "FICT-unreviewed",
+      "source_revision": "FICT-source-r1",
+      "source_kind": "SPEC_TABLE",
+      "title": "FICT invented unreviewed",
+      "use_rights": "FIXTURE_ONLY",
+      "review": "UNREVIEWED",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "FICT-rear-A",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section rear-A",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-rear-seat-ventilation",
+      "equipment_status": "OPTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented rear-seat-ventilation table value: OPTIONAL. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-rear-B",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section rear-B",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-B",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-rear-seat-ventilation",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented rear-seat-ventilation table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-front-A",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section front-A",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-front-seat-ventilation",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented front-seat-ventilation table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-absent",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section absent",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-third-row",
+      "equipment_status": "ABSENT",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented third-row table value: ABSENT. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-unspecified",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section unspecified",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-heated-wheel",
+      "equipment_status": "UNSPECIFIED",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented heated-wheel table value: UNSPECIFIED. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-expired",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section expired",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-expired-rear-vent",
+      "equipment_status": "OPTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-02-01",
+      "support_text": "FICT invented expired-rear-vent table value: OPTIONAL. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-future",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section future",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-future-rear-vent",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-10-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented future-rear-vent table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-conflict-A",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section conflict-A",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-conflicting-rear-vent",
+      "equipment_status": "OPTIONAL",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented conflicting-rear-vent table value: OPTIONAL. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-conflict-B",
+      "source_id": "FICT-table",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section conflict-B",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-conflicting-rear-vent",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented conflicting-rear-vent table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-denied",
+      "source_id": "FICT-denied",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section denied",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-denied-rear-vent",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented denied-rear-vent table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-unreviewed",
+      "source_id": "FICT-unreviewed",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section unreviewed",
+      "record_kind": "TABLE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-unreviewed-rear-vent",
+      "equipment_status": "STANDARD",
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented unreviewed-rear-vent table value: STANDARD. Not a real vehicle fact.",
+      "keywords": []
+    },
+    {
+      "evidence_id": "FICT-guide-A",
+      "source_id": "FICT-manual",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section guide-A",
+      "record_kind": "PASSAGE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-rear-seat-ventilation",
+      "equipment_status": null,
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented rear-seat vent control guide; see the labeled fixture control. This says nothing about installation.",
+      "keywords": [
+        "rear",
+        "vent",
+        "control"
+      ]
+    },
+    {
+      "evidence_id": "FICT-guide-B",
+      "source_id": "FICT-manual",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section guide-B",
+      "record_kind": "PASSAGE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-B",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-rear-seat-ventilation",
+      "equipment_status": null,
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented trim B rear-seat vent guide.",
+      "keywords": [
+        "rear",
+        "vent",
+        "control"
+      ]
+    },
+    {
+      "evidence_id": "FICT-guide-front",
+      "source_id": "FICT-manual",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section guide-front",
+      "record_kind": "PASSAGE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-front-seat-ventilation",
+      "equipment_status": null,
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT invented front-seat vent control only; no rear-seat claim.",
+      "keywords": [
+        "rear",
+        "front",
+        "vent",
+        "control"
+      ]
+    },
+    {
+      "evidence_id": "FICT-guide-tie",
+      "source_id": "FICT-manual",
+      "source_revision": "FICT-source-r1",
+      "section_locator": "FICT section guide-tie",
+      "record_kind": "PASSAGE",
+      "identity": {
+        "product_id": "FICT-product",
+        "model_id": "FICT-model",
+        "year": 2099,
+        "trim_id": "FICT-trim-A",
+        "market": "FICT-market"
+      },
+      "feature_id": "FICT-rear-seat-ventilation",
+      "equipment_status": null,
+      "valid_from": "2099-01-01",
+      "valid_until": "2099-12-31",
+      "support_text": "FICT another invented rear-seat vent control passage.",
+      "keywords": [
+        "rear",
+        "vent",
+        "control"
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import uuid
 
 import aiohttp
@@ -30,7 +31,16 @@ class VllmOmniAdapter:
         self.url, self.bridge_url = url, bridge_url.rstrip("/")
         self.key = "bk_" + uuid.uuid4().hex[:16]
         self.ws = None
-        self.q: asyncio.Queue = asyncio.Queue()
+        self._speech_enabled = os.environ.get("SOPHON_LIVE_NATIVE_SPEECH_CONTROL_V1", "0") == "1"
+        self._control_session = "scs_" + uuid.uuid4().hex if self._speech_enabled else None
+        self._native_session_id = None
+        self._control_lock = asyncio.Lock() if self._speech_enabled else None
+        self._controls = set() if self._speech_enabled else None
+        self._speech_rids = {} if self._speech_enabled else None
+        self._speech_state = None
+        self._close_future = None
+        self._close_failure = None
+        self.q: asyncio.Queue = asyncio.Queue(maxsize=32 if self._speech_enabled else 0)
         self.cfg: dict = {}
         self._tasks: list = []
         self._http: aiohttp.ClientSession | None = None
@@ -43,10 +53,13 @@ class VllmOmniAdapter:
                     "instructions": instructions,
                     "turn_detection": {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 500, "min_speech_duration_ms": 250, "prefix_padding_ms": 300},
                     "extra_body": {"auto_response": True, "language": lang, "tools": tools, "tool_mode": "client", "bridge_key": self.key, "history": history}}
+        if self._speech_enabled:
+            self.cfg["extra_body"]["native_speech_control"] = {"version": 1, "session_id": self._control_session}
         await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
         while True:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
             if e.get("type") == "session.created":
+                self._native_session_id = (e.get("session") or {}).get("id")
                 break
             if e.get("type") == "error":
                 raise RuntimeError(f"engine refused the session: {e.get('error')}")
@@ -73,6 +86,139 @@ class VllmOmniAdapter:
             return False, {"code": "engine_timeout", "message": "the engine did not confirm session.update within 15 s"}
         finally:
             self._acks.pop(eid, None)
+
+    def _speech_id(self, value, limit=96, *, nullable=False):
+        return ((nullable and value is None) or (type(value) is str and 1 <= len(value) <= limit
+                and value.isascii() and all(c.isalnum() or c in "_.:-" for c in value)))
+
+    async def _speech_http(self, method, command=None):
+        if not self._speech_enabled or self._http is None:
+            return None
+        try:
+            async with self._http.request(method, f"{self.bridge_url}/bridge/{self.key}/speech-control",
+                                          json=command, timeout=aiohttp.ClientTimeout(total=2)) as response:
+                if response.status != 200: return None
+                try:
+                    body = await response.content.readexactly(4097)
+                except asyncio.IncompleteReadError as exc:
+                    body = exc.partial
+                if len(body) > 4096: return None
+                def unique(pairs):
+                    result = {}
+                    for key, value in pairs:
+                        if key in result: raise ValueError("duplicate field")
+                        result[key] = value
+                    return result
+                result = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
+                return result if type(result) is dict else None
+        except (OSError, ValueError, UnicodeError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError):
+            return None
+
+    async def _speech_capabilities(self):
+        if not self._speech_enabled or not self._speech_id(self._native_session_id):
+            return None
+        cap = await self._speech_http("GET")
+        fields = {"version", "enabled", "session_id", "native_session_id", "bridge_key", "generation",
+                  "current_owner", "request_id", "lease_active", "projection_fencing", "output_binding",
+                  "native_stop", "native_drain", "history_truncate", "max_control_bytes"}
+        if (cap is None or set(cap) != fields or type(cap["version"]) is not int or cap["version"] != 1
+                or cap["enabled"] is not True or cap["session_id"] != self._control_session
+                or cap["native_session_id"] != self._native_session_id or cap["bridge_key"] != self.key
+                or type(cap["generation"]) is not int or not 0 <= cap["generation"] < 2147483647
+                or not self._speech_id(cap["current_owner"], nullable=True)
+                or not self._speech_id(cap["request_id"], 256, nullable=True)
+                or cap["lease_active"] is not (cap["current_owner"] is not None)
+                or cap["projection_fencing"] is not True or cap["output_binding"] != "capabilities_request_id_v1"
+                or cap["native_stop"] != "unverified" or cap["native_drain"] != "unsupported"
+                or cap["history_truncate"] != "unsupported" or type(cap["max_control_bytes"]) is not int
+                or cap["max_control_bytes"] != 4096):
+            return None
+        old = self._speech_state
+        if old is not None and (cap["generation"] < old["generation"]
+                or cap["generation"] == old["generation"] and cap["current_owner"] != old["current_owner"]):
+            return None
+        self._speech_state = cap
+        return cap
+
+    async def _speech_command(self, op, cap, **values):
+        command = dict(version=1, session_id=self._control_session, native_session_id=self._native_session_id,
+                       control_id="sc_" + uuid.uuid4().hex, generation=cap["generation"],
+                       current_owner=cap["current_owner"], op=op, **values)
+        if len(json.dumps(command, ensure_ascii=False).encode("utf-8")) > 4096:
+            return {"status": "unsupported"}
+        receipt = await self._speech_http("POST", command)
+        fields = {"version", "session_id", "native_session_id", "control_id", "generation", "current_owner",
+                  "status", "replayed", "native_stop", "native_drain", "device_playback", "history", "position_source"}
+        expected_owner = values["owner"] if op == "claim" else None if op == "release" else cap["current_owner"]
+        if (receipt is None or set(receipt) != fields or type(receipt["version"]) is not int or receipt["version"] != 1
+                or receipt["session_id"] != self._control_session or receipt["native_session_id"] != self._native_session_id
+                or receipt["control_id"] != command["control_id"] or type(receipt["generation"]) is not int
+                or receipt["generation"] != cap["generation"] + (op != "say")
+                or receipt["current_owner"] != expected_owner or receipt["replayed"] is not False
+                or receipt["status"] != ("accepted" if op in ("claim", "say") else "fenced")
+                or receipt["native_stop"] != "unsupported" or receipt["native_drain"] != "unsupported"
+                or receipt["device_playback"] != "unknown" or receipt["history"] != "unsupported"
+                or receipt["position_source"] != ("client_claimed" if op == "truncate" else "unknown")):
+            return {"status": "unsupported"}
+        self._speech_state = dict(cap, generation=receipt["generation"], current_owner=expected_owner)
+        return receipt
+
+    async def speech_say(self, text, owner):
+        """One lease/utterance; accepted is not generated, drained or played."""
+        if (not self._speech_enabled or self._closed or not self._speech_id(owner)
+                or type(text) is not str or not text.strip() or len(text) > 2048
+                or any(0xD800 <= ord(c) <= 0xDFFF for c in text) or len(text.encode("utf-8")) > 2048):
+            return {"status": "unsupported"}
+        task = asyncio.current_task()
+        if len(self._controls) >= 2: return {"status": "unsupported"}
+        self._controls.add(task)
+        try:
+            async with self._control_lock:
+                if self._closed: return {"status": "unsupported"}
+                cap = await self._speech_capabilities()
+                if cap is None: return {"status": "unsupported"}
+                claim = await self._speech_command("claim", cap, owner=owner, lease_ms=30000)
+                if claim["status"] != "accepted": return claim
+                receipt = await self._speech_command("say", self._speech_state, text=text)
+                return receipt if receipt["status"] == "accepted" else dict(receipt, generation=claim["generation"])
+        finally:
+            self._controls.discard(task)
+
+    async def speech_control(self, op, owner, *, target_rid=None, audio_end_ms=None, content_index=0):
+        if (not self._speech_enabled or self._closed or op not in ("cancel", "truncate", "release")
+                or not self._speech_id(owner) or not self._speech_id(target_rid, 256, nullable=True)
+                or op == "truncate" and (type(audio_end_ms) is not int or not 0 <= audio_end_ms <= 3600000
+                    or type(content_index) is not int or content_index != 0)):
+            return {"status": "unsupported"}
+        task = asyncio.current_task()
+        if len(self._controls) >= 2: return {"status": "unsupported"}
+        self._controls.add(task)
+        try:
+            async with self._control_lock:
+                if self._closed: return {"status": "unsupported"}
+                cap = await self._speech_capabilities()
+                if cap is None or cap["current_owner"] != owner: return {"status": "unsupported"}
+                if target_rid is not None and target_rid != cap["request_id"]: return {"status": "unsupported"}
+                values = {} if op == "release" else {"target_rid": cap["request_id"]}
+                if op == "truncate": values.update(audio_end_ms=audio_end_ms, content_index=content_index)
+                return await self._speech_command(op, cap, **values)
+        finally:
+            self._controls.discard(task)
+
+    async def _speech_event(self, event):
+        if self._closed: return None
+        if not self._speech_enabled: return event
+        rid = event.get("rid")
+        if not self._speech_id(rid, 256): return None
+        async with self._control_lock:
+            cap = await self._speech_capabilities()
+            if cap is None or cap["request_id"] != rid: return None
+            previous = self._speech_rids.get(rid)
+            identity = (cap["generation"], cap["current_owner"])
+            if previous is not None and previous != identity: return None
+            if previous is None and len(self._speech_rids) >= 256: return None
+            self._speech_rids[rid] = identity
+            return dict(event, speech_generation=identity[0], speech_owner=identity[1])
 
     async def say(self, text: str) -> bool:
         """Speak this text verbatim in the session voice as the next reply (it is kept in the conversation history)."""
@@ -101,12 +247,15 @@ class VllmOmniAdapter:
                     b = base64.b64decode(e.get("delta") or "")
                     if b:
                         pcm = np.frombuffer(b, "<i2").astype(np.float32) / 32768.0
-                        await self.q.put({"t": "audio", "pcm": pcm, "sr": int(e.get("sample_rate_hz") or 24000), "rid": rid})
+                        event = await self._speech_event({"t": "audio", "pcm": pcm, "sr": int(e.get("sample_rate_hz") or 24000), "rid": rid})
+                        if event is not None: await self.q.put(event)
                 elif t in ("response.output_audio_transcript.delta", "response.output_text.delta", "response.text.delta"):
                     if e.get("delta"):
-                        await self.q.put({"t": "text", "delta": e["delta"], "rid": rid})
+                        event = await self._speech_event({"t": "text", "delta": e["delta"], "rid": rid})
+                        if event is not None: await self.q.put(event)
                 elif t == "response.done":
-                    await self.q.put({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
+                    event = await self._speech_event({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
+                    if event is not None: await self.q.put(event)
                 elif t == "audio.cancelled":
                     await self.q.put({"t": "cancel"})
                 elif t == "session.updated":
@@ -139,13 +288,51 @@ class VllmOmniAdapter:
                     log.warning("bridge poll: %s", e); await asyncio.sleep(1)
 
     async def close(self) -> None:
+        if self._close_future is not None:
+            await asyncio.shield(self._close_future)
+            if self._close_failure is not None: raise RuntimeError("adapter cleanup remains incomplete")
+            return
+        done = asyncio.get_running_loop().create_future()
+        self._close_future = done
         self._closed = True
-        for t in self._tasks:
-            t.cancel()
+        current = asyncio.current_task()
+        owned = set(self._tasks) | (self._controls or set())
+        owned.discard(current)
         try:
+            for task in owned: task.cancel()
+            if owned:
+                finished, pending = await asyncio.wait(owned, timeout=2)
+                for task in finished:
+                    if not task.cancelled(): task.exception()
+                if pending:
+                    raise RuntimeError("owned adapter tasks still draining")
+            for future in self._acks.values():
+                if not future.done(): future.cancel()
+            self._acks.clear()
+            if self._speech_enabled and self._http is not None:
+                cap = await self._speech_capabilities()
+                if cap is not None and cap["current_owner"] is not None:
+                    await self._speech_command("release", cap)
             if self.ws is not None:
-                await self.ws.close()
-        except Exception:  # noqa: BLE001
-            pass
-        if self._http is not None:
-            await self._http.close()
+                try:
+                    await asyncio.wait_for(self.ws.close(), 2)
+                except (OSError, asyncio.TimeoutError, websockets.ConnectionClosed):
+                    pass
+        except BaseException as exc:
+            self._close_failure = type(exc).__name__
+            raise
+        finally:
+            try:
+                if self._http is not None: await self._http.close()
+            except BaseException as exc:
+                self._close_failure = type(exc).__name__
+                raise
+            finally:
+                self._tasks = [task for task in self._tasks if not task.done()]
+                if self._speech_enabled:
+                    for _ in range(32):
+                        if self.q.empty(): break
+                        self.q.get_nowait()
+                if self._controls is not None: self._controls.intersection_update(t for t in self._controls if not t.done())
+                if self._speech_rids is not None: self._speech_rids.clear()
+                if not done.done(): done.set_result(None)

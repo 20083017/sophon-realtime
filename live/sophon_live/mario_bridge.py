@@ -18,7 +18,7 @@ import sys
 from urllib.parse import urlsplit
 import uuid
 
-from .mario_reply import parse_mario_reply
+from .mario_reply import parse_mario_reply, parse_mario_reply_v2, parse_mario_reply_v3
 from .mario_runtime import MarioRequest, MarioRuntime
 
 
@@ -143,7 +143,19 @@ class MarioFactory:
     """One real library/state manager and shared client gate; unique UID per Live."""
 
     @classmethod
-    async def open(cls, bindings: DevBindings, *, transport=None, resource_root: Path | None = None):
+    async def open(cls, bindings: DevBindings, *, transport=None, resource_root: Path | None = None,
+                   reply_version: int = 1, fixture_workflow=None):
+        if type(reply_version) is not int or reply_version not in (1, 2, 3):
+            raise ValueError("Supported explicit Mario reply versions are 1, 2 and fixture-only 3.")
+        if reply_version == 3:
+            import httpx
+            from .mario_vehicle_workflow import FixtureVehicleWorkflow
+            if (resource_root is None or not isinstance(transport, httpx.MockTransport)
+                    or not isinstance(fixture_workflow, FixtureVehicleWorkflow)
+                    or fixture_workflow.bindings != bindings):
+                raise ValueError("V3 requires CLOSED MOCK workflow and owned fixture resources.")
+        elif fixture_workflow is not None:
+            raise ValueError("Fixture workflow is available only with explicit V3.")
         if not isinstance(bindings, DevBindings):
             raise ValueError("Safe isolated bindings are required.")
         # Revalidate disk identities on explicit open, not merely at config load.
@@ -162,7 +174,8 @@ class MarioFactory:
             if not isinstance(transport, httpx.MockTransport):
                 raise ValueError("A separate fixture budget is permitted only with mocked HTTP.")
             resources = resource_root.resolve(strict=True)
-            if resource_root.is_symlink() or not resources.is_relative_to(bindings.fixtures_root):
+            if (resource_root.is_symlink() or not resources.is_relative_to(bindings.fixtures_root)
+                    or (reply_version == 3 and any(p.is_symlink() for p in resource_root.parents))):
                 raise ValueError("Test resources must be in owned fixtures.")
             budget_path = resources / "budget.json"
             log_path = resources / "events.jsonl"
@@ -178,12 +191,18 @@ class MarioFactory:
         client = llm_module.LLMClient(client=http, model=bindings.model["model_id"], budget=llm_module.RequestBudget(budget_path))
         factory = cls()
         factory.bindings = bindings
+        factory.reply_version, factory.fixture_workflow = reply_version, fixture_workflow
         factory.bridges = set()
         factory.closed = False
         factory._close_task = None
         try:
+            version_options = {} if reply_version == 1 else {"reply_version": reply_version}
+            if reply_version == 3:
+                version_options["fixture_workflow"] = fixture_workflow
+            validator = {1: parse_mario_reply, 2: parse_mario_reply_v2, 3: parse_mario_reply_v3}[reply_version]
             factory.library = await library_type.open(assets_root=bindings.assets_root, store_path=resources / "business.db",
-                                                       log_path=log_path, client=client, validator=parse_mario_reply)
+                                                       log_path=log_path, client=client, validator=validator,
+                                                       **version_options)
         except BaseException:
             await client.close()
             raise
@@ -222,6 +241,18 @@ class MarioFactory:
             raise asyncio.CancelledError
 
 
+@dataclass(frozen=True)
+class BusinessContext:
+    """Client-owned original query; task stays distinct, never customer words.
+
+    This context is not a native committed-turn assertion. Server callers omit
+    it and retain their existing task-based behavior.
+    """
+
+    original_query: str
+    delegated_task: str
+
+
 class SessionBridge:
     def __init__(self, factory, uid, session_id, emit):
         self.factory, self.uid, self.emit = factory, uid, emit
@@ -229,6 +260,8 @@ class SessionBridge:
         self.closed = False
         self.drivers = set()
         self._delivery = None
+        self._business_context = None
+        self.fixture_run = None
         self.runtime = MarioRuntime(session_id, self._business, self._emit)
         self._close_task = None
 
@@ -243,19 +276,46 @@ class SessionBridge:
     def invalidate(self):
         # Synchronous fence BEFORE cancellation or callback/queued timer can run.
         self.epoch += 1
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        if workflow is not None:
+            workflow.invalidate(self.uid, self.epoch)
         self.runtime.invalidate()
         for task in tuple(self.drivers):
             task.cancel()
 
-    def submit(self, event, *, turn_id):
+    def submit(self, event, *, turn_id, business_context: BusinessContext | None = None, fixture_selection=None):
         if self.closed:
             raise RuntimeError("Mario session bridge is closed.")
+        if business_context is not None:
+            if (not isinstance(business_context, BusinessContext)
+                    or not isinstance(business_context.original_query, str)
+                    or not business_context.original_query.strip()
+                    or len(business_context.original_query.encode("utf-8")) > 8192
+                    or business_context.delegated_task != event.get("delegation", {}).get("task")):
+                raise ValueError("Invalid original-query business context.")
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        if workflow is not None:
+            if business_context is None or fixture_selection is None:
+                raise ValueError("V3 requires original synthetic input and independent fixture selection.")
+        elif fixture_selection is not None:
+            raise ValueError("Fixture selection is unavailable in V1/V2.")
         self.invalidate()
+        self._business_context = business_context
+        if workflow is not None:
+            self.fixture_run = workflow.begin(self.uid, self.epoch, fixture_selection,
+                                              business_context.original_query, business_context.delegated_task)
         epoch = self.epoch
         task = asyncio.create_task(self._drive(event, turn_id, epoch), name="mario-live-driver")
         self.drivers.add(task)
         task.add_done_callback(self._driver_done)
         return epoch
+
+    def update_fixture_context(self, selection):
+        """Synchronous owner correction; old work can finish only as a receipt."""
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        if workflow is None:
+            raise ValueError("No fixture workflow is open.")
+        workflow.update(self.fixture_run, selection)
 
     def _driver_done(self, task):
         self.drivers.discard(task)
@@ -270,9 +330,15 @@ class SessionBridge:
     async def _business(self, request: MarioRequest):
         epoch = self.epoch
         self._delivery = None
-        active = lambda: not self.closed and self.epoch == epoch and self.runtime.is_active(request)
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        run = self.fixture_run
+        active = lambda: (not self.closed and self.epoch == epoch and self.runtime.is_active(request)
+                          and (workflow is None or workflow.is_current(run)))
         try:
-            result = await self.factory.library.run(self.uid, request.task, active=active)
+            context = self._business_context
+            user_input = request.task if context is None else context.original_query
+            options = {} if workflow is None else {"fixture_run": run}
+            result = await self.factory.library.run(self.uid, user_input, active=active, **options)
         except Exception:
             outcome = self.factory.library.last_outcomes.get(self.uid)
             if active() and outcome is not None:
@@ -283,7 +349,9 @@ class SessionBridge:
 
     async def _emit(self, event):
         delivery = self._delivery
-        if delivery is not None and self.valid(delivery[0], delivery[1]):
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        if (delivery is not None and self.valid(delivery[0], delivery[1])
+                and (workflow is None or workflow.is_current(self.fixture_run))):
             await self.emit(event, *delivery)
 
     async def drain(self):
@@ -302,6 +370,9 @@ class SessionBridge:
         await self.drain()
         await self.runtime.close()
         await self.factory.library.release_session(self.uid)
+        workflow = getattr(self.factory, "fixture_workflow", None)
+        if workflow is not None:
+            workflow.release(self.uid)
         self.factory.bridges.discard(self)
 
     async def close(self):

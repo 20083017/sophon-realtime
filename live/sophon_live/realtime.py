@@ -185,12 +185,31 @@ class RealtimeSession:
         self.tasks: list = []
         self.lang = "en"
         self.resp: dict | None = None          # current response {id, item_id, text, done, calls:[...], audio_s}
+        self._open: list = []                 # also owned before the first native done/tool event
+        self._speech_enabled = os.environ.get("SOPHON_LIVE_NATIVE_SPEECH_CONTROL_V1", "0") == "1"
+        self._speech_lock = asyncio.Lock() if self._speech_enabled else None
+        self._speech_transition = False
+        self._speech_floor = 0
+        self._native_responses: dict = {}      # native rid -> local response id, None after finish; never evict
         self.pending_outputs: list = []        # (call_id, output) from conversation.item.create(function_call_output)
         self.heard: list = []                  # ASR text of each caller turn (always transcribed, for the grounding guard)
         self.seen: list = []                   # tool outputs (+ instructions / tool schema) the agent has seen
         self.asr_tasks: list = []
+        self._asr_workers: set = set()          # executor futures retain the shared resource lock
+        self._inputs: dict = {}                # input order, not ASR completion order; no semantic turn.commit
+        self._turn = 0; self._generation = 0
+        self._tool_queue = asyncio.Queue(maxsize=8)
+        self._tool_ids: set = set()            # includes queued/rejected IDs, not just published calls
+        self._tool_worker_task = None
+        self._guard_task = None
+        self._delegating = False
         self.guard_counts: dict = {}
-        self.calls: dict = {}                  # call_id -> response id
+        self.calls: dict = {}                  # retained published identity/result owner, never business permission
+        self._call_lock = asyncio.Lock()
+        self._result_lock = asyncio.Lock()
+        self._result_requested = False
+        self._close_started = False
+        self._close_lock = asyncio.Lock()
         self.in_ms = 0.0                       # input audio received (ms)
         self.vad_on = False; self.vad_voiced = 0; self.vad_silence = 0.0; self.speech_t0 = 0.0
         self.user_audio: list = []; self.user_item: str | None = None
@@ -282,8 +301,20 @@ class RealtimeSession:
     # ------------------------------------------------------------ client events
     async def on_event(self, ev: dict) -> None:
         t = ev.get("type", ""); eid = ev.get("event_id")
+        if self.closed:
+            return await self.error("Session is closed", "invalid_value", eid)
         if t == "session.update":
             return await self.on_update(ev)
+        if self._speech_enabled and t in ("response.cancel", "conversation.item.truncate"):
+            return await self._speech_control_event(ev)
+        item = ev.get("item")
+        if t == "conversation.item.create" and isinstance(item, dict) and item.get("type") == "function_call_output":
+            self._result_requested = True
+            return await self._receive_output(item, ev.get("previous_item_id"), eid)
+        if (t == "response.create" and not isinstance((ev.get("response") or {}).get("say"), str)
+                and (self.pending_outputs or self._result_requested)):
+            self._result_requested = False
+            return await self._flush_outputs((ev.get("response") or {}).get("metadata"), eid)
         if self.engine is None and t not in ("session.update",):
             await self.on_update({"session": {}})             # clients may start streaming without an update
         if t == "input_audio_buffer.append":
@@ -305,20 +336,9 @@ class RealtimeSession:
             await self.send({"type": "input_audio_buffer.cleared"})
         elif t == "conversation.item.create":
             item = ev.get("item") or {}
-            if item.get("type") == "function_call_output":
-                fut = self.bk_wait.pop(item.get("call_id"), None)
-                if fut is not None:
-                    if not fut.done(): fut.set_result(str(item.get("output", "")))
-                else:
-                    self.pending_outputs.append((item.get("call_id"), str(item.get("output", ""))))
-                item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
-                await self.send({"type": "conversation.item.added", "previous_item_id": ev.get("previous_item_id"), "item": item})
-                await self.send({"type": "conversation.item.done", "previous_item_id": ev.get("previous_item_id"), "item": item})
-                await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
-            else:
-                item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
-                await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
-                log.info("realtime %s: text/other item ignored (speech input only): %s", self.id, str(item)[:120])
+            item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
+            await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
+            log.info("realtime %s: text/other item ignored (speech input only): %s", self.id, str(item)[:120])
         elif t == "response.create" and isinstance((ev.get("response") or {}).get("say"), str):
             await self._say(ev)
         elif t == "response.create":
@@ -328,16 +348,9 @@ class RealtimeSession:
             r = await self._begin(meta)
             r["forced"] = True; self._track(r)
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
-            if self.pending_outputs:
-                outs, self.pending_outputs = self.pending_outputs, []
-                for i, (cid, out) in enumerate(outs):
-                    self.seen.append(out)
-                    if GROUND: out = out + grounding.failure_hint(out, self.heard)
-                    await self.engine.tool_result(cid, out, speak=(i == len(outs) - 1))
-                log.info("realtime %s: %d tool result(s) -> follow-up", self.id, len(outs))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
-            pass
+            self._invalidate_input()             # local pending proposals only; native stop remains unsupported
         elif t == "conversation.item.truncate":
             await self.send({"type": "conversation.item.truncated", "item_id": ev.get("item_id"), "content_index": ev.get("content_index", 0),
                              "audio_end_ms": ev.get("audio_end_ms", 0)})
@@ -346,11 +359,84 @@ class RealtimeSession:
         else:
             await self.error(f"Unsupported event type: {t}", "unsupported_event", eid)
 
+    def _fence_speech(self, r):
+        r["speech_fenced"] = True
+        erid = r.get("erid")
+        if erid is not None and self._native_responses.get(erid) == r["id"]:
+            self._native_responses[erid] = None
+        for key in ("empty_timer", "no_audio_wait"):
+            if r.get(key) is not None: r[key].cancel()
+
+    async def _speech_control_event(self, ev):
+        """Local projection fence is not a native stop or authoritative history ACK."""
+        async with self._speech_lock:
+            op = "cancel" if ev["type"] == "response.cancel" else "truncate"
+            r = self.resp if op == "cancel" else next((x for x in self._open if x["item_id"] == ev.get("item_id") and not x["done"]), None)
+            if (r is None or r["done"] or op == "cancel" and ev.get("response_id", r["id"]) != r["id"]
+                    or op == "truncate" and (type(ev.get("audio_end_ms")) is not int
+                        or not 0 <= ev["audio_end_ms"] <= 3600000
+                        or type(ev.get("content_index", 0)) is not int or ev.get("content_index", 0) != 0)):
+                return await self.error("Speech control target/position is invalid", "invalid_value", ev.get("event_id"))
+            self._fence_speech(r)                       # before any network/transport await
+            self._invalidate_input()
+            receipt = {"status": "unsupported"}
+            try:
+                if self.engine is not None:
+                    receipt = await self.engine.speech_control(op, r["id"], target_rid=r.get("erid"),
+                        audio_end_ms=ev.get("audio_end_ms"), content_index=ev.get("content_index", 0))
+            finally:
+                r["native_control"] = receipt
+                await self._finish(r, "cancelled")
+            await self.send({"type": "sophon.speech_control", "response_id": r["id"], "version": 1,
+                             "receipt": receipt, "local_projection": "fenced",
+                             "position_source": "client_claimed" if op == "truncate" else "unknown"})
+            await self.error("Local/plugin fencing is not verified native stop, drain, device playback or history truncation",
+                             "unsupported", ev.get("event_id"))
+
+    async def _say_controlled(self, ev):
+        rq = ev.get("response") or {}
+        text = rq.get("say")
+        if (type(text) is not str or not text.strip() or len(text) > 2048
+                or any(0xD800 <= ord(c) <= 0xDFFF for c in text) or len(text.encode("utf-8")) > 2048
+                or rq.get("interruptible") is False):
+            return await self.error("v1 say requires bounded text and live barge-in", "unsupported", ev.get("event_id"))
+        async with self._speech_lock:
+            if self.closed: return
+            self._speech_transition = True
+            r = None
+            try:
+                for previous in list(self._open):
+                    if not previous["done"]:
+                        self._fence_speech(previous)
+                        await self._finish(previous, "cancelled")
+                r = await self._begin(rq.get("metadata"))
+                if r is None: return
+                r.update(forced=True, say=text.strip())
+                receipt = await self.engine.speech_say(text.strip(), r["id"])
+                if type(receipt.get("generation")) is int:
+                    self._speech_floor = max(self._speech_floor, receipt["generation"])
+                if self.closed or r["done"]: return
+                r["native_control"] = receipt
+                if receipt["status"] != "accepted":
+                    self._fence_speech(r)
+                    await self._finish(r, "failed")
+                    return await self.error("Native speech control v1 is unnegotiated, unavailable or unsupported", "unsupported", ev.get("event_id"))
+                r["speech_generation"] = receipt["generation"]
+                await self.send({"type": "sophon.speech_control", "version": 1, "response_id": r["id"], "receipt": receipt})
+                r["empty_timer"] = asyncio.get_running_loop().call_later(30.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
+            except asyncio.CancelledError:
+                if r is not None: self._fence_speech(r)
+                raise
+            finally:
+                self._speech_transition = False
+
     # ------------------------------------------------------------ say: speak given text verbatim (extension)
     async def _say(self, ev: dict) -> None:
         """response.create {"response": {"say": "...", "interruptible": true}}: the session voice speaks exactly this text, and it
         becomes part of the conversation history. interruptible=false: until it has been spoken, the caller's audio is held back
         (not heard by the model, so no barge-in) and delivered right after."""
+        if self._speech_enabled:
+            return await self._say_controlled(ev)
         rq = ev.get("response") or {}
         text = rq["say"].strip()
         if not text:
@@ -392,7 +478,7 @@ class RealtimeSession:
             if p >= VAD_ON_P:
                 self.vad_voiced += 32; self.vad_silence = 0.0
                 if not self.vad_on and self.vad_voiced >= VAD_START_MS:
-                    self.vad_on = True; self.user_item = _id("item"); self.speech_t0 = self.in_ms - self.vad_voiced
+                    self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced
                     self.user_audio = [np.concatenate(self.sv_buf[-20:])]
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
             elif p < VAD_OFF_P or not self.vad_on:
@@ -406,14 +492,12 @@ class RealtimeSession:
     async def _vad_end(self) -> None:
         self.vad_on = False
         item = self.user_item
+        self._cut_user()                        # capture samples/item before any transport await
         await self.send({"type": "input_audio_buffer.speech_stopped", "audio_end_ms": int(self.in_ms - self.vad_silence), "item_id": item})
         await self.send({"type": "input_audio_buffer.committed", "previous_item_id": None, "item_id": item})
         await self.send({"type": "conversation.item.created", "previous_item_id": None, "item": {
             "id": item, "object": "realtime.item", "type": "message", "role": "user", "status": "completed",
             "content": [{"type": "input_audio", "transcript": None}]}})
-        if self.asr is not None:
-            self.asr_tasks.append(asyncio.create_task(self._asr(np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32), item)))
-        self.user_audio = []
 
     async def _vad_energy(self, a: np.ndarray) -> None:
         n = 320
@@ -443,7 +527,7 @@ class RealtimeSession:
             if rms > self._thr:
                 self.vad_voiced += 1; self.vad_silence = 0.0
                 if not self.vad_on and self.vad_voiced * 20 >= VAD_E_START_MS:
-                    self.vad_on = True; self.user_item = _id("item"); self.speech_t0 = self.in_ms - self.vad_voiced * 20
+                    self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced * 20
                     self.user_audio = list(getattr(self, "pre_audio", [])) + [fr]
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
                     log.info("realtime %s: vad start at %.1fs", self.id, self.in_ms / 1000)
@@ -452,33 +536,86 @@ class RealtimeSession:
                 if self.vad_on:
                     self.vad_silence += 20
                     if self.vad_silence >= 500:
-                        self.vad_on = False
-                        item = self.user_item
                         log.info("realtime %s: vad end at %.1fs (%d frames buffered)", self.id, self.in_ms / 1000, len(self.user_audio))
-                        await self.send({"type": "input_audio_buffer.speech_stopped", "audio_end_ms": int(self.in_ms - self.vad_silence), "item_id": item})
-                        await self.send({"type": "input_audio_buffer.committed", "previous_item_id": None, "item_id": item})
-                        await self.send({"type": "conversation.item.created", "previous_item_id": None, "item": {
-                            "id": item, "object": "realtime.item", "type": "message", "role": "user", "status": "completed",
-                            "content": [{"type": "input_audio", "transcript": None}]}})
-                        if self.asr is not None:
-                            self.asr_tasks.append(asyncio.create_task(self._asr(np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32), item)))
-                        self.user_audio = []
+                        await self._vad_end()
+
+    def _invalidate_input(self) -> None:
+        self._generation += 1                  # invalidate first, even if a resource suppresses cancellation
+        while not self._tool_queue.empty():
+            self._tool_queue.get_nowait(); self._tool_queue.task_done()
+        if self._guard_task is not None and not self._delegating:
+            self._guard_task.cancel()
+        for task in self.asr_tasks:
+            if not task.done(): task.cancel()
+
+    def _user(self, item=None) -> str:
+        """Own an input at VAD start, not at transcript completion or VAD stop."""
+        self._invalidate_input()
+        self._turn += 1
+        self.user_item = item or _id("item")
+        self._inputs[self.user_item] = {"turn": self._turn, "generation": self._generation,
+                                       "status": "pending", "text": None, "task": None}
+        while len(self._inputs) > 256:
+            self._inputs.pop(next(iter(self._inputs)))
+        return self.user_item
+
+    def _cut_user(self, a=None):
+        item = self.user_item
+        record = self._inputs.get(item)
+        if record is None or record["task"] is not None or record["status"] != "pending":
+            return None
+        a = a if a is not None else (np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32))
+        self.user_audio = []
+        self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
+        if self.closed or self.asr is None or len(self.asr_tasks) >= 2 or len(self._asr_workers) >= 2:
+            record["status"] = "unavailable"
+            return None
+        task = asyncio.create_task(self._asr(a, item))
+        record["task"] = task
+        self.asr_tasks.append(task)
+        return task
+
+    def _asr_done(self, future) -> None:
+        # Cancelling an await cannot stop a Python worker thread. Keep the lock
+        # until that exact worker returns, including after session cancellation.
+        self.asr_lock.release()
+        self._asr_workers.discard(future)
+        if not future.cancelled(): future.exception()          # consume failure, never log its payload
 
     async def _asr(self, a: np.ndarray, item: str) -> None:
+        record = self._inputs.get(item)
+        if self.closed or record is None or record["status"] != "pending":
+            return
         if a.size < 3200:
-            log.info("realtime %s: asr skipped (%.2fs)", self.id, a.size / 16000)
+            record["status"] = "unavailable"
             return
         try:
-            async with self.asr_lock:
-                text = await asyncio.to_thread(self.asr, a)
-        except Exception:  # noqa: BLE001
-            log.exception("asr"); return
-        log.info("realtime %s: asr %.1fs -> %r", self.id, a.size / 16000, (text or "")[:200])
-        if text and text.strip():
-            self.heard.append(text.strip())
-            if self.bo is not None: self.bo.add("caller", text)
-        if self.cfg["audio"]["input"].get("transcription"):
-            await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item, "content_index": 0, "transcript": text})
+            await self.asr_lock.acquire()
+            try:
+                future = asyncio.get_running_loop().run_in_executor(None, self.asr, a)
+            except BaseException:
+                self.asr_lock.release()
+                raise
+            self._asr_workers.add(future)
+            future.add_done_callback(self._asr_done)
+            text = await asyncio.shield(future)
+            if self.closed or asyncio.current_task().cancelling():
+                return
+            text = text.strip() if isinstance(text, str) else ""
+            record["text"] = text or None
+            record["status"] = "available" if text else "unavailable"
+            self.heard = [r["text"] for r in self._inputs.values() if r["text"]]
+            if text and self.bo is not None and item == self.user_item:
+                self.bo.add("caller", text)
+            if self.cfg["audio"]["input"].get("transcription"):
+                await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
+                                 "content_index": 0, "transcript": text})
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # resource errors carry neither query evidence nor raw diagnostics
+            log.warning("realtime: ASR unavailable")
+        finally:
+            if record["status"] == "pending": record["status"] = "unavailable"
 
     async def _idle_feed(self) -> None:
         z = np.zeros(1600, np.float32)
@@ -488,10 +625,15 @@ class RealtimeSession:
                 await self.engine.send_audio(z)
 
     # ------------------------------------------------------------ responses
-    async def _begin(self, metadata=None, erid=None) -> dict:
+    async def _begin(self, metadata=None, erid=None) -> dict | None:
+        if self.closed:
+            return None
         r = {"id": _id("resp"), "item_id": _id("item"), "text": "", "calls": [], "audio": False, "done": False, "t0": time.monotonic(),
-             "metadata": metadata, "erid": erid}
+             "metadata": metadata, "erid": erid, "_owner": (self._generation, self._turn, self.user_item)}
+        if erid is not None and not self._bind_native(r, erid):
+            return None
         self.resp = r
+        self._track(r)                        # own the response before transport can yield
         await self.send({"type": "response.created", "response": {"id": r["id"], "object": "realtime.response", "status": "in_progress",
                                                                   "status_details": None, "output": [], "conversation_id": "conv_" + self.id[5:],
                                                                   "output_modalities": self.cfg.get("output_modalities", ["audio"]),
@@ -499,13 +641,21 @@ class RealtimeSession:
         return r
 
     async def _begin_message(self, r: dict) -> None:
-        if r["audio"]:
+        if self.closed or r["done"] or r["audio"]:
             return
         r["audio"] = True
         item = {"id": r["item_id"], "object": "realtime.item", "type": "message", "role": "assistant", "status": "in_progress", "content": []}
+        if self.closed or r["done"]:
+            return
         await self.send({"type": "response.output_item.added", "response_id": r["id"], "output_index": 0, "item": item})
+        if self.closed or r["done"]:
+            return
         await self.send({"type": "conversation.item.added", "previous_item_id": None, "item": item})
+        if self.closed or r["done"]:
+            return
         await self.send({"type": "conversation.item.created", "previous_item_id": None, "item": item})
+        if self.closed or r["done"]:
+            return
         await self.send({"type": "response.content_part.added", "response_id": r["id"], "item_id": r["item_id"], "output_index": 0,
                          "content_index": 0, "part": {"type": "audio", "transcript": ""}})
 
@@ -513,6 +663,12 @@ class RealtimeSession:
         if r["done"]:
             return
         r["done"] = True
+        erid = r.get("erid")
+        if erid is not None and self._native_responses.get(erid) == r["id"]:
+            self._native_responses[erid] = None  # retire before any terminal transport await
+        self._open = [x for x in self._open if not x["done"]]
+        for key in ("empty_timer", "no_audio_wait"):
+            if r.get(key) is not None: r[key].cancel()
         if self.bo is not None and r.get("text"): self.bo.add("front", r["text"])
         output = []
         if r["audio"]:
@@ -527,7 +683,8 @@ class RealtimeSession:
             output.append(item)
         output += r["calls"]
         await self.send({"type": "response.done", "response": {
-            "id": r["id"], "object": "realtime.response", "status": status, "status_details": {"type": status} if status != "completed" else None,
+            "id": r["id"], "object": "realtime.response", "status": status, "status_details": ({"type": status, "native_control": r["native_control"]} if r.get("native_control") is not None
+                               else {"type": status} if status != "completed" else None),
             "output": output, "conversation_id": "conv_" + self.id[5:], "output_modalities": self.cfg.get("output_modalities", ["audio"]),
             "metadata": r.get("metadata"), "usage": {"total_tokens": 0, "input_tokens": 0, "output_tokens": 0, "input_token_details": {"text_tokens": 0, "audio_tokens": 0, "cached_tokens": 0},
                       "output_token_details": {"text_tokens": 0, "audio_tokens": 0}}}})
@@ -535,67 +692,398 @@ class RealtimeSession:
             self.resp = None
 
     async def _finish_if_empty(self, r: dict) -> None:
-        if not r["done"] and not r["audio"] and not r["calls"]:
-            await self._finish(r)
+        if not self.closed and not r["done"] and not r["audio"] and not r["calls"]:
+            await self._finish(r, "failed" if r.get("tool_results") else "completed")
+
+    def _validate_tool_call(self, e: dict) -> tuple[dict | None, str | None]:
+        """Validate effective name binding and a bounded subset of JSON Schema.
+
+        Types/properties/required/items/enum/additionalProperties are checked;
+        advanced schema keywords are not a full JSON Schema/business authority.
+        The loaded adapter advertisement wins over a pending cfg update.
+        """
+        cfg = getattr(self.engine, "cfg", None)
+        extra = cfg.get("extra_body") if isinstance(cfg, dict) else None
+        if isinstance(extra, dict) and "tools" in extra:
+            tools = extra["tools"]
+        else:
+            tools = [t for t in self.cfg.get("tools") or []
+                     if isinstance(t, dict) and t.get("type", "function") == "function"]
+            if self.cfg.get("tool_choice") == "none":
+                tools = []
+            if self.bo is not None and (tools or backend.ALL):
+                tools = [backend.DELEGATE_TOOL]                 # same selection as on_update
+        name = e.get("name")
+        if not isinstance(name, str) or not name or name != name.strip():
+            return None, "name"
+        matches = []
+        for t in tools if isinstance(tools, list) else []:
+            if not isinstance(t, dict) or t.get("type", "function") != "function":
+                continue
+            f = t["function"] if isinstance(t.get("function"), dict) else t
+            if f.get("name") == name:
+                matches.append(f)
+        if len(matches) != 1:                                  # empty/ambiguous binding is not permission
+            return None, "name"
+
+        def unique(pairs):
+            obj = {}
+            for key, value in pairs:
+                if key in obj:
+                    raise ValueError("duplicate JSON key")
+                obj[key] = value
+            return obj
+
+        def invalid_constant(value):
+            raise ValueError("nonfinite JSON number")
+
+        args = e.get("arguments")
+        try:
+            if isinstance(args, str):
+                if len(args.encode("utf-8")) > 65536:
+                    return None, "arguments"
+                args = json.loads(args, object_pairs_hook=unique, parse_constant=invalid_constant)
+            if not isinstance(args, dict):
+                return None, "arguments"
+            nodes = 0
+
+            def json_value(value, depth=0):
+                nonlocal nodes
+                nodes += 1
+                if nodes > 256 or depth > 16:
+                    return False
+                if isinstance(value, dict):
+                    return all(type(k) is str and json_value(v, depth+1) for k, v in value.items())
+                if isinstance(value, list):
+                    return all(json_value(v, depth+1) for v in value)
+                return (value is None or type(value) in (str, bool, int)
+                        or type(value) is float and -float("inf") < value < float("inf"))
+
+            if not json_value(args) or len(json.dumps(args, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 65536:
+                return None, "arguments"
+            schema_nodes = 0
+
+            def json_equal(left, right):
+                # JSON numbers compare numerically, but true is never the number 1.
+                if type(left) in (int, float) and type(right) in (int, float):
+                    return left == right
+                if type(left) is not type(right):
+                    return False
+                if isinstance(left, dict):
+                    return left.keys() == right.keys() and all(json_equal(v, right[k]) for k, v in left.items())
+                if isinstance(left, list):
+                    return len(left) == len(right) and all(json_equal(a, b) for a, b in zip(left, right))
+                return left == right
+
+            def conforms(value, schema, depth=0):
+                nonlocal schema_nodes
+                schema_nodes += 1
+                if schema_nodes > 256 or depth > 16 or not isinstance(schema, dict):
+                    return False
+                types = schema.get("type", [])
+                types = [types] if isinstance(types, str) else types
+                predicates = {"object": isinstance(value, dict), "array": isinstance(value, list),
+                              "string": type(value) is str, "boolean": type(value) is bool,
+                              "null": value is None, "number": type(value) in (int, float),
+                              "integer": type(value) is int or type(value) is float and value.is_integer()}
+                if (not isinstance(types, list) or any(type(t) is not str or t not in predicates for t in types)
+                        or "type" in schema and not types or types and not any(predicates[t] for t in types)):
+                    return False
+                if "enum" in schema:
+                    enum = schema["enum"]
+                    if not isinstance(enum, list) or not enum or len(enum) > 256:
+                        return False
+                    json.dumps(enum, allow_nan=False)          # enum members must themselves be JSON values
+                    if not any(json_equal(value, v) for v in enum):
+                        return False
+                props, required = schema.get("properties", {}), schema.get("required", [])
+                additional = schema.get("additionalProperties", True)
+                if (not isinstance(props, dict) or not isinstance(required, list)
+                        or any(type(k) is not str for k in required)
+                        or not (type(additional) is bool or isinstance(additional, dict))):
+                    return False
+                if isinstance(value, dict):
+                    if any(k not in value for k in required):
+                        return False
+                    for key, item in value.items():
+                        if key in props:
+                            if not conforms(item, props[key], depth+1):
+                                return False
+                        elif additional is False or isinstance(additional, dict) and not conforms(item, additional, depth+1):
+                            return False
+                if "items" in schema:
+                    if not isinstance(schema["items"], dict):
+                        return False
+                    if isinstance(value, list) and not all(conforms(v, schema["items"], depth+1) for v in value):
+                        return False
+                return True
+
+            if not conforms(args, matches[0].get("parameters", {"type": "object"})):
+                return None, "schema"
+        except (TypeError, ValueError, RecursionError, OverflowError):
+            return None, "arguments"
+        return args, None
+
+    def _tool_current(self, e: dict) -> bool:
+        return (not self.closed and not asyncio.current_task().cancelling()
+                and e.get("_owner", (self._generation, self._turn, self.user_item))
+                == (self._generation, self._turn, self.user_item))
+
+    def _queue_tool(self, e: dict) -> None:
+        cid = e.get("call_id")
+        if (self.closed or type(cid) is not str or not cid or cid != cid.strip()
+                or cid in self.calls or cid in self._tool_ids):
+            return
+        if len(self._tool_ids) >= 256:
+            return                              # no unbounded identity/task/feedback flood
+        self._tool_ids.add(cid)                  # dedup while guard pending or queue full
+        if self._tool_queue.full():
+            log.warning("realtime: pending tool capacity reached; proposal not dispatched")
+            return
+        try:
+            event = copy.deepcopy({k: e[k] for k in ("name", "arguments", "call_id", "rid") if k in e})
+        except (TypeError, ValueError, RecursionError):
+            log.warning("realtime: tool proposal snapshot unavailable")
+            return
+        event["_queued"] = True
+        event["_owner"] = (self._generation, self._turn, self.user_item)
+        self._tool_queue.put_nowait(event)
+        if self._tool_worker_task is None or self._tool_worker_task.done():
+            self.tasks = [t for t in self.tasks if not t.done()]
+            self._tool_worker_task = asyncio.create_task(self._tool_worker())
+            self.tasks.append(self._tool_worker_task)
+
+    async def _tool_worker(self) -> None:
+        while not self.closed:
+            event = await self._tool_queue.get()
+            try:
+                if not self._tool_current(event):
+                    continue
+                self._guard_task = asyncio.create_task(self._process_tool(event))
+                try:
+                    await self._guard_task
+                except asyncio.CancelledError:
+                    if self.closed or asyncio.current_task().cancelling():
+                        raise
+                    # Drain the superseded child before the next job. No two
+                    # concurrent business publication owners.
+                except Exception:
+                    log.warning("realtime: tool proposal processing unavailable")
+            finally:
+                self._guard_task = None
+                self._tool_queue.task_done()
+
+    async def _process_tool(self, e: dict) -> None:
+        if self.bo is not None and e.get("name") == "delegate":
+            # Preserve optional legacy delegate-before-guard behavior, not a
+            # claim of complete BackOffice/business argument validation.
+            self._delegating = True
+            try:
+                await self._delegate(e)
+            finally:
+                self._delegating = False
+            return
+        async with asyncio.timeout(15):         # ASR <=2.5s; native feedback has10s transport bound
+            if await self._guard(e) or not self._tool_current(e):
+                return
+            await self._call(e)
 
     async def _guard(self, e: dict) -> bool:
-        """True = call rejected and sent back to the model (not shown to the client)."""
-        if os.environ.get("SOPHON_LIVE_UNKNOWN_TOOL", "1") != "0":
-            names = {(t.get("name") or (t.get("function") or {}).get("name")) for t in (self.cfg.get("tools") or []) if isinstance(t, dict)}
-            nm = e.get("name", "")
-            if names and nm not in names:
-                k = "?" + nm
-                self.guard_counts[k] = self.guard_counts.get(k, 0) + 1
-                if self.guard_counts[k] <= 3:
-                    log.info("realtime %s: unknown tool %s rejected (%d)", self.id, nm, self.guard_counts[k])
-                    msg = (f"The tool '{nm}' does not exist; you can only call these tools: {', '.join(sorted(n for n in names if n))}. "
-                           "If this is something the customer has to check or change on their own phone or device, ask them to do it "
-                           "step by step and tell you what they see. Do not call a tool for it.")
-                    await self.engine.tool_result(e.get("call_id"), msg, speak=True)
-                    return True
-        if not GROUND or self.asr is None:
-            return False
-        pend = [t for t in self.asr_tasks if not t.done()]
-        if pend:
-            await asyncio.wait(pend, timeout=2.5)
-        self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
-        args = e.get("arguments") or {}
-        if isinstance(args, str):
-            try: args = json.loads(args)
-            except Exception: args = {}  # noqa: E722
-        ctx = [self.cfg.get("instructions") or "", json.dumps(self.cfg.get("tools") or [])] + self.seen
-        bad = grounding.check(e.get("name", ""), args, self.heard, ctx)
-        if not bad:
-            return False
-        key = e.get("name", "") + json.dumps(args, sort_keys=True)
-        self.guard_counts[key] = self.guard_counts.get(key, 0) + 1
-        if self.guard_counts[key] > 2:                          # the model insists: let it through rather than loop forever
-            log.info("realtime %s: grounding guard let through after 2 rejections: %s", self.id, key[:160]); return False
-        msg = grounding.guard_message(bad, self.heard)
-        log.info("realtime %s: grounding guard rejected %s(%s): %s", self.id, e.get("name"), json.dumps(args)[:160], [b[:2] for b in bad])
-        log.info("realtime %s: heard so far: %s", self.id, " || ".join(self.heard[-4:])[-600:])
-        await self.engine.tool_result(e.get("call_id"), msg, speak=True)
+        """True always rejects; the finite correction budget is never permission.
+
+        This is a proposal filter, not customer consent or business authority.
+        UNKNOWN_TOOL=0 suppresses name feedback only; GROUND=0 disables only
+        semantic grounding. Neither switch bypasses binding/JSON/type checks.
+        """
+        e.setdefault("_owner", (self._generation, self._turn, self.user_item))
+        if not self._tool_current(e):
+            return True
+        args, reason = self._validate_tool_call(e)
+        msg = None
+        if reason is not None:
+            if reason != "name" or os.environ.get("SOPHON_LIVE_UNKNOWN_TOOL", "1") != "0":
+                msg = ("NOT EXECUTED. The tool name, object arguments or declared parameter types are invalid. "
+                       "Use only the advertised tools and their parameter contract; do not guess a tool or missing values.")
+        else:
+            e["arguments"] = args                              # strict single object-string decode, never a fallback {}
+            record = self._inputs.get(e["_owner"][2])
+            pend = ([record["task"]] if record and record["task"] is not None and not record["task"].done()
+                    else [t for t in self.asr_tasks if not t.done()] if not record else [])
+            if pend:
+                await asyncio.wait(pend, timeout=2.5)
+            if not self._tool_current(e):
+                return True
+            self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
+            # Revalidate the loaded advertisement after the barrier: an update
+            # during ASR cannot preserve a withdrawn binding.
+            args, reason = self._validate_tool_call(e)
+            heard = [record["text"]] if record and record["text"] else [] if record else list(self.heard)
+            if reason is not None:
+                msg = "NOT EXECUTED. The advertised tool contract changed. Use only the current tool contract."
+            elif ((record and (record["generation"] != self._generation or record["status"] != "available"))
+                  or any(not t.done() for t in pend) or (e.get("_queued") and not record and not heard)):
+                msg = "NOT EXECUTED. The current caller query is unavailable. Ask the caller to repeat or clarify and wait for their answer."
+            elif not GROUND:
+                return False                    # disables semantic matching, never missing-input readiness
+            else:
+                ctx = [self.cfg.get("instructions") or "", json.dumps(self.cfg.get("tools") or [])] + self.seen
+                bad = grounding.check(e["name"], args, heard, ctx)
+                if not bad:
+                    return False
+                msg = grounding.guard_message(bad, heard)
+        if not self._tool_current(e):
+            return True
+        # One session-wide bound, not one fresh budget per invented name/value.
+        # Once exhausted, suppress feedback but continue rejecting every proposal.
+        count = self.guard_counts.get("_feedback", 0)
+        if msg is not None and count < 3:
+            self.guard_counts["_feedback"] = count + 1          # reserve before the model/transport await
+            await self.engine.tool_result(e.get("call_id"), msg, speak=True)
+        log.info("realtime: invalid tool proposal rejected; correction feedback bounded")
         return True
 
+    async def _receive_output(self, item: dict, previous, eid) -> None:
+        """Queue a published native result, or resolve its exact internal future."""
+        async with self._result_lock:
+            cid, out = item.get("call_id"), item.get("output")
+            if (self.closed or type(cid) is not str or not cid or cid != cid.strip() or type(out) is not str):
+                return await self.error("Invalid tool result identity or output", "invalid_value", eid)
+            state = self.calls.get(cid)
+            if state is None or not state["published"]:
+                return await self.error("Tool result has no published session call", "invalid_value", eid)
+            try:
+                valid_size = len(out.encode("utf-8")) <= 65536
+            except UnicodeEncodeError:
+                valid_size = False
+            if not valid_size:
+                return await self.error("Tool result exceeds session limits", "invalid_value", eid)
+            if "output" in state:
+                if out != state["output"]:
+                    await self.error("Conflicting tool result rejected", "invalid_value", eid)
+                return                                      # identical intake is not another delivery/ACK
+            future = state["future"]
+            if future is not None and (self.bk_wait.get(cid) is not future or future.done()):
+                return await self.error("Tool result owner is no longer waiting", "invalid_value", eid)
+            state["output"] = out
+            state["result_item"] = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
+            state["previous"] = previous
+            if future is not None:
+                self.bk_wait.pop(cid, None)
+                future.set_result(out)
+                state["accepted"] = True                    # internal owner, NOT native registration/acceptance
+                await self._ack_output(state)
+                return
+            state["wire_output"] = out + grounding.failure_hint(out, self.heard) if GROUND else out
+            self.pending_outputs.append((cid, out))
+
+    async def _ack_output(self, state: dict) -> None:
+        if self.closed or state.get("ack_started"):
+            return
+        state["ack_started"] = True                          # loss of client ACK cannot reapply a result
+        for kind in ("conversation.item.added", "conversation.item.done", "conversation.item.created"):
+            await self.send({"type": kind, "previous_item_id": state["previous"], "item": state["result_item"]})
+            if self.closed:
+                return
+
+    async def _flush_outputs(self, metadata, eid) -> None:
+        """Explicit result-only readiness trigger; initial attempt plus one replay.
+
+        False/transport uncertainty says nothing about execution. Never invoke a
+        business operation here. Stop at the first unaccepted output so a later
+        result cannot speak around a missing earlier one.
+        """
+        async with self._result_lock:
+            if self.closed or not self.pending_outputs:
+                return
+            queued = dict(self.pending_outputs)
+            outs = [(cid, state) for cid, state in self.calls.items() if cid in queued]
+            if (len(outs) != len(queued) or any(not st["published"] or st["future"] is not None
+                    or st.get("output") != queued[cid] or st["accepted"] for cid, st in outs)):
+                return await self.error("Tool result has no published session call", "invalid_value", eid)
+            if outs[0][1]["attempts"] >= 2:
+                return await self.error("Tool result remains unaccepted; replay limit reached", "server_error", eid)
+            if self.resp is not None and not self.resp["done"] and self.resp["audio"]:
+                self.resp["closing"] = True
+            r = await self._begin(metadata)
+            r["forced"] = True; r["tool_results"] = True; self._track(r)
+            try:
+                for i, (cid, state) in enumerate(outs):
+                    if self.closed:
+                        return
+                    if state["attempts"] >= 2:
+                        await self._finish(r, "failed")
+                        return await self.error("Tool result remains unaccepted; replay limit reached", "server_error", eid)
+                    state["attempts"] += 1
+                    try:
+                        accepted = await self.engine.tool_result(cid, state["wire_output"], speak=(i == len(outs) - 1))
+                    except Exception:  # transport outcome is unknown, never permission to restart execution
+                        accepted = False
+                    if self.closed:
+                        return
+                    if accepted is not True:
+                        await self._finish(r, "failed")
+                        return await self.error("Tool result was not accepted; execution outcome is unchanged or unknown", "server_error", eid)
+                    state["accepted"] = True
+                    self.pending_outputs.remove((cid, state["output"]))
+                    self.seen.append(state["output"])
+                    await self._ack_output(state)
+                if not self.closed:
+                    r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
+            except asyncio.CancelledError:
+                if not self.closed: await self._finish(r, "failed")
+                raise
+
     async def _call(self, e: dict) -> None:
-        r = self.resp if (self.resp is not None and not self.resp["done"]) else await self._begin()
-        idx = (1 if r["audio"] else 0) + len(r["calls"])
-        args = json.dumps(e.get("arguments") or {}, ensure_ascii=False)
-        item = {"id": _id("item"), "object": "realtime.item", "type": "function_call", "status": "in_progress", "name": e["name"],
-                "call_id": e["call_id"], "arguments": ""}
-        await self.send({"type": "response.output_item.added", "response_id": r["id"], "output_index": idx, "item": item})
-        await self.send({"type": "conversation.item.added", "previous_item_id": None, "item": item})
-        await self.send({"type": "response.function_call_arguments.delta", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
-                         "call_id": e["call_id"], "delta": args})
-        await self.send({"type": "response.function_call_arguments.done", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
-                         "call_id": e["call_id"], "name": e["name"], "arguments": args})
-        item = dict(item, status="completed", arguments=args)
-        await self.send({"type": "response.output_item.done", "response_id": r["id"], "output_index": idx, "item": item})
-        await self.send({"type": "conversation.item.done", "previous_item_id": None, "item": item})
-        r["calls"].append(item)
-        log.info("realtime %s: function call %s(%s)", self.id, e["name"], args[:200])
-        if not r["audio"]:                                     # a call with no spoken lead-in: the response ends here
-            r["no_audio_wait"] = asyncio.get_running_loop().call_later(1.5, lambda: asyncio.ensure_future(self._finish(r)))
+        """Publish one immutable session-owned identity, not business authorization."""
+        e = dict(e, _owner=e.get("_owner", (self._generation, self._turn, self.user_item)))
+        async with self._call_lock:
+            if not self._tool_current(e):
+                return
+            cid = e.get("call_id")
+            if type(cid) is not str or not cid or cid != cid.strip():
+                return await self.error("Invalid tool call identity", "invalid_value")
+            if cid in self.calls:
+                return                                      # also after response completion; never republish/re-execute
+            if len(self.calls) >= 256:
+                return await self.error("Session tool call capacity reached", "server_error")
+            args = json.dumps(e.get("arguments") or {}, ensure_ascii=False)
+            state = {"name": e["name"], "arguments": args, "published": False,
+                     "future": self.bk_wait.get(cid), "attempts": 0, "accepted": False}
+            self.calls[cid] = state                          # reserve before any transport await
+            owner = e.get("_owner", (self._generation, self._turn, self.user_item))
+            r = (self.resp if (self.resp is not None and not self.resp["done"] and self.resp.get("_owner") == owner)
+                 else await self._begin())
+            if not self._tool_current(e):
+                return
+            idx = (1 if r["audio"] else 0) + len(r["calls"])
+            item = {"id": _id("item"), "object": "realtime.item", "type": "function_call", "status": "in_progress",
+                    "name": state["name"], "call_id": cid, "arguments": ""}
+            final = dict(item, status="completed", arguments=args)
+            self._track(r)
+            state.update(response_id=r["id"], item=final)
+            events = [
+                {"type": "response.output_item.added", "response_id": r["id"], "output_index": idx, "item": item},
+                {"type": "conversation.item.added", "previous_item_id": None, "item": item},
+                {"type": "response.function_call_arguments.delta", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
+                 "call_id": cid, "delta": args},
+                {"type": "response.function_call_arguments.done", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
+                 "call_id": cid, "name": state["name"], "arguments": args},
+                {"type": "response.output_item.done", "response_id": r["id"], "output_index": idx, "item": final},
+                {"type": "conversation.item.done", "previous_item_id": None, "item": final},
+            ]
+            for event in events:
+                if not self._tool_current(e):
+                    return
+                await self.send(event)
+                if not self._tool_current(e):
+                    return
+                if event["type"] == "response.function_call_arguments.done":
+                    state["published"] = True               # first dispatchable identity/arguments reached transport
+            r["calls"].append(final)
+            log.info("realtime: session tool call published")
+            if not r["audio"]:
+                if r.get("no_audio_wait") is not None: r["no_audio_wait"].cancel()
+                r["no_audio_wait"] = asyncio.get_running_loop().call_later(1.5, lambda: asyncio.ensure_future(self._finish(r)))
 
     async def _delegate(self, e: dict) -> None:
         args = e.get("arguments") or {}
@@ -610,8 +1098,10 @@ class RealtimeSession:
         loop = asyncio.get_running_loop()
 
         async def call_tool(name: str, a: dict) -> str:
+            if not self._tool_current(e):
+                return "Error: caller query superseded; no new operation was dispatched"
             cid = _id("call"); fut = loop.create_future(); self.bk_wait[cid] = fut
-            await self._call({"name": name, "call_id": cid, "arguments": a})
+            await self._call({"name": name, "call_id": cid, "arguments": a, "_owner": e["_owner"]})
             try:
                 out = await asyncio.wait_for(fut, 90)
             except asyncio.TimeoutError:
@@ -624,43 +1114,93 @@ class RealtimeSession:
         except Exception as ex:  # noqa: BLE001
             log.exception("delegate"); ans = "Sorry, something went wrong on my side. Could you say that again?"
         log.info("realtime %s: delegate result %r", self.id, ans[:200])
-        if not self.closed:
+        if self._tool_current(e):
             await self.engine.tool_result(e.get("call_id"), ans, speak=True)
 
     def _track(self, r: dict) -> None:
-        self._open = [x for x in getattr(self, "_open", []) if not x["done"]] + [r]
+        self._open = [x for x in self._open if not x["done"] and x is not r]
+        if not r["done"]:
+            self._open.append(r)
+
+    def _bind_native(self, r, erid) -> bool:
+        """Session-lifetime ownership, not native generation metadata or engine cancellation.
+
+        Keep tombstones, never evict them into apparently fresh IDs. Once full,
+        fail closed for new IDs; admitted active streams can still finish. Bound
+        both cardinality and key size; close releases the entire owner.
+        """
+        if self.closed:
+            return False
+        if erid is None:
+            return True                       # anonymous legacy stream has no proven native identity
+        if type(erid) is not str or not erid or len(erid) > 4096:
+            return False
+        owner = r["id"] if r is not None else None
+        if erid in self._native_responses:
+            return owner is not None and not r["done"] and self._native_responses[erid] == owner
+        if len(self._native_responses) >= 256:
+            return False
+        self._native_responses[erid] = owner
+        if r is not None:
+            r["erid"] = erid
+        return True
 
     def _route(self, erid):
-        opn = [x for x in getattr(self, "_open", []) if not x["done"]]
         if erid is not None:
-            for x in opn:
-                if x.get("erid") == erid:
-                    return x
-        # an engine reply we haven't seen: give it the newest open response that has no engine reply yet (e.g. one created by
-        # response.create), otherwise, without reply ids, keep appending to the newest open response
+            if type(erid) is not str or not erid or len(erid) > 4096:
+                return None
+            if erid in self._native_responses:
+                owner = self._native_responses[erid]
+                return next((x for x in self._open if x["id"] == owner and not x["done"]), None)
+            if len(self._native_responses) >= 256:
+                return None
+        # Only an unseen ID may bind an unbound forced/call response. Admission
+        # follows the bare-call split in the pump, before any speech is emitted.
         r = self.resp
-        if r is not None and not r["done"] and r.get("erid") is None:
-            r["erid"] = erid if erid is not None else "_"
-            self._track(r)
-            return r
-        if erid is None and r is not None and not r["done"]:
+        if r is not None and not r["done"] and (r.get("erid") is None or erid is None):
             return r
         return None
 
     async def _engine_events(self) -> None:
         q = self.engine.q
         while not self.closed:
-            e = await q.get(); t = e["t"]
+            e = await q.get()
+            if self.closed:
+                return
+            t = e["t"]
+            controlled_response = None
+            if self._speech_enabled and t in ("audio", "text", "done"):
+                generation = e.get("speech_generation")
+                owner = e.get("speech_owner")
+                if (self._speech_transition or type(generation) is not int or generation < self._speech_floor
+                        or "speech_owner" not in e):
+                    continue
+                if owner is not None:
+                    controlled_response = next((x for x in self._open if x["id"] == owner and not x["done"]
+                        and not x.get("speech_fenced") and x.get("speech_generation") == generation), None)
+                    if controlled_response is None or not self._bind_native(controlled_response, e.get("rid")):
+                        continue
+                elif self.resp is not None and self.resp.get("speech_generation") is not None:
+                    self._fence_speech(self.resp)
+                    await self._finish(self.resp, "cancelled")
+                self._speech_floor = max(self._speech_floor, generation)
             if t in ("audio", "text"):
                 erid = e.get("rid")
-                r = self._route(erid)
+                r = controlled_response or self._route(erid)
                 if r is None:
-                    r = await self._begin(erid=erid); self._track(r)
+                    r = await self._begin(erid=erid)
+                if r is None or self.closed or r["done"] or r.get("speech_fenced"):
+                    continue
                 if r.get("no_audio_wait") is not None:
                     r["no_audio_wait"].cancel(); r["no_audio_wait"] = None
-                    if not r["audio"] and r["calls"]:          # speech after a bare call belongs to a new response
-                        await self._finish(r); r = await self._begin()
+                    if not r["audio"] and r["calls"] and r.get("erid") is None:
+                        # An unbound bare call ends before this NEW native speech owner is admitted.
+                        await self._finish(r); r = await self._begin(erid=erid)
+                if r is None or r["done"] or not self._bind_native(r, erid):
+                    continue
                 await self._begin_message(r)
+                if self.closed or r["done"] or r.get("speech_fenced"):
+                    continue
                 base = {"response_id": r["id"], "item_id": r["item_id"], "output_index": 0, "content_index": 0}
                 if t == "audio":
                     if r.get("say") is not None:                # playback clock of a say (non-interruptible hold ends when it has been played)
@@ -668,25 +1208,28 @@ class RealtimeSession:
                     x = self.resample(e["pcm"], e["sr"], self.out_fmt[1])
                     step = self.out_fmt[1] // 10                # 100 ms deltas
                     for i in range(0, x.size, step):
+                        if self.closed or r["done"] or r.get("speech_fenced"):
+                            break
                         await self.send({"type": "response.output_audio.delta", **base, "delta": encode_audio(x[i:i + step], self.out_fmt)})
                 else:
                     d = e["delta"]; r["text"] += d
                     await self.send({"type": "response.output_audio_transcript.delta", **base, "delta": d})
             elif t == "tool_call":
-                if self.bo is not None and e.get("name") == "delegate":
-                    self.tasks.append(asyncio.create_task(self._delegate(e)))
-                    continue
-                if await self._guard(e):
-                    continue
-                await self._call(e)
+                self._queue_tool(e)            # never await ASR/guard/feedback in the audio pump
             elif t == "done":
                 erid = e.get("rid")
-                r = next((x for x in self._open if x.get("erid") == erid and not x["done"]), None) if erid else None
-                if r is None:
+                if erid is not None:
+                    # A named done never falls back to a different active response.
+                    r = next((x for x in self._open if x.get("erid") == erid and not x["done"]), None)
+                    if r is None:
+                        self._bind_native(None, erid)  # terminal even if done preceded the first speech chunk
+                        continue
+                else:
                     r = next((x for x in self._open if not x["done"] and x["audio"]), None)
                 if r is not None:
                     await self._finish(r)
             elif t == "cancel":
+                self._invalidate_input()
                 if self.resp is not None and not self.resp["done"]:
                     await self._finish(self.resp, "cancelled")
             elif t == "error":
@@ -695,11 +1238,33 @@ class RealtimeSession:
                     await self.error("engine connection lost", "server_error"); await self.close(); return
 
     async def close(self) -> None:
-        if self.closed:
-            return
-        self.closed = True
-        for t in self.tasks:
-            t.cancel()
-        if self.engine is not None:
-            await self.engine.close()
-        log.info("realtime %s closed", self.id)
+        async with self._close_lock:
+            if self._close_started:
+                return
+            self._close_started = True
+            self.closed = True                              # also clean up when send already detected disconnect
+            self._invalidate_input()
+            for r in self._open + ([self.resp] if self.resp is not None else []):
+                r["done"] = True                         # local publication fence, not a native-stop receipt
+                for key in ("empty_timer", "no_audio_wait"):
+                    if r.get(key) is not None: r[key].cancel()
+            self._open.clear(); self._native_responses.clear(); self.resp = None
+            self.hold = None; self.held.clear()
+            for future in self.bk_wait.values():
+                if not future.done(): future.cancel()
+            self.bk_wait.clear()
+            self.pending_outputs.clear(); self.calls.clear(); self._result_requested = False
+            current = asyncio.current_task()
+            guards = [self._guard_task] if self._guard_task is not None else []
+            tasks = {t for t in self.tasks + self.asr_tasks + guards if t is not current}
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            if self._asr_workers:
+                _, pending = await asyncio.wait(self._asr_workers, timeout=2.5)
+                if pending:
+                    log.warning("realtime: ASR resource still draining; publication remains fenced")
+            if self.engine is not None:
+                await self.engine.close()
+            log.info("realtime %s closed", self.id)

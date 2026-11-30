@@ -323,6 +323,134 @@ class ReplyRuntimeBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "code": "server_error", "message": "Business callable failed."}}])
         self.assertNotIn(PRIVATE, json.dumps(events))
 
+class MarioReplyV2Tests(unittest.TestCase):
+    """V2 opts into source-faithful empty jumps; V1 cases above are unchanged."""
+
+    def parse(self, content, **overrides):
+        from live.sophon_live import mario_reply
+        options = dict(finish_reason="stop", allowed_scripts={"Script_1", "Script_4"},
+                       current_script="Script_1",
+                       allowed_transitions={"Script_1": {"Script_4"}, "Script_4": set()})
+        options.update(overrides)
+        return mario_reply.parse_mario_reply_v2(content, **options)
+
+    def test_empty_jump_is_only_intent(self):
+        parsed = self.parse(document("", [jump()]))
+        self.assertEqual(parsed, MarioReply("", (ScriptJump("Script_1", "Script_4", False),)))
+        self.assertFalse(hasattr(parsed.actions[0], "applied"))
+
+    def test_nonjump_text_preserved_verbatim(self):
+        self.assertEqual(self.parse(document("  settled\ntext  ")).response, "  settled\ntext  ")
+
+    def test_nonempty_or_whitespace_jump_rejected(self):
+        for value in ["source opening", " ", "\n"]:
+            with self.subTest(value=value), self.assertRaises(MarioReplyError):
+                self.parse(document(value, [jump()]))
+
+    def test_noop_rejected_not_reopened(self):
+        with self.assertRaises(MarioReplyError):
+            self.parse(document("", [jump("Script_1")]))
+
+    def test_membership_does_not_authorize_reverse_edge(self):
+        with self.assertRaises(MarioReplyError):
+            self.parse(document("", [jump("Script_1")]), current_script="Script_4")
+
+    def test_blank_noaction_rejected(self):
+        for value in ["", " ", "\n"]:
+            with self.subTest(value=value), self.assertRaises(MarioReplyError):
+                self.parse(document(value))
+
+    def test_duplicate_jump_rejected(self):
+        with self.assertRaises(MarioReplyError):
+            self.parse(document("", [jump(), jump()]))
+
+    def test_unknown_target_and_external_actions_rejected(self):
+        for action in [jump("Script_6"), jump("Script_SR"),
+                       {"skill": "skill_query_vehicle", "params": {}}]:
+            with self.subTest(action=action), self.assertRaises(MarioReplyError):
+                self.parse(document("", [action]))
+
+    def test_malformed_duplicate_and_extra_fields_rejected(self):
+        for value in ['{"response":"","response":"x","actions":[]}',
+                      '{"response":"x","actions":[],"other":1}',
+                      'prose ' + document(), '{"response":"x","actions":NaN}']:
+            with self.subTest(value=value), self.assertRaises(MarioReplyError):
+                self.parse(value)
+
+    def test_finish_reason_never_inferred(self):
+        for reason in [None, "length", "tool_calls", ""]:
+            with self.subTest(reason=reason), self.assertRaises(MarioReplyError):
+                self.parse(document("", [jump()]), finish_reason=reason)
+
+    def test_transition_context_must_be_closed_and_explicit(self):
+        for policy in [None, [], {}, {"Script_1": "Script_4", "Script_4": []},
+                       {"Script_1": ["Script_6"], "Script_4": []},
+                       {"Script_1": ["Script_1"], "Script_4": []}]:
+            with self.subTest(policy=policy), self.assertRaises(MarioReplyError):
+                self.parse(document(), allowed_transitions=policy)
+
+    def test_unicode_and_payload_free_error(self):
+        for value in [document("\ud800"), document(PRIVATE, [jump()])]:
+            with self.assertRaises(MarioReplyError) as caught:
+                self.parse(value)
+            self.assertNotIn(PRIVATE, str(caught.exception))
+            self.assertLessEqual(len(str(caught.exception)), 120)
+
+    def test_v1_still_rejects_empty_jump_and_accepts_nonempty_jump(self):
+        with self.assertRaises(MarioReplyError):
+            parse_mario_reply(document("", [jump()]), finish_reason="stop",
+                              allowed_scripts={"Script_1", "Script_4"}, current_script="Script_1")
+        self.assertEqual(parse_mario_reply(document(TEXT, [jump()]), finish_reason="stop",
+                         allowed_scripts={"Script_1", "Script_4"}, current_script="Script_1").response, TEXT)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarioReplyV3FixtureTests(unittest.TestCase):
+    def parse(self, content, **changes):
+        from live.sophon_live.mario_reply import parse_mario_reply_v3
+        options = dict(finish_reason='stop', allowed_scripts=('Script_1', 'Script_6'),
+                       current_script='Script_6', allowed_transitions={'Script_1': ('Script_6',), 'Script_6': ()})
+        return parse_mario_reply_v3(content, **dict(options, **changes))
+
+    def read(self, query='FICT 后排通风？', response='', skill='skill_query_vehicle'):
+        return json.dumps({'response': response, 'actions': [{'skill': skill, 'params': {'query': query}}]})
+
+    def test_closed_read_keeps_lookup_query_verbatim(self):
+        query = '  FICT 后排通风？；：\t\n'
+        self.assertEqual(self.parse(self.read(query)).actions[0].query.encode(), query.encode())
+
+    def test_no_arbitrary_generated_prose_or_silent_noaction(self):
+        for content in [self.read(response='it is definitely standard'), document(''), document('arbitrary fact')]:
+            with self.subTest(content=content), self.assertRaises(MarioReplyError): self.parse(content)
+
+    def test_only_explicit_fixture_opening_is_allowed(self):
+        from live.sophon_live.mario_reply import FIXTURE_OPENING
+        self.assertEqual(self.parse(document(FIXTURE_OPENING)).response, FIXTURE_OPENING)
+
+    def test_unknown_skill_and_non_named_or_extra_params_reject(self):
+        for skill in ['skill_store_info', 'skill_notify_staff', 'skill_dispatch_navigate', 'skill_end_conversation']:
+            with self.assertRaises(MarioReplyError): self.parse(self.read(skill=skill))
+        for params in [[], ['query'], {}, {'query': 'FICT', 'identity': 'self-certified'}, {'query': True}]:
+            with self.assertRaises(MarioReplyError):
+                self.parse(json.dumps({'response': '', 'actions': [{'skill': 'skill_query_vehicle', 'params': params}]}))
+
+    def test_complete_strict_bounded_json_and_actual_finish(self):
+        value = self.read()
+        for bad in [value + ' extra', value[:-1], value.replace('"query":', '"query":"duplicate","query":'),
+                    self.read('x' * 4097), self.read('\ud800'), ' ' * 16385, value.replace('"query":', '"query":NaN,"extra":')]:
+            with self.subTest(bad=bad[:30]), self.assertRaises(MarioReplyError): self.parse(bad)
+        for finish in [None, '', 'length', 'tool_calls']:
+            with self.assertRaises(MarioReplyError): self.parse(value, finish_reason=finish)
+
+    def test_jump_is_closed_and_silent_no_membership_authority(self):
+        parsed = self.parse(document('', [jump('Script_6')]), current_script='Script_1')
+        self.assertEqual(parsed.actions[0].target_script, 'Script_6')
+        for content in [document('FICT words', [jump('Script_6')]), document('', [jump('Script_1')])]:
+            with self.assertRaises(MarioReplyError): self.parse(content)
+
+    def test_query_controls_and_oversized_unicode_are_rejected(self):
+        for query in ['', ' ', 'FICT\x00', '车' * 1400]:
+            with self.assertRaises(MarioReplyError): self.parse(self.read(query))

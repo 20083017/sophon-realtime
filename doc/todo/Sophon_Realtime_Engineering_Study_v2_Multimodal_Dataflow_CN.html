@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>Sophon-Realtime 工程研究 v2 | 多模态数据流与 Harness 审计</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:22px}body{margin:0;background:#edf3f6;color:#21394a;font-family:Inter,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",Arial,sans-serif;line-height:1.65}a{color:#216b9b;text-underline-offset:3px}code{font:0.91em ui-monospace,Consolas,monospace;background:#eaf0f5;color:#1e596e;border-radius:4px;padding:2px 4px;overflow-wrap:anywhere}pre{background:#142b3b;color:#e0edf5;border-radius:10px;padding:17px;overflow:auto;font-size:13px;line-height:1.55}pre code{background:none;color:inherit;padding:0;overflow-wrap:normal}aside{position:sticky;top:0;height:100vh;overflow:auto;background:#112d40;color:#d2e2ec;padding:28px 20px}aside a{display:block;padding:8px 7px;font-size:13px;color:#c5d9e7;text-decoration:none;border-radius:6px}aside a:hover,aside a.active{background:#214b62;color:white}aside h2{font-size:18px;line-height:1.25;color:white;margin:0 0 8px}aside p{font-size:12px;color:#a3c0cf;margin:0 0 20px}main{min-width:0;padding:34px clamp(15px,3vw,44px) 60px;max-width:1350px;margin:0 auto}.layout{display:grid;grid-template-columns:245px minmax(0,1fr);max-width:1750px;margin:auto}.hero{background:linear-gradient(120deg,#143344,#164c59);color:white;border-radius:18px;padding:35px 32px;margin-bottom:20px}.hero h1{margin:13px 0 12px;line-height:1.1;font-size:clamp(30px,4vw,47px);letter-spacing:-.035em}.hero p{color:#d5e8ee;margin:0;max-width:800px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:2px;color:#99ddcf}.hero .meta{margin-top:20px;font-size:12px;color:#c7e1ea}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}.cards>div{background:white;border:1px solid #d7e4ec;border-radius:12px;padding:15px}.cards h3{font-size:15px;margin:0 0 5px}.cards p{font-size:13px;color:#516a7d;margin:0}section{background:white;border:1px solid #d9e5ed;border-radius:14px;margin:20px 0;padding:clamp(17px,2.5vw,30px);box-shadow:0 4px 20px #25445a08}section header{display:flex;gap:13px;align-items:flex-start;border-bottom:1px solid #e0eaf0;padding-bottom:13px;margin-bottom:17px}.num{flex:none;background:#e2f3ee;color:#216b60;padding:8px 11px;border-radius:9px;font-weight:750}h2{font-size:23px;line-height:1.22;margin:0 0 5px}header p{font-size:13px;color:#597286;margin:0}h3{font-size:17px;color:#254e69;margin:25px 0 8px}p{margin:12px 0;font-size:14px}figure{margin:17px 0;border:1px solid #d6e4ec;border-radius:12px;overflow:hidden;background:#f8fbfd}figcaption{padding:12px 16px;background:#eef5f8;color:#33576d;display:flex;gap:9px;flex-direction:column;font-size:14px}figcaption span{font-size:12px;color:#5a7485}.diagram{overflow-x:auto;padding:12px 16px;text-align:center}.diagram svg{display:block;width:auto;height:auto;max-width:100%;max-height:none;margin:auto}.tablewrap{overflow-x:auto;margin:16px 0;border:1px solid #dce7ed;border-radius:9px}table{border-collapse:collapse;width:100%;min-width:560px;font-size:13px;line-height:1.55}th{background:#eaf2f6;text-align:left;color:#294e66;font-weight:700;padding:10px 12px}td{padding:11px 12px;border-top:1px solid #e1eaf0;vertical-align:top}tr:nth-child(even) td{background:#fafcfd}.ref{font-size:11px;text-decoration:none;border-bottom:1px dotted #8aafc5;color:#22699a;white-space:nowrap}.sources,.small{font-size:12px;color:#597286}.note{padding:13px 15px;border-left:4px solid #ba984d;background:#fff9ed;border-radius:6px;font-size:13px;margin:15px 0}.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:12px;color:#4d6a7e;margin:10px 0}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}.toolbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#577486;margin-bottom:14px}.toolbar button{background:white;border:1px solid #c5d9e4;border-radius:7px;padding:7px 12px;color:#24536c;cursor:pointer;font:inherit}.foot{text-align:center;color:#607989;font-size:12px;margin:25px 0}.mobiletoc{display:none}@media(max-width:900px){.layout{display:block}aside{position:static;height:auto;padding:18px 22px}aside nav{display:none}.mobiletoc{display:block;background:white;padding:12px 18px;border-radius:10px;border:1px solid #dce7ed;margin:12px 0}.mobiletoc a{display:block;padding:5px;font-size:13px}.cards{grid-template-columns:1fr}.diagram svg{min-width:460px;max-width:100%;max-height:none}main{padding:15px 12px 30px}.hero{padding:24px 20px}section{padding:18px}h2{font-size:20px}}@media print{body{background:white}.layout{display:block}aside,.toolbar,.mobiletoc{display:none}main{padding:0}.hero{background:white;color:#21394a;border:1px solid #abc}.hero p,.hero .meta,.eyebrow{color:#32566c}section{box-shadow:none;break-inside:auto}figure{break-inside:avoid}.diagram svg{max-width:100%;min-width:0;max-height:760px}table{min-width:0}tr{break-inside:avoid}}</style></head><body><div class="layout"><aside><h2>Sophon-Realtime 工程研究 v2</h2><p>源码驱动审计 · 多模态 · v2 · 2026-11-26</p><nav><a href="#multimodal-overview">00 · 多模态总览</a><a href="#architecture">01 · 系统拓扑</a><a href="#scheduling">02 · 任务调度机制</a><a href="#audio">03 · 音频与上下文数据流</a><a href="#direct">04 · 原生技能 / 工具调用</a><a href="#delegation">05 · GPT-Live 委派</a><a href="#backoffice">06 · 可选 BackOffice：迷你智能体 Harness</a><a href="#concurrency">07 · 并发、队列与时序</a><a href="#risks">08 · 源码级发现与风险假设</a><a href="#harness">09 · Harness 工程对比</a><a href="#audit">10 · 源码与运行时审计清单</a><a href="#sources">11 · 源码索引与审查局限</a><a href="#branch-register">12 · 请求 / 响应分支登记表</a><a href="#vision">13 · 视觉数据平面</a><a href="#endpoints">14 · 端点与构建兼容性</a><a href="#event-contract">15 · 文本与控制平面</a><a href="#multimodal-tests">16 · 运行时验证计划与覆盖缺口</a><a href="#integration">17 · 对 Mario 集成方案的影响</a></nav></aside><main><div class="toolbar"><span>独立技术指南 · 无外部渲染依赖</span><button onclick="window.print()">打印 / 保存 PDF</button></div><div class="hero"><div class="eyebrow">系统逆向工程 / 数据流</div><h1>从多模态输入到行动</h1><p>一份源码驱动的分支登记与 Harness 工程研究：覆盖音频、采样式摄像头上下文、文本/控制消息、工具执行与语音输出。保留原有音频/工具分析，并明确端点与构建差异。</p><div class="meta">2026-11-26 · v2 · 公开源码静态审计 · 运行时与传输缺口已显式跟踪</div></div><div class="cards"><div><h3>01 · 实时编排</h3><p>声学话轮控制、投机起草、音频播放与打断。</p></div><div><h3>02 · 工具编排</h3><p>函数解析、本地桥、客户端委派与有界 BackOffice 循环。</p></div><div><h3>03 · 业务 Harness</h3><p>复用原生基础设施；保留状态、授权与可验证的外部执行。</p></div></div><div class="legend"><span><i style="background:#DDF3EC;border:1px solid #329B83"></i>音频 / 语音</span><span><i style="background:#E6EFFA;border:1px solid #668CB9"></i>网关 / 控制</span><span><i style="background:#E5F2F6;border:1px solid #408BA7"></i>推理</span><span><i style="background:#FFF1D9;border:1px solid #C89543"></i>工具</span><span><i style="background:#ECEBFA;border:1px solid #8B86C3"></i>状态 / 推理</span></div><details class="mobiletoc"><summary>目录</summary><a href="#multimodal-overview">00 · 多模态总览</a><a href="#architecture">01 · 系统拓扑</a><a href="#scheduling">02 · 任务调度机制</a><a href="#audio">03 · 音频与上下文数据流</a><a href="#direct">04 · 原生技能 / 工具调用</a><a href="#delegation">05 · GPT-Live 委派</a><a href="#backoffice">06 · 可选 BackOffice：迷你智能体 Harness</a><a href="#concurrency">07 · 并发、队列与时序</a><a href="#risks">08 · 源码级发现与风险假设</a><a href="#harness">09 · Harness 工程对比</a><a href="#audit">10 · 源码与运行时审计清单</a><a href="#sources">11 · 源码索引与审查局限</a><a href="#branch-register">12 · 请求 / 响应分支登记表</a><a href="#vision">13 · 视觉数据平面</a><a href="#endpoints">14 · 端点与构建兼容性</a><a href="#event-contract">15 · 文本与控制平面</a><a href="#multimodal-tests">16 · 运行时验证计划与覆盖缺口</a><a href="#integration">17 · 对 Mario 集成方案的影响</a></details><section id="multimodal-overview"><header><div class="num">00</div><div><h2>多模态拓扑与审计状态</h2><p>摄像头能力不等于摄像头传输。范围：所有已识别的请求/响应族，而非声称已穷尽验证覆盖。</p></div></header><figure><figcaption><b>修订后的端到端拓扑</b><span>实线：已检视的逻辑路径。虚线：条件性替代或未验证的接缝。不暗示存在两个并发音频会话。</span></figcaption><div class="diagram"><svg aria-label="multimodal-topology" height="607pt" role="img" viewbox="0.00 0.00 574.92 606.92" width="575pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="multimodal-topology-graph0" transform="scale(1 1) rotate(0) translate(12.96 593.96)">
+<title>G</title>
+<!-- mic -->
+<g class="node" id="multimodal-topology-node1">
+<title>mic</title>
+<path d="M337.5,-581C337.5,-581 198.5,-581 198.5,-581 192.5,-581 186.5,-575 186.5,-569 186.5,-569 186.5,-551 186.5,-551 186.5,-545 192.5,-539 198.5,-539 198.5,-539 337.5,-539 337.5,-539 343.5,-539 349.5,-545 349.5,-551 349.5,-551 349.5,-569 349.5,-569 349.5,-575 343.5,-581 337.5,-581" fill="#ddf3ec" stroke="#329b83"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="268" y="-563.2">麦克风</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="268" y="-551.2">连续语音 + 静音</text>
+</g>
+<!-- live -->
+<g class="node" id="multimodal-topology-node4">
+<title>live</title>
+<path d="M459.5,-495C459.5,-495 348.5,-495 348.5,-495 342.5,-495 336.5,-489 336.5,-483 336.5,-483 336.5,-465 336.5,-465 336.5,-459 342.5,-453 348.5,-453 348.5,-453 459.5,-453 459.5,-453 465.5,-453 471.5,-459 471.5,-465 471.5,-465 471.5,-483 471.5,-483 471.5,-489 465.5,-495 459.5,-495" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="404" y="-477.2">Live 网关</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="404" y="-465.2">GPT-Live 或 Realtime</text>
+</g>
+<!-- mic&#45;&gt;live -->
+<g class="edge" id="multimodal-topology-edge1">
+<title>mic-&gt;live</title>
+<path d="M300.58,-538.88C319.95,-526.92 344.64,-511.66 365.04,-499.07" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="366.42,-501.17 371.22,-495.25 363.77,-496.89 366.42,-501.17" stroke="#829ba9"></polygon>
+</g>
+<!-- native -->
+<g class="node" id="multimodal-topology-node5">
+<title>native</title>
+<path d="M344.5,-409C344.5,-409 191.5,-409 191.5,-409 185.5,-409 179.5,-403 179.5,-397 179.5,-397 179.5,-379 179.5,-379 179.5,-373 185.5,-367 191.5,-367 191.5,-367 344.5,-367 344.5,-367 350.5,-367 356.5,-373 356.5,-379 356.5,-379 356.5,-397 356.5,-397 356.5,-403 350.5,-409 344.5,-409" fill="#edf4f7" stroke="#9fb8c7" stroke-dasharray="5,2"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="268" y="-391.2">原生引擎入口</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="268" y="-379.2">待验证的精确摄像头传输</text>
+</g>
+<!-- mic&#45;&gt;native -->
+<g class="edge" id="multimodal-topology-edge2">
+<title>mic-&gt;native</title>
+<path d="M268,-538.83C268,-508.41 268,-450.73 268,-416.49" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="270.52,-416.34 268,-409.14 265.48,-416.34 270.52,-416.34" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="289.5" y="-471.8">备选</text>
+</g>
+<!-- cam -->
+<g class="node" id="multimodal-topology-node2">
+<title>cam</title>
+<path d="M144.5,-581C144.5,-581 19.5,-581 19.5,-581 13.5,-581 7.5,-575 7.5,-569 7.5,-569 7.5,-551 7.5,-551 7.5,-545 13.5,-539 19.5,-539 19.5,-539 144.5,-539 144.5,-539 150.5,-539 156.5,-545 156.5,-551 156.5,-551 156.5,-569 156.5,-569 156.5,-575 150.5,-581 144.5,-581" fill="#e5eefc" stroke="#668cb9"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="82" y="-563.2">摄像头 / 采样帧</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="82" y="-551.2">同意 + 新鲜度</text>
+</g>
+<!-- cam&#45;&gt;live -->
+<g class="edge" id="multimodal-topology-edge4">
+<title>cam-&gt;live</title>
+<path d="M130.25,-538.93C160.96,-526.16 195,-512 195,-512 195,-512 317,-495 317,-495 317,-495 323.41,-493.53 332.74,-491.38" fill="none" stroke="#b56c57" stroke-dasharray="5,2"></path>
+<polygon fill="#b56c57" points="334.8,-487.21 336.41,-494.23 335.01,-494.55 333.4,-487.54 334.8,-487.21" stroke="#b56c57"></polygon>
+<polyline fill="none" points="336.31,-490.56 332.8,-491.37 " stroke="#b56c57"></polyline>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="260.5" y="-514.8">受检代码中未转发</text>
+</g>
+<!-- cam&#45;&gt;native -->
+<g class="edge" id="multimodal-topology-edge3">
+<title>cam-&gt;native</title>
+<path d="M98.58,-538.56C123.57,-507.76 168,-453 168,-453 168,-453 201.97,-431.26 230.32,-413.12" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="231.93,-415.08 236.63,-409.07 229.21,-410.83 231.93,-415.08" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="215" y="-471.8">缺少传输证据</text>
+</g>
+<!-- text -->
+<g class="node" id="multimodal-topology-node3">
+<title>text</title>
+<path d="M537,-581C537,-581 387,-581 387,-581 381,-581 375,-575 375,-569 375,-569 375,-551 375,-551 375,-545 381,-539 387,-539 387,-539 537,-539 537,-539 543,-539 549,-545 549,-551 549,-551 549,-569 549,-569 549,-575 543,-581 537,-581" fill="#fff1d9" stroke="#c89543"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="462" y="-563.2">应用文本</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="462" y="-551.2">指令、历史、工具结果</text>
+</g>
+<!-- text&#45;&gt;live -->
+<g class="edge" id="multimodal-topology-edge5">
+<title>text-&gt;live</title>
+<path d="M447.96,-538.67C440.19,-527.42 430.46,-513.32 422.12,-501.25" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="424.08,-499.64 417.91,-495.15 419.93,-502.5 424.08,-499.64" stroke="#829ba9"></polygon>
+</g>
+<!-- live&#45;&gt;native -->
+<g class="edge" id="multimodal-topology-edge7">
+<title>live-&gt;native</title>
+<path d="M353.15,-452.98C331,-444.27 310,-436 310,-436 310,-436 300.72,-425.62 290.89,-414.61" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="292.73,-412.89 286.06,-409.2 288.97,-416.25 292.73,-412.89" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="354.5" y="-428.8">音频 / 配置 / 结果</text>
+</g>
+<!-- asr -->
+<g class="node" id="multimodal-topology-node6">
+<title>asr</title>
+<path d="M460,-350C460,-350 376,-350 376,-350 370,-350 364,-344 364,-338 364,-338 364,-320 364,-320 364,-314 370,-308 376,-308 376,-308 460,-308 460,-308 466,-308 472,-314 472,-320 472,-320 472,-338 472,-338 472,-344 466,-350 460,-350" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="418" y="-332.2">辅助 ASR</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="418" y="-320.2">文本观察</text>
+</g>
+<!-- live&#45;&gt;asr -->
+<g class="edge" id="multimodal-topology-edge6">
+<title>live-&gt;asr</title>
+<path d="M405.98,-452.81C408.42,-427.9 412.57,-385.43 415.3,-357.54" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="417.84,-357.49 416.03,-350.08 412.82,-357 417.84,-357.49" stroke="#829ba9"></polygon>
+</g>
+<!-- buf -->
+<g class="node" id="multimodal-topology-node7">
+<title>buf</title>
+<path d="M198,-291C198,-291 12,-291 12,-291 6,-291 0,-285 0,-279 0,-279 0,-261 0,-261 0,-255 6,-249 12,-249 12,-249 198,-249 198,-249 204,-249 210,-255 210,-261 210,-261 210,-279 210,-279 210,-285 204,-291 198,-291" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="105" y="-273.2">双工控制器</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="105" y="-261.2">音频缓冲 / 话轮检查 / 投机</text>
+</g>
+<!-- native&#45;&gt;buf -->
+<g class="edge" id="multimodal-topology-edge8">
+<title>native-&gt;buf</title>
+<path d="M239.61,-366.79C211.76,-346.98 169.27,-316.74 139.49,-295.55" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="140.67,-293.29 133.34,-291.17 137.75,-297.4 140.67,-293.29" stroke="#829ba9"></polygon>
+</g>
+<!-- cache -->
+<g class="node" id="multimodal-topology-node8">
+<title>cache</title>
+<path d="M357,-291C357,-291 247,-291 247,-291 241,-291 235,-285 235,-279 235,-279 235,-261 235,-261 235,-255 241,-249 247,-249 247,-249 357,-249 357,-249 363,-249 369,-255 369,-261 369,-261 369,-279 369,-279 369,-285 363,-291 357,-291" fill="#e5eefc" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="302" y="-273.2">最新摄像头帧</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="302" y="-261.2">视觉启用？新鲜？</text>
+</g>
+<!-- native&#45;&gt;cache -->
+<g class="edge" id="multimodal-topology-edge9">
+<title>native-&gt;cache</title>
+<path d="M273.92,-366.79C279.47,-347.86 287.81,-319.42 293.96,-298.44" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="296.42,-298.98 296.03,-291.36 291.59,-297.56 296.42,-298.98" stroke="#829ba9"></polygon>
+</g>
+<!-- mario -->
+<g class="node" id="multimodal-topology-node12">
+<title>mario</title>
+<path d="M340.5,-42C340.5,-42 177.5,-42 177.5,-42 171.5,-42 165.5,-36 165.5,-30 165.5,-30 165.5,-12 165.5,-12 165.5,-6 171.5,0 177.5,0 177.5,0 340.5,0 340.5,0 346.5,0 352.5,-6 352.5,-12 352.5,-12 352.5,-30 352.5,-30 352.5,-36 346.5,-42 340.5,-42" fill="#ecebfa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="259" y="-24.2">Mario / 外部业务 Harness</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="259" y="-12.2">状态、RAG、工具、可选 LLM</text>
+</g>
+<!-- asr&#45;&gt;mario -->
+<g class="edge" id="multimodal-topology-edge15">
+<title>asr-&gt;mario</title>
+<path d="M418,-307.76C418,-278.54 418,-228 418,-228 418,-228 418,-228 418,-106 418,-106 392,-86 392,-86 392,-86 345.28,-63.52 307.22,-45.21" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="308.3,-42.93 300.72,-42.07 306.11,-47.47 308.3,-42.93" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="455.5" y="-181.8">所选证据</text>
+</g>
+<!-- think -->
+<g class="node" id="multimodal-topology-node9">
+<title>think</title>
+<path d="M308,-205C308,-205 122,-205 122,-205 116,-205 110,-199 110,-193 110,-193 110,-175 110,-175 110,-169 116,-163 122,-163 122,-163 308,-163 308,-163 314,-163 320,-169 320,-175 320,-175 320,-193 320,-193 320,-199 314,-205 308,-205" fill="#ddf3ec" stroke="#329b83" stroke-width="1.8"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="215" y="-187.2">回复 Thinker</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="215" y="-175.2">音频 + 合格图像 + 历史 + 工具</text>
+</g>
+<!-- buf&#45;&gt;think -->
+<g class="edge" id="multimodal-topology-edge10">
+<title>buf-&gt;think</title>
+<path d="M131.35,-248.88C146.75,-237.12 166.3,-222.19 182.63,-209.72" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="184.29,-211.62 188.49,-205.25 181.23,-207.61 184.29,-211.62" stroke="#829ba9"></polygon>
+</g>
+<!-- cache&#45;&gt;think -->
+<g class="edge" id="multimodal-topology-edge11">
+<title>cache-&gt;think</title>
+<path d="M280.94,-248.67C268.97,-237.11 253.88,-222.54 241.16,-210.26" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="242.8,-208.34 235.87,-205.15 239.3,-211.96 242.8,-208.34" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="282" y="-224.8">仅回复</text>
+</g>
+<!-- tools -->
+<g class="node" id="multimodal-topology-node10">
+<title>tools</title>
+<path d="M163,-128C163,-128 35,-128 35,-128 29,-128 23,-122 23,-116 23,-116 23,-98 23,-98 23,-92 29,-86 35,-86 35,-86 163,-86 163,-86 169,-86 175,-92 175,-98 175,-98 175,-116 175,-116 175,-122 169,-128 163,-128" fill="#fff1d9" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="99" y="-110.2">原生工具桥</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="99" y="-98.2">提案 + 结果传输</text>
+</g>
+<!-- think&#45;&gt;tools -->
+<g class="edge" id="multimodal-topology-edge12">
+<title>think-&gt;tools</title>
+<path d="M183.91,-162.9C169.35,-153.49 151.88,-142.19 136.58,-132.3" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="137.59,-129.95 130.17,-128.15 134.85,-134.18 137.59,-129.95" stroke="#829ba9"></polygon>
+</g>
+<!-- speech -->
+<g class="node" id="multimodal-topology-node11">
+<title>speech</title>
+<path d="M367.5,-128C367.5,-128 212.5,-128 212.5,-128 206.5,-128 200.5,-122 200.5,-116 200.5,-116 200.5,-98 200.5,-98 200.5,-92 206.5,-86 212.5,-86 212.5,-86 367.5,-86 367.5,-86 373.5,-86 379.5,-92 379.5,-98 379.5,-98 379.5,-116 379.5,-116 379.5,-122 373.5,-128 367.5,-128" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="290" y="-110.2">Tag / Flash / E2E 语音阶段</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="290" y="-98.2">文本转写 + 音频</text>
+</g>
+<!-- think&#45;&gt;speech -->
+<g class="edge" id="multimodal-topology-edge13">
+<title>think-&gt;speech</title>
+<path d="M235.1,-162.9C244.18,-153.82 255.01,-142.99 264.64,-133.36" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="266.54,-135.03 269.85,-128.15 262.97,-131.46 266.54,-135.03" stroke="#829ba9"></polygon>
+</g>
+<!-- tools&#45;&gt;mario -->
+<g class="edge" id="multimodal-topology-edge14">
+<title>tools-&gt;mario</title>
+<path d="M143.99,-82.38C165.9,-70.88 192.17,-57.09 214.07,-45.59" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="142.53,-80.3 137.32,-85.88 144.87,-84.76 142.53,-80.3" stroke="#829ba9"></polygon>
+<polygon fill="#829ba9" points="215.51,-47.68 220.71,-42.1 213.17,-43.22 215.51,-47.68" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="234" y="-61.8">已验证的请求 / 结果</text>
+</g>
+<!-- speech&#45;&gt;live -->
+<g class="edge" id="multimodal-topology-edge16">
+<title>speech-&gt;live</title>
+<path d="M366.05,-128.01C425.8,-143.74 499,-163 499,-163 499,-163 499,-205 499,-205 499,-205 473,-350 473,-350 473,-350 428,-436 428,-436 428,-436 425.03,-440.57 421.19,-446.5" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="418.93,-445.36 417.12,-452.77 423.16,-448.1 418.93,-445.36" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="517.5" y="-267.8">输出事件</text>
+</g>
+</g>
+</svg>
+</div></figure><div class="note"><b>关键修正：</b> 原生的 Tag、Flash 和 E2E vLLM 插件都会摄入采样式摄像头帧；所检视的 Live 网关适配器不转发帧。因此，仅音频的网关会话不会自动具备视觉能力。Mario 不需要原始摄像头帧。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[F]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a></div><p>此前的 §§01–11 仍作为音频/Harness 基线；§§12–17 对其扩展，并在此前描述遗漏某种模态时加以控制。完整的分支登记表把每条已识别路径分类为代码实测、文档记载、内部路径、受限或开放。它不证明运行时可用性或模型性能。</p></section><section id="architecture"><header><div class="num">01</div><div><h2>系统拓扑</h2><p>原始纯音频基线 · 文本业务平面 · 本地工具桥（摄像头分支见 §00 与 §13）</p></div></header><figure><figcaption><b>01 / 端到端架构</b><span>逻辑拓扑，Tag/Flash 经 Live 网关。虚线路由是替代项，并非同时全部生效。</span></figcaption><div class="diagram"><svg aria-label="01 / 端到端架构" height="616pt" role="img" viewbox="0.00 0.00 708.42 615.92" width="708pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="overview-graph0" transform="scale(1 1) rotate(0) translate(12.96 602.96)">
+<title>G</title>
+<!-- client -->
+<g class="node" id="overview-node1">
+<title>client</title>
+<path d="M447,-590C447,-590 326,-590 326,-590 320,-590 314,-584 314,-578 314,-578 314,-558 314,-558 314,-552 320,-546 326,-546 326,-546 447,-546 447,-546 453,-546 459,-552 459,-558 459,-558 459,-578 459,-578 459,-584 453,-590 447,-590" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="386.5" y="-571.4">客户 / 客户端</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="386.5" y="-558.4">麦克风 + 扬声器</text>
+</g>
+<!-- gw -->
+<g class="node" id="overview-node2">
+<title>gw</title>
+<path d="M474.5,-499C474.5,-499 298.5,-499 298.5,-499 292.5,-499 286.5,-493 286.5,-487 286.5,-487 286.5,-467 286.5,-467 286.5,-461 292.5,-455 298.5,-455 298.5,-455 474.5,-455 474.5,-455 480.5,-455 486.5,-461 486.5,-467 486.5,-467 486.5,-487 486.5,-487 486.5,-493 480.5,-499 474.5,-499" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="386.5" y="-480.4">Live 网关</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="386.5" y="-467.4">/v1/live/sessions 或 /v1/realtime</text>
+</g>
+<!-- client&#45;&gt;gw -->
+<g class="edge" id="overview-edge1">
+<title>client-&gt;gw</title>
+<path d="M386.5,-538.3C386.5,-528.28 386.5,-517.04 386.5,-507" fill="none" stroke="#329b83" stroke-width="1.25"></path>
+<polygon fill="#329b83" points="383.88,-538.41 386.5,-545.91 389.13,-538.41 383.88,-538.41" stroke="#329b83" stroke-width="1.25"></polygon>
+<polygon fill="#329b83" points="389.13,-506.75 386.5,-499.25 383.88,-506.75 389.13,-506.75" stroke="#329b83" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="446" y="-520">音频 / 命令 / 事件</text>
+</g>
+<!-- asr -->
+<g class="node" id="overview-node3">
+<title>asr</title>
+<path d="M670.5,-499C670.5,-499 592.5,-499 592.5,-499 586.5,-499 580.5,-493 580.5,-487 580.5,-487 580.5,-467 580.5,-467 580.5,-461 586.5,-455 592.5,-455 592.5,-455 670.5,-455 670.5,-455 676.5,-455 682.5,-461 682.5,-467 682.5,-467 682.5,-487 682.5,-487 682.5,-493 676.5,-499 670.5,-499" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="631.5" y="-480.4">辅助 ASR</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="631.5" y="-467.4">文本 / 条目 ID</text>
+</g>
+<!-- gw&#45;&gt;asr -->
+<g class="edge" id="overview-edge2">
+<title>gw-&gt;asr</title>
+<path d="M486.5,-477C515.89,-477 547.06,-477 572.94,-477" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="572.95,-479.63 580.45,-477 572.95,-474.38 572.95,-479.63" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="533.5" y="-483">音频段</text>
+</g>
+<!-- adapter -->
+<g class="node" id="overview-node4">
+<title>adapter</title>
+<path d="M363.5,-408C363.5,-408 195.5,-408 195.5,-408 189.5,-408 183.5,-402 183.5,-396 183.5,-396 183.5,-376 183.5,-376 183.5,-370 189.5,-364 195.5,-364 195.5,-364 363.5,-364 363.5,-364 369.5,-364 375.5,-370 375.5,-376 375.5,-376 375.5,-396 375.5,-396 375.5,-402 369.5,-408 363.5,-408" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="279.5" y="-389.4">VllmOmniAdapter</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="279.5" y="-376.4">WebSocket + HTTP 工具桥</text>
+</g>
+<!-- gw&#45;&gt;adapter -->
+<g class="edge" id="overview-edge4">
+<title>gw-&gt;adapter</title>
+<path d="M346.87,-450.66C335.2,-443.2 325.5,-437 325.5,-437 325.5,-437 315.19,-425.8 304.34,-414" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="345.77,-453.07 353.5,-454.9 348.6,-448.65 345.77,-453.07" stroke="#6d8797" stroke-width="1.25"></polygon>
+<polygon fill="#6d8797" points="306.02,-411.95 299.01,-408.2 302.15,-415.5 306.02,-411.95" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="393" y="-429">PCM / 设置 / 输出事件</text>
+</g>
+<!-- backend -->
+<g class="node" id="overview-node10">
+<title>backend</title>
+<path d="M566.5,-226C566.5,-226 458.5,-226 458.5,-226 452.5,-226 446.5,-220 446.5,-214 446.5,-214 446.5,-194 446.5,-194 446.5,-188 452.5,-182 458.5,-182 458.5,-182 566.5,-182 566.5,-182 572.5,-182 578.5,-188 578.5,-194 578.5,-194 578.5,-214 578.5,-214 578.5,-220 572.5,-226 566.5,-226" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="512.5" y="-207.4">可选 BackOffice</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="512.5" y="-194.4">文本 LLM + 工具循环</text>
+</g>
+<!-- gw&#45;&gt;backend -->
+<g class="edge" id="overview-edge12">
+<title>gw-&gt;backend</title>
+<path d="M434.66,-451.29C449.73,-443.55 462.5,-437 462.5,-437 462.5,-437 478.5,-335 478.5,-335 478.5,-335 495.05,-271.73 505.05,-233.47" fill="none" stroke="#6d8797" stroke-dasharray="5,2" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="433.09,-449.14 427.61,-454.9 435.49,-453.81 433.09,-449.14" stroke="#6d8797" stroke-width="1.25"></polygon>
+<polygon fill="#6d8797" points="507.6,-234.1 506.96,-226.18 502.52,-232.77 507.6,-234.1" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="513.5" y="-338">委派 / 结果</text>
+</g>
+<!-- exec -->
+<g class="node" id="overview-node11">
+<title>exec</title>
+<path d="M589,-135C589,-135 436,-135 436,-135 430,-135 424,-129 424,-123 424,-123 424,-103 424,-103 424,-97 430,-91 436,-91 436,-91 589,-91 589,-91 595,-91 601,-97 601,-103 601,-103 601,-123 601,-123 601,-129 595,-135 589,-135" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="512.5" y="-116.4">外部工具执行器</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="512.5" y="-103.4">Mario / 业务 API / RAG</text>
+</g>
+<!-- gw&#45;&gt;exec -->
+<g class="edge" id="overview-edge14">
+<title>gw-&gt;exec</title>
+<path d="M445.53,-452.02C465.34,-443.97 482.5,-437 482.5,-437 482.5,-437 550.5,-346 550.5,-346 550.5,-346 590.5,-226 590.5,-226 590.5,-226 610.5,-164 610.5,-164 610.5,-164 610.5,-153 610.5,-153 610.5,-153 592.83,-145.97 572.49,-137.87" fill="none" stroke="#6d8797" stroke-dasharray="5,2" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="444.39,-449.65 438.43,-454.9 446.37,-454.51 444.39,-449.65" stroke="#6d8797" stroke-width="1.25"></polygon>
+<polygon fill="#6d8797" points="573.45,-135.43 565.52,-135.1 571.51,-140.31 573.45,-135.43" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="624.5" y="-292.5">客户端调用 / 委派</text>
+</g>
+<!-- asr&#45;&gt;gw -->
+<g class="edge" id="overview-edge3">
+<title>asr-&gt;gw</title>
+<path d="M580.24,-467.74C565.83,-465.14 554,-463 554,-463 554,-463 513,-463 513,-463 513,-463 505.55,-463.82 494.27,-465.07" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="493.95,-462.47 486.79,-465.9 494.53,-467.68 493.95,-462.47" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="533.5" y="-466">转写</text>
+</g>
+<!-- buf -->
+<g class="node" id="overview-node5">
+<title>buf</title>
+<path d="M320.5,-317C320.5,-317 134.5,-317 134.5,-317 128.5,-317 122.5,-311 122.5,-305 122.5,-305 122.5,-285 122.5,-285 122.5,-279 128.5,-273 134.5,-273 134.5,-273 320.5,-273 320.5,-273 326.5,-273 332.5,-279 332.5,-285 332.5,-285 332.5,-305 332.5,-305 332.5,-311 326.5,-317 320.5,-317" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="227.5" y="-298.4">SophonBuffer + Duplex 插件</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="227.5" y="-285.4">声学话轮控制 / 音频历史</text>
+</g>
+<!-- adapter&#45;&gt;buf -->
+<g class="edge" id="overview-edge5">
+<title>adapter-&gt;buf</title>
+<path d="M267.18,-363.91C260.17,-351.91 251.31,-336.75 243.74,-323.79" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="245.97,-322.4 239.92,-317.25 241.43,-325.05 245.97,-322.4" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="293.5" y="-338">连续输入</text>
+</g>
+<!-- think -->
+<g class="node" id="overview-node6">
+<title>think</title>
+<path d="M256,-226C256,-226 133,-226 133,-226 127,-226 121,-220 121,-214 121,-214 121,-194 121,-194 121,-188 127,-182 133,-182 133,-182 256,-182 256,-182 262,-182 268,-188 268,-194 268,-194 268,-214 268,-214 268,-220 262,-226 256,-226" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="194.5" y="-207.4">Stage 0 Thinker</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="194.5" y="-194.4">回复 token / 工具调用</text>
+</g>
+<!-- buf&#45;&gt;think -->
+<g class="edge" id="overview-edge6">
+<title>buf-&gt;think</title>
+<path d="M219.68,-272.91C215.31,-261.13 209.82,-246.3 205.07,-233.51" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="207.45,-232.37 202.38,-226.25 202.53,-234.19 207.45,-232.37" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="266" y="-247">检查 / 回复 / 跟进</text>
+</g>
+<!-- proc -->
+<g class="node" id="overview-node7">
+<title>proc</title>
+<path d="M147.5,-135C147.5,-135 21.5,-135 21.5,-135 15.5,-135 9.5,-129 9.5,-123 9.5,-123 9.5,-103 9.5,-103 9.5,-97 15.5,-91 21.5,-91 21.5,-91 147.5,-91 147.5,-91 153.5,-91 159.5,-97 159.5,-103 159.5,-103 159.5,-123 159.5,-123 159.5,-129 153.5,-135 147.5,-135" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="84.5" y="-116.4">阶段交接（proc.py）</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="84.5" y="-103.4">仅语音 token</text>
+</g>
+<!-- think&#45;&gt;proc -->
+<g class="edge" id="overview-edge7">
+<title>think-&gt;proc</title>
+<path d="M168.43,-181.91C152.93,-169.36 133.14,-153.35 116.67,-140.03" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="118.24,-137.93 110.76,-135.25 114.94,-142.01 118.24,-137.93" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="173.5" y="-156">回复 token</text>
+</g>
+<!-- bridge -->
+<g class="node" id="overview-node9">
+<title>bridge</title>
+<path d="M307,-135C307,-135 196,-135 196,-135 190,-135 184,-129 184,-123 184,-123 184,-103 184,-103 184,-97 190,-91 196,-91 196,-91 307,-91 307,-91 313,-91 319,-97 319,-103 319,-103 319,-123 319,-123 319,-129 313,-135 307,-135" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="251.5" y="-116.4">本地工具桥</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="251.5" y="-103.4">按 key 的事件队列</text>
+</g>
+<!-- think&#45;&gt;bridge -->
+<g class="edge" id="overview-edge10">
+<title>think-&gt;bridge</title>
+<path d="M208.01,-181.91C215.69,-169.91 225.4,-154.75 233.7,-141.79" fill="none" stroke="#c89543" stroke-width="1.25"></path>
+<polygon fill="#c89543" points="236.06,-142.98 237.89,-135.25 231.64,-140.15 236.06,-142.98" stroke="#c89543" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="253" y="-156">解析出的调用</text>
+</g>
+<!-- voice -->
+<g class="node" id="overview-node8">
+<title>voice</title>
+<path d="M157,-44C157,-44 12,-44 12,-44 6,-44 0,-38 0,-32 0,-32 0,-12 0,-12 0,-6 6,0 12,0 12,0 157,0 157,0 163,0 169,-6 169,-12 169,-12 169,-32 169,-32 169,-38 163,-44 157,-44" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="84.5" y="-25.4">Tag：Talker → code2wav</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="84.5" y="-12.4">Flash：不同的语音阶段</text>
+</g>
+<!-- proc&#45;&gt;voice -->
+<g class="edge" id="overview-edge8">
+<title>proc-&gt;voice</title>
+<path d="M84.5,-90.91C84.5,-79.24 84.5,-64.58 84.5,-51.87" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="87.13,-51.75 84.5,-44.25 81.88,-51.75 87.13,-51.75" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="112.5" y="-65">语音 token</text>
+</g>
+<!-- voice&#45;&gt;adapter -->
+<g class="edge" id="overview-edge9">
+<title>voice-&gt;adapter</title>
+<path d="M160.65,-44.05C232.9,-64.02 330.5,-91 330.5,-91 330.5,-91 344.5,-273 344.5,-273 344.5,-273 344.5,-317 344.5,-317 344.5,-317 335.5,-346 335.5,-346 335.5,-346 326.76,-352.09 316.18,-359.45" fill="none" stroke="#329b83" stroke-width="1.25"></path>
+<polygon fill="#329b83" points="314.45,-357.46 309.79,-363.9 317.45,-361.77 314.45,-357.46" stroke="#329b83" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="369.5" y="-201.5">音频事件</text>
+</g>
+<!-- bridge&#45;&gt;adapter -->
+<g class="edge" id="overview-edge11">
+<title>bridge-&gt;adapter</title>
+<path d="M297.66,-138.72C333.98,-158.16 378.5,-182 378.5,-182 378.5,-182 394.5,-273 394.5,-273 394.5,-273 394.5,-317 394.5,-317 394.5,-317 380.5,-346 380.5,-346 380.5,-346 362.29,-353.03 341.33,-361.13" fill="none" stroke="#c89543" stroke-width="1.25"></path>
+<polygon fill="#c89543" points="298.84,-136.37 290.99,-135.14 296.36,-141 298.84,-136.37" stroke="#c89543" stroke-width="1.25"></polygon>
+<polygon fill="#c89543" points="340.19,-358.75 334.14,-363.9 342.08,-363.65 340.19,-358.75" stroke="#c89543" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="418.5" y="-247">轮询 / 结果</text>
+</g>
+<!-- backend&#45;&gt;exec -->
+<g class="edge" id="overview-edge13">
+<title>backend-&gt;exec</title>
+<path d="M511.75,-173.92C511.61,-168.24 511.5,-164 511.5,-164 511.5,-164 511.5,-153 511.5,-153 511.5,-153 511.61,-148.76 511.75,-143.08" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="509.14,-174.24 511.95,-181.67 514.38,-174.11 509.14,-174.24" stroke="#6d8797" stroke-width="1.25"></polygon>
+<polygon fill="#6d8797" points="514.38,-142.89 511.95,-135.33 509.14,-142.76 514.38,-142.89" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="560" y="-156">函数调用 / 结果</text>
+</g>
+</g>
+</svg>
+</div></figure><p>参考路径是 <strong>经 Live 网关的 Tag 引擎</strong>。Flash 共享同一「写回复」概念，但语音阶段不同；E2E 与 Mac 此处未逐行审计。引擎直端点与网关的 Realtime 端点是不同进程/接口，即使两者同名 <code>/v1/realtime</code>.</p><div class="tablewrap"><table><thead><tr><th>层</th><th>实际边界</th><th>跨越边界的内容</th></tr></thead><tbody><tr><td>客户端 → 网关</td><td>WebSocket</td><td>PCM、会话指令/工具、结果事件</td></tr><tr><td>网关 → 引擎</td><td>VllmOmniAdapter</td><td>归一化 16 kHz 单声道 float32 音频；设置经 WS 传输；工具经本地 HTTP 桥</td></tr><tr><td>引擎输入 → stage 0</td><td>双工追加计划</td><td>音频 + 渲染后的消息；短分类请求或回复请求</td></tr><tr><td>Stage 0 → 语音阶段</td><td>阶段处理器</td><td>可发声的 token 流（已移除工具标记）；音色条件</td></tr><tr><td>引擎 → 网关</td><td>适配器队列</td><td>Audio/text/done/cancel/error/tool_call</td></tr><tr><td>网关 → 业务客户端</td><td>公开协议</td><td>委派或函数调用请求；相关联的结果</td></tr></tbody></table></div><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md" rel="noopener" target="_blank">LR</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L1-L84" rel="noopener" target="_blank">A:1–84</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L654-L687" rel="noopener" target="_blank">D:654–687</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L808-L895" rel="noopener" target="_blank">D:808–895</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/proc.py#L119-L149" rel="noopener" target="_blank">P:119–149</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">TR</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">FR</a></p></section><section id="scheduling"><header><div class="num">02</div><div><h2>任务调度机制</h2><p>三类彼此独立的调度器；不蕴含通用工作流调度器</p></div></header><figure><figcaption><b>02 / 话轮调度与投机生成</b><span>声学决策循环；业务动作闸门必须与音频放行闸门分离。</span></figcaption><div class="diagram"><svg aria-label="02 / 话轮调度与投机生成" height="705pt" role="img" viewbox="0.00 0.00 507.92 704.92" width="508pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="turn-graph0" transform="scale(1 1) rotate(0) translate(12.96 691.96)">
+<title>G</title>
+<!-- input -->
+<g class="node" id="turn-node1">
+<title>input</title>
+<path d="M294,-679C294,-679 110,-679 110,-679 104,-679 98,-673 98,-667 98,-667 98,-655 98,-655 98,-649 104,-643 110,-643 110,-643 294,-643 294,-643 300,-643 306,-649 306,-655 306,-655 306,-667 306,-667 306,-673 300,-679 294,-679" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="202" y="-657.9">连续 PCM + 静音帧</text>
+</g>
+<!-- collect -->
+<g class="node" id="turn-node2">
+<title>collect</title>
+<path d="M304.5,-606C304.5,-606 99.5,-606 99.5,-606 93.5,-606 87.5,-600 87.5,-594 87.5,-594 87.5,-574 87.5,-574 87.5,-568 93.5,-562 99.5,-562 99.5,-562 304.5,-562 304.5,-562 310.5,-562 316.5,-568 316.5,-574 316.5,-574 316.5,-594 316.5,-594 316.5,-600 310.5,-606 304.5,-606" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="202" y="-587.4">SophonBuffer</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="202" y="-574.4">20 ms 能量帧 / 发言缓冲</text>
+</g>
+<!-- input&#45;&gt;collect -->
+<g class="edge" id="turn-edge1">
+<title>input-&gt;collect</title>
+<path d="M202,-642.98C202,-634.39 202,-623.72 202,-613.89" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="204.63,-613.74 202,-606.24 199.38,-613.74 204.63,-613.74" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- draft -->
+<g class="node" id="turn-node3">
+<title>draft</title>
+<path d="M171.5,-515C171.5,-515 40.5,-515 40.5,-515 34.5,-515 28.5,-509 28.5,-503 28.5,-503 28.5,-483 28.5,-483 28.5,-477 34.5,-471 40.5,-471 40.5,-471 171.5,-471 171.5,-471 177.5,-471 183.5,-477 183.5,-483 183.5,-483 183.5,-503 183.5,-503 183.5,-509 177.5,-515 171.5,-515" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="106" y="-496.4">提前草稿</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="106" y="-483.4">SPEC_AT 默认 50 ms</text>
+</g>
+<!-- collect&#45;&gt;draft -->
+<g class="edge" id="turn-edge2">
+<title>collect-&gt;draft</title>
+<path d="M179.25,-561.91C165.84,-549.47 148.75,-533.63 134.45,-520.38" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="136.2,-518.42 128.92,-515.25 132.64,-522.27 136.2,-518.42" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="186" y="-536">短暂停顿</text>
+</g>
+<!-- check -->
+<g class="node" id="turn-node4">
+<title>check</title>
+<path d="M383,-515C383,-515 225,-515 225,-515 219,-515 213,-509 213,-503 213,-503 213,-483 213,-483 213,-477 219,-471 225,-471 225,-471 383,-471 383,-471 389,-471 395,-477 395,-483 395,-483 395,-503 395,-503 395,-509 389,-515 383,-515" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="304" y="-496.4">Stage-0 话轮问题</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="304" y="-483.4">后台线程 / logprobs</text>
+</g>
+<!-- collect&#45;&gt;check -->
+<g class="edge" id="turn-edge3">
+<title>collect-&gt;check</title>
+<path d="M226.17,-561.91C240.42,-549.47 258.58,-533.63 273.77,-520.38" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="275.72,-522.16 279.65,-515.25 272.27,-518.2 275.72,-522.16" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="309" y="-536">计划检查点</text>
+</g>
+<!-- held -->
+<g class="node" id="turn-node6">
+<title>held</title>
+<path d="M140,-402C140,-402 12,-402 12,-402 6,-402 0,-396 0,-390 0,-390 0,-370 0,-370 0,-364 6,-358 12,-358 12,-358 140,-358 140,-358 146,-358 152,-364 152,-370 152,-370 152,-390 152,-390 152,-396 146,-402 140,-402" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="76" y="-383.4">暂存投机输出</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="76" y="-370.4">按 spec_id / gen</text>
+</g>
+<!-- draft&#45;&gt;held -->
+<g class="edge" id="turn-edge4">
+<title>draft-&gt;held</title>
+<path d="M100.29,-470.86C95.57,-453.42 88.85,-428.53 83.66,-409.36" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="86.18,-408.62 81.69,-402.06 81.11,-409.99 86.18,-408.62" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- dec -->
+<g class="node" id="turn-node5">
+<title>dec</title>
+<path d="M298.6,-420.26C298.6,-420.26 187.4,-383.74 187.4,-383.74 181.7,-381.87 181.7,-378.13 187.4,-376.26 187.4,-376.26 298.6,-339.74 298.6,-339.74 304.3,-337.87 315.7,-337.87 321.4,-339.74 321.4,-339.74 432.6,-376.26 432.6,-376.26 438.3,-378.13 438.3,-381.87 432.6,-383.74 432.6,-383.74 321.4,-420.26 321.4,-420.26 315.7,-422.13 304.3,-422.13 298.6,-420.26" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="310" y="-383.4">已说完？</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="310" y="-370.4">阈值或回退</text>
+</g>
+<!-- check&#45;&gt;dec -->
+<g class="edge" id="turn-edge5">
+<title>check-&gt;dec</title>
+<path d="M305.14,-470.86C305.75,-459.61 306.53,-445.25 307.28,-431.33" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="309.91,-431.3 307.69,-423.66 304.67,-431.01 309.91,-431.3" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- wait -->
+<g class="node" id="turn-node7">
+<title>wait</title>
+<path d="M391,-289C391,-289 229,-289 229,-289 223,-289 217,-283 217,-277 217,-277 217,-257 217,-257 217,-251 223,-245 229,-245 229,-245 391,-245 391,-245 397,-245 403,-251 403,-257 403,-257 403,-277 403,-277 403,-283 397,-289 391,-289" fill="#f0f4f7" stroke="#9aaebb" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="310" y="-270.4">等待 / 附和恢复</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="310" y="-257.4">新语音使检查失效</text>
+</g>
+<!-- dec&#45;&gt;wait -->
+<g class="edge" id="turn-edge6">
+<title>dec-&gt;wait</title>
+<path d="M310,-335.77C310,-322.81 310,-308.91 310,-297.1" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="312.63,-296.78 310,-289.28 307.38,-296.78 312.63,-296.78" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="325.5" y="-310">尚未</text>
+</g>
+<!-- release -->
+<g class="node" id="turn-node8">
+<title>release</title>
+<path d="M171,-289C171,-289 45,-289 45,-289 39,-289 33,-283 33,-277 33,-277 33,-257 33,-257 33,-251 39,-245 45,-245 45,-245 171,-245 171,-245 177,-245 183,-251 183,-257 183,-257 183,-277 183,-277 183,-283 177,-289 171,-289" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-270.4">放行匹配的草稿</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-257.4">或创建新回复</text>
+</g>
+<!-- dec&#45;&gt;release -->
+<g class="edge" id="turn-edge8">
+<title>dec-&gt;release</title>
+<path d="M260.84,-351.99C227.92,-333.9 184.91,-310.26 152.9,-292.67" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="154.08,-290.33 146.25,-289.02 151.55,-294.93 154.08,-290.33" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="205" y="-310">是</text>
+</g>
+<!-- held&#45;&gt;release -->
+<g class="edge" id="turn-edge9">
+<title>held-&gt;release</title>
+<path d="M82.09,-357.86C87.12,-340.42 94.3,-315.53 99.82,-296.36" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="102.37,-296.99 101.93,-289.06 97.33,-295.54 102.37,-296.99" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="133.5" y="-310">同一世代</text>
+</g>
+<!-- wait&#45;&gt;collect -->
+<g class="edge" id="turn-edge7">
+<title>wait-&gt;collect</title>
+<path d="M354.65,-289.06C383.62,-302.72 416,-318 416,-318 416,-318 456,-336 456,-336 456,-336 456,-424 456,-424 456,-424 390,-442 390,-442 390,-442 390,-453 390,-453 390,-453 407,-471 407,-471 407,-471 407,-515 407,-515 407,-515 365,-544 365,-544 365,-544 333.26,-551.59 297.79,-560.08" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="296.86,-557.6 290.18,-561.9 298.08,-562.71 296.86,-557.6" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="420.5" y="-445">继续输入</text>
+</g>
+<!-- speak -->
+<g class="node" id="turn-node9">
+<title>speak</title>
+<path d="M175.5,-208C175.5,-208 40.5,-208 40.5,-208 34.5,-208 28.5,-202 28.5,-196 28.5,-196 28.5,-176 28.5,-176 28.5,-170 34.5,-164 40.5,-164 40.5,-164 175.5,-164 175.5,-164 181.5,-164 187.5,-170 187.5,-176 187.5,-176 187.5,-196 187.5,-196 187.5,-202 181.5,-208 175.5,-208" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-189.4">流式文本 / 音频</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-176.4">记录播放估计</text>
+</g>
+<!-- release&#45;&gt;speak -->
+<g class="edge" id="turn-edge10">
+<title>release-&gt;speak</title>
+<path d="M108,-244.83C108,-235.97 108,-225.54 108,-215.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="110.63,-215.73 108,-208.23 105.38,-215.73 110.63,-215.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- barge -->
+<g class="node" id="turn-node10">
+<title>barge</title>
+<path d="M178.5,-117C178.5,-117 37.5,-117 37.5,-117 31.5,-117 25.5,-111 25.5,-105 25.5,-105 25.5,-93 25.5,-93 25.5,-87 31.5,-81 37.5,-81 37.5,-81 178.5,-81 178.5,-81 184.5,-81 190.5,-87 190.5,-93 190.5,-93 190.5,-105 190.5,-105 190.5,-111 184.5,-117 178.5,-117" fill="#fcebe8" stroke="#c77e70" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-95.9">用户打断 / 继续</text>
+</g>
+<!-- speak&#45;&gt;barge -->
+<g class="edge" id="turn-edge11">
+<title>speak-&gt;barge</title>
+<path d="M108,-163.99C108,-152.13 108,-137.25 108,-124.82" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="110.63,-124.56 108,-117.06 105.38,-124.56 110.63,-124.56" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="124" y="-138">重叠</text>
+</g>
+<!-- history -->
+<g class="node" id="turn-node11">
+<title>history</title>
+<path d="M181.5,-44C181.5,-44 34.5,-44 34.5,-44 28.5,-44 22.5,-38 22.5,-32 22.5,-32 22.5,-12 22.5,-12 22.5,-6 28.5,0 34.5,0 34.5,0 181.5,0 181.5,0 187.5,0 193.5,-6 193.5,-12 193.5,-12 193.5,-32 193.5,-32 193.5,-38 187.5,-44 181.5,-44" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-25.4">切断 / 合并 / 恢复</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="108" y="-12.4">更新音频感知历史</text>
+</g>
+<!-- barge&#45;&gt;history -->
+<g class="edge" id="turn-edge12">
+<title>barge-&gt;history</title>
+<path d="M108,-80.98C108,-72.39 108,-61.72 108,-51.89" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="110.63,-51.74 108,-44.24 105.38,-51.74 110.63,-51.74" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- history&#45;&gt;collect -->
+<g class="edge" id="turn-edge13">
+<title>history-&gt;collect</title>
+<path d="M142.2,-44.1C169.08,-60.69 202,-81 202,-81 202,-81 415,-245 415,-245 415,-245 475,-336 475,-336 475,-336 475,-424 475,-424 475,-424 426,-515 426,-515 426,-515 391,-544 391,-544 391,-544 353.27,-551.79 311.52,-560.4" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="310.78,-557.87 303.97,-561.96 311.84,-563.01 310.78,-557.87" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="462.5" y="-264.5">下一话轮</text>
+</g>
+</g>
+</svg>
+</div></figure><h3>2.1 声学话轮控制</h3><p>语音与静音被持续累积。一次停顿会启动一次投机回复，以及一连串独立的话轮分类请求。后者向 stage 0 索取一个字母，再把分数在四个选项间归一化。活动线程消费的两个分数是「已说完」与「附和」。世代计数器用于作废过期检查的回答。这些是模型内部分数，不是校准过的业务置信度。</p><div class="tablewrap"><table><thead><tr><th>默认参数（Tag）</th><th>值</th><th>工程目的</th></tr></thead><tbody><tr><td>SOPHON_SPEC_AT / SPEC_MIN_SPEECH</td><td>0.05 s / 0.3 s</td><td>说够一定长度后提前起草；可关闭</td></tr><tr><td>SOPHON_TURN_CHECKS</td><td>0.2, 0.35, 0.5, 0.8, 1.3, 2.0 s</td><td>停顿检查点（相对静音起点）</td></tr><tr><td>SOPHON_TURN_THRESHOLDS</td><td>0.95, 0.85, 0.7, 0.5, 0.35, 0.25</td><td>逐级降低的「说完」阈值</td></tr><tr><td>SOPHON_TURN_FALLBACK</td><td>2.0 s</td><td>兜底回复；可选的短音抑制取决于配置</td></tr><tr><td>SOPHON_RES_TIMEOUT / RETRY_MAX</td><td>15 s / 3</td><td>回滚未确认的追加、有限重发；不是工具重试</td></tr><tr><td>BC_RESUME / BC_WINDOW</td><td>on / 4.0 s</td><td>附和时候选恢复被打断的回复</td></tr></tbody></table></div><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L31-L40" rel="noopener" target="_blank">D:31–40</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L87-L97" rel="noopener" target="_blank">D:87–97</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L182-L205" rel="noopener" target="_blank">D:182–205</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L296-L315" rel="noopener" target="_blank">D:296–315</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L433-L514" rel="noopener" target="_blank">D:433–514</a></p><h3>2.2 推理调度器与策略</h3><p>插件决定提交什么、何时提交；vLLM-Omni 掌握实际执行调度与多阶段交接。话轮检查通过后台线程向 stage 0 发 HTTP 请求完成，而不是推进活动中的双工追加围栏。代码发布了 runner 支撑的数据平面元数据。本审查不会仅凭这些标志推断 GPU 批处理顺序、优先级策略、KV 逐出或准入算法。</p><h3>2.3 恢复与优先级</h3><p>输入预留支持提交/回滚。所检视的追加循环会先检查排队的精确语音、工具跟进与失败追加重试，然后才是普通话轮检查，并受其静音/准入条件约束。一次恢复的发言可能作废此前的草稿；一声短附和可以让被切断的回答继续。世代围栏保护推理决策，但不自动保护业务副作用。</p><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L207-L229" rel="noopener" target="_blank">D:207–229</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L382-L431" rel="noopener" target="_blank">D:382–431</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L490-L514" rel="noopener" target="_blank">D:490–514</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L613-L633" rel="noopener" target="_blank">D:613–633</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L676-L683" rel="noopener" target="_blank">D:676–683</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L900-L927" rel="noopener" target="_blank">D:900–927</a></p></section><section id="audio"><header><div class="num">03</div><div><h2>音频与上下文数据流</h2><p>Thinker 实际处理什么，以及什么会到达文本后端</p></div></header><p>原生推理是音频优先的：回复提示词携带当前语音加上重建的历史、指令与工具模式。网关的辅助 ASR 是独立的转写路径，不是 Thinker 必需的中间表示。对 Tag 而言，stage 0 输出带可选声音标记的文本；阶段处理器把可发声部分转换为 Talker token，stage 2 产生音频。话轮检查请求不进入语音合成。</p><div class="tablewrap"><table><thead><tr><th>状态或消息</th><th>生产者 / 属主</th><th>用途</th></tr></thead><tbody><tr><td><code>utt, pre, speech_ms, silence_ms</code></td><td>SophonBuffer</td><td>当前发言的缓冲与调度</td></tr><tr><td><code>gen, spec_id, spec_gen</code></td><td>双工控制器</td><td>作废过期的检查/草稿</td></tr><tr><td><code>last_pb, max_pf</code></td><td>话轮分类器消费方</td><td>附和/说完决策；不是默认公开元数据</td></tr><tr><td><code>history, last_said, last_play, cut</code></td><td>双工控制器</td><td>音频/文本上下文；近似感知播放的恢复</td></tr><tr><td><code>heard, asr_tasks, pending_outputs</code></td><td>RealtimeSession</td><td>辅助转写与工具结果状态</td></tr><tr><td><code>dialog, actions, fails</code></td><td>BackOffice</td><td>文本推理上下文与查询失败策略</td></tr></tbody></table></div><p>所检视 Tag 代码中的原生历史上限为 8 条与 120 秒用户音频时长（至少保留 1 条）。这不是持久的业务状态存储。生成输出、网关发射与客户端实际播放是三个独立里程碑；除非有客户端播放证据独立支撑，引擎截断使用的是时序估计。</p><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L92-L93" rel="noopener" target="_blank">D:92–93</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L232-L279" rel="noopener" target="_blank">D:232–279</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L748-L756" rel="noopener" target="_blank">D:748–756</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L808-L895" rel="noopener" target="_blank">D:808–895</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L989-L1021" rel="noopener" target="_blank">D:989–1021</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/proc.py#L119-L149" rel="noopener" target="_blank">P:119–149</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L438-L452" rel="noopener" target="_blank">R:438–452</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py#L114-L129" rel="noopener" target="_blank">O:114–129</a></p><div class="note"><b>对 Mario 而言：</b> 保存观察到的转写、工具结果与相关口语历史并带上来源；把内部计数器放在控制逻辑里，而不是业务 LLM 提示词里。不要因为模型具备某些能力，就臆造情绪、重音或语义话轮事件。</div></section><section id="direct"><header><div class="num">04</div><div><h2>原生技能 / 工具调用</h2><p>函数提案不是可执行技能</p></div></header><figure><figcaption><b>03 / 直接函数调用（Realtime 面容）</b><span>客户端模式，可选的 BackOffice 关闭。工具执行在模型之外、也在此网关之外。</span></figcaption><div class="diagram"><svg aria-label="03 / 直接函数调用（Realtime 面容）" height="991pt" role="img" viewbox="0.00 0.00 342.92 990.92" width="343pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="direct-graph0" transform="scale(1 1) rotate(0) translate(12.96 977.96)">
+<title>G</title>
+<!-- config -->
+<g class="node" id="direct-node1">
+<title>config</title>
+<path d="M174.5,-965C174.5,-965 56.5,-965 56.5,-965 50.5,-965 44.5,-959 44.5,-953 44.5,-953 44.5,-933 44.5,-933 44.5,-927 50.5,-921 56.5,-921 56.5,-921 174.5,-921 174.5,-921 180.5,-921 186.5,-927 186.5,-933 186.5,-933 186.5,-953 186.5,-953 186.5,-959 180.5,-965 174.5,-965" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-946.4">客户端 session.update</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-933.4">指令 + 工具</text>
+</g>
+<!-- prompt -->
+<g class="node" id="direct-node2">
+<title>prompt</title>
+<path d="M212.5,-884C212.5,-884 18.5,-884 18.5,-884 12.5,-884 6.5,-878 6.5,-872 6.5,-872 6.5,-852 6.5,-852 6.5,-846 12.5,-840 18.5,-840 18.5,-840 212.5,-840 212.5,-840 218.5,-840 224.5,-846 224.5,-852 224.5,-852 224.5,-872 224.5,-872 224.5,-878 218.5,-884 212.5,-884" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-865.4">插件提示词构建</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-852.4">归一化 schema + 音频历史</text>
+</g>
+<!-- config&#45;&gt;prompt -->
+<g class="edge" id="direct-edge1">
+<title>config-&gt;prompt</title>
+<path d="M115.5,-920.83C115.5,-911.97 115.5,-901.54 115.5,-891.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="118.13,-891.73 115.5,-884.23 112.88,-891.73 118.13,-891.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- gen -->
+<g class="node" id="direct-node3">
+<title>gen</title>
+<path d="M201,-803C201,-803 30,-803 30,-803 24,-803 18,-797 18,-791 18,-791 18,-771 18,-771 18,-765 24,-759 30,-759 30,-759 201,-759 201,-759 207,-759 213,-765 213,-771 213,-771 213,-791 213,-791 213,-797 207,-803 201,-803" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-784.4">Thinker 输出</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-771.4">口播引导语 + 工具调用 JSON</text>
+</g>
+<!-- prompt&#45;&gt;gen -->
+<g class="edge" id="direct-edge2">
+<title>prompt-&gt;gen</title>
+<path d="M115.5,-839.83C115.5,-830.97 115.5,-820.54 115.5,-810.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="118.13,-810.73 115.5,-803.23 112.88,-810.73 118.13,-810.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- split -->
+<g class="node" id="direct-node4">
+<title>split</title>
+<path d="M175,-722C175,-722 56,-722 56,-722 50,-722 44,-716 44,-710 44,-710 44,-690 44,-690 44,-684 50,-678 56,-678 56,-678 175,-678 175,-678 181,-678 187,-684 187,-690 187,-690 187,-710 187,-710 187,-716 181,-722 175,-722" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-703.4">tools.py / proc.py</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="115.5" y="-690.4">分离文本与调用</text>
+</g>
+<!-- gen&#45;&gt;split -->
+<g class="edge" id="direct-edge3">
+<title>gen-&gt;split</title>
+<path d="M115.5,-758.83C115.5,-749.97 115.5,-739.54 115.5,-729.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="118.13,-729.73 115.5,-722.23 112.88,-729.73 118.13,-729.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- audio -->
+<g class="node" id="direct-node5">
+<title>audio</title>
+<path d="M93,-631C93,-631 12,-631 12,-631 6,-631 0,-625 0,-619 0,-619 0,-599 0,-599 0,-593 6,-587 12,-587 12,-587 93,-587 93,-587 99,-587 105,-593 105,-599 105,-599 105,-619 105,-619 105,-625 99,-631 93,-631" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="52.5" y="-612.4">Talker</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="52.5" y="-599.4">引导语</text>
+</g>
+<!-- split&#45;&gt;audio -->
+<g class="edge" id="direct-edge4">
+<title>split-&gt;audio</title>
+<path d="M99.1,-677.67C92.09,-668.57 85.5,-660 85.5,-660 85.5,-660 78.37,-649.2 70.74,-637.64" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="72.82,-636.02 66.49,-631.2 68.44,-638.91 72.82,-636.02" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="117.5" y="-652">语音 token</text>
+</g>
+<!-- announce -->
+<g class="node" id="direct-node6">
+<title>announce</title>
+<path d="M286,-631C286,-631 141,-631 141,-631 135,-631 129,-625 129,-619 129,-619 129,-599 129,-599 129,-593 135,-587 141,-587 141,-587 286,-587 286,-587 292,-587 298,-593 298,-599 298,-599 298,-619 298,-619 298,-625 292,-631 286,-631" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-612.4">_announce → Bridge.push</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-599.4">call_id / name / arguments</text>
+</g>
+<!-- split&#45;&gt;announce -->
+<g class="edge" id="direct-edge5">
+<title>split-&gt;announce</title>
+<path d="M138.72,-677.91C152.42,-665.47 169.86,-649.63 184.46,-636.38" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="186.32,-638.23 190.1,-631.25 182.79,-634.35 186.32,-638.23" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="199" y="-652">调用元数据</text>
+</g>
+<!-- poll -->
+<g class="node" id="direct-node7">
+<title>poll</title>
+<path d="M305,-540C305,-540 122,-540 122,-540 116,-540 110,-534 110,-528 110,-528 110,-508 110,-508 110,-502 116,-496 122,-496 122,-496 305,-496 305,-496 311,-496 317,-502 317,-508 317,-508 317,-528 317,-528 317,-534 311,-540 305,-540" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-521.4">Adapter._poll → queue</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-508.4">RealtimeSession._engine_events</text>
+</g>
+<!-- announce&#45;&gt;poll -->
+<g class="edge" id="direct-edge6">
+<title>announce-&gt;poll</title>
+<path d="M213.5,-586.91C213.5,-575.24 213.5,-560.58 213.5,-547.87" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-547.75 213.5,-540.25 210.88,-547.75 216.13,-547.75" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="246.5" y="-561">HTTP 长轮询</text>
+</g>
+<!-- guard -->
+<g class="node" id="direct-node8">
+<title>guard</title>
+<path d="M289.5,-459C289.5,-459 137.5,-459 137.5,-459 131.5,-459 125.5,-453 125.5,-447 125.5,-447 125.5,-427 125.5,-427 125.5,-421 131.5,-415 137.5,-415 137.5,-415 289.5,-415 289.5,-415 295.5,-415 301.5,-421 301.5,-427 301.5,-427 301.5,-447 301.5,-447 301.5,-453 295.5,-459 289.5,-459" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-440.4">_guard → _call</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-427.4">启发式检查 / 发出事件</text>
+</g>
+<!-- poll&#45;&gt;guard -->
+<g class="edge" id="direct-edge7">
+<title>poll-&gt;guard</title>
+<path d="M213.5,-495.83C213.5,-486.97 213.5,-476.54 213.5,-466.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-466.73 213.5,-459.23 210.88,-466.73 216.13,-466.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- executor -->
+<g class="node" id="direct-node9">
+<title>executor</title>
+<path d="M289.5,-368C289.5,-368 137.5,-368 137.5,-368 131.5,-368 125.5,-362 125.5,-356 125.5,-356 125.5,-336 125.5,-336 125.5,-330 131.5,-324 137.5,-324 137.5,-324 289.5,-324 289.5,-324 295.5,-324 301.5,-330 301.5,-336 301.5,-336 301.5,-356 301.5,-356 301.5,-362 295.5,-368 289.5,-368" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-349.4">客户端工具执行器</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-336.4">验证 → 执行 → 返回</text>
+</g>
+<!-- guard&#45;&gt;executor -->
+<g class="edge" id="direct-edge8">
+<title>guard-&gt;executor</title>
+<path d="M213.5,-414.91C213.5,-403.24 213.5,-388.58 213.5,-375.87" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-375.75 213.5,-368.25 210.88,-375.75 216.13,-375.75" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="254" y="-389">函数参数完成</text>
+</g>
+<!-- out -->
+<g class="node" id="direct-node10">
+<title>out</title>
+<path d="M270.5,-287C270.5,-287 156.5,-287 156.5,-287 150.5,-287 144.5,-281 144.5,-275 144.5,-275 144.5,-255 144.5,-255 144.5,-249 150.5,-243 156.5,-243 156.5,-243 270.5,-243 270.5,-243 276.5,-243 282.5,-249 282.5,-255 282.5,-255 282.5,-275 282.5,-275 282.5,-281 276.5,-287 270.5,-287" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-268.4">function_call_output</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-255.4">然后 response.create</text>
+</g>
+<!-- executor&#45;&gt;out -->
+<g class="edge" id="direct-edge9">
+<title>executor-&gt;out</title>
+<path d="M213.5,-323.83C213.5,-314.97 213.5,-304.54 213.5,-294.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-294.73 213.5,-287.23 210.88,-294.73 216.13,-294.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- result -->
+<g class="node" id="direct-node11">
+<title>result</title>
+<path d="M278,-206C278,-206 149,-206 149,-206 143,-206 137,-200 137,-194 137,-194 137,-174 137,-174 137,-168 143,-162 149,-162 149,-162 278,-162 278,-162 284,-162 290,-168 290,-174 290,-174 290,-194 290,-194 290,-200 284,-206 278,-206" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-187.4">Adapter.tool_result</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-174.4">POST /bridge/key/result</text>
+</g>
+<!-- out&#45;&gt;result -->
+<g class="edge" id="direct-edge10">
+<title>out-&gt;result</title>
+<path d="M213.5,-242.83C213.5,-233.97 213.5,-223.54 213.5,-213.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-213.73 213.5,-206.23 210.88,-213.73 216.13,-213.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- follow -->
+<g class="node" id="direct-node12">
+<title>follow</title>
+<path d="M297.5,-125C297.5,-125 129.5,-125 129.5,-125 123.5,-125 117.5,-119 117.5,-113 117.5,-113 117.5,-93 117.5,-93 117.5,-87 123.5,-81 129.5,-81 129.5,-81 297.5,-81 297.5,-81 303.5,-81 309.5,-87 309.5,-93 309.5,-93 309.5,-113 309.5,-113 309.5,-119 303.5,-125 297.5,-125" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-106.4">_bridge_result → tool_followup</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-93.4">从历史重建提示词</text>
+</g>
+<!-- result&#45;&gt;follow -->
+<g class="edge" id="direct-edge11">
+<title>result-&gt;follow</title>
+<path d="M213.5,-161.83C213.5,-152.97 213.5,-142.54 213.5,-132.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-132.73 213.5,-125.23 210.88,-132.73 216.13,-132.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- say -->
+<g class="node" id="direct-node13">
+<title>say</title>
+<path d="M263.5,-44C263.5,-44 163.5,-44 163.5,-44 157.5,-44 151.5,-38 151.5,-32 151.5,-32 151.5,-12 151.5,-12 151.5,-6 157.5,0 163.5,0 163.5,0 263.5,0 263.5,0 269.5,0 275.5,-6 275.5,-12 275.5,-12 275.5,-32 275.5,-32 275.5,-38 269.5,-44 263.5,-44" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-25.4">Thinker → 语音</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="213.5" y="-12.4">有依据回复</text>
+</g>
+<!-- follow&#45;&gt;say -->
+<g class="edge" id="direct-edge12">
+<title>follow-&gt;say</title>
+<path d="M213.5,-80.83C213.5,-71.97 213.5,-61.54 213.5,-51.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="216.13,-51.73 213.5,-44.23 210.88,-51.73 216.13,-51.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><p>工具子系统是一套紧凑的协议实现。它接受函数模式、把它们适配到模型的聊天模板、解析生成的工具调用 JSON、从语音中过滤控制语法，并发布调用事件。工具调用可能在引导语播完之前就生成。实现真实服务行为的是客户端，而不是神经模型。</p><div class="tablewrap"><table><thead><tr><th>模式</th><th>实际行为</th><th>不要混淆为</th></tr></thead><tbody><tr><td><code>tool_mode=mock</code></td><td>本地预设响应；最多三轮 mock；缺少 mock 时可能返回通用 mock 成功</td><td>生产操作</td></tr><tr><td><code>tool_mode=client</code></td><td>发布解析出的调用；等待外部提供的结果</td><td>内置执行器、严格模式校验器或权限引擎</td></tr><tr><td>工具桥</td><td>本地 HTTP 服务，per-key 列表与条件变量；长轮询取走待处理事件</td><td>持久消息 Broker / 恰好一次投递</td></tr><tr><td>工具跟进</td><td>追加结果上下文，在输入允许时安排新回复</td><td>持久化任务图或事务管理器</td></tr></tbody></table></div><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/tools.py#L13-L106" rel="noopener" target="_blank">T:13–106</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1022-L1077" rel="noopener" target="_blank">D:1022–1077</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/bridge.py#L38-L75" rel="noopener" target="_blank">B:38–75</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L69-L84" rel="noopener" target="_blank">A:69–84</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L116-L140" rel="noopener" target="_blank">A:116–140</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L544-L562" rel="noopener" target="_blank">R:544–562</a></p><h3>4.1 协议示例（取值仅为演示）</h3><p>在 Realtime 网关注册一个窄函数。这是一个拟议的汽车销售工具，不是上游内置技能。</p><pre><code>{
+  "type": "session.update",
+  "session": {
+    "tools": [{"type":"function", "name":"lookup_inventory",
+      "description":"Read inventory for an exact vehicle and store",
+      "parameters":{"type":"object", "properties":{
+        "vehicle_ref":{"type":"string"}, "color":{"type":"string"}},
+        "required":["vehicle_ref","color"]}}]
+  }
+}</code></pre><p>消费 <code>response.function_call_arguments.done</code>，校验最终参数并执行真实的只读工具。用同一个 call ID 返回结果：</p><pre><code>{"type":"conversation.item.create","item":{
+  "type":"function_call_output","call_id":"call_demo_1",
+  "output":"{\"status\":\"ok\",\"available\":2,\"fixture\":true}"
+}}
+{"type":"response.create"}</code></pre><p>在所检视的网关中，直接输出会被缓冲，直到随后的 <code>response.create</code> 把它们发送给引擎；该批次中只有最后一个输出请求发声。当调用属于 BackOffice 时，其结果改为解析对应的 future。示例库存为虚构数据。</p><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L284-L318" rel="noopener" target="_blank">R:284–318</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L544-L559" rel="noopener" target="_blank">R:544–559</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L77-L84" rel="noopener" target="_blank">A:77–84</a></p></section><section id="delegation"><header><div class="num">05</div><div><h2>GPT-Live 委派</h2><p>同一音频引擎之上的另一种面容</p></div></header><figure><figcaption><b>04 / GPT-Live 客户端委派</b><span>异步外部委派；进度与最终业务结果不是同一个事件。</span></figcaption><div class="diagram"><svg aria-label="04 / GPT-Live 客户端委派" height="718pt" role="img" viewbox="0.00 0.00 296.42 717.92" width="296pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="delegation-graph0" transform="scale(1 1) rotate(0) translate(12.96 704.96)">
+<title>G</title>
+<!-- front -->
+<g class="node" id="delegation-node1">
+<title>front</title>
+<path d="M193,-692C193,-692 36,-692 36,-692 30,-692 24,-686 24,-680 24,-680 24,-660 24,-660 24,-654 30,-648 36,-648 36,-648 193,-648 193,-648 199,-648 205,-654 205,-660 205,-660 205,-680 205,-680 205,-686 199,-692 193,-692" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-673.4">Sophon Thinker</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-660.4">短引导语 + delegate(task)</text>
+</g>
+<!-- gate -->
+<g class="node" id="delegation-node2">
+<title>gate</title>
+<path d="M205.5,-611C205.5,-611 23.5,-611 23.5,-611 17.5,-611 11.5,-605 11.5,-599 11.5,-599 11.5,-579 11.5,-579 11.5,-573 17.5,-567 23.5,-567 23.5,-567 205.5,-567 205.5,-567 211.5,-567 217.5,-573 217.5,-579 217.5,-579 217.5,-599 217.5,-599 217.5,-605 211.5,-611 205.5,-611" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-592.4">Gateway._delegate</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-579.4">切断用户段 / 等待 ASR ≤3s</text>
+</g>
+<!-- front&#45;&gt;gate -->
+<g class="edge" id="delegation-edge1">
+<title>front-&gt;gate</title>
+<path d="M114.5,-647.83C114.5,-638.97 114.5,-628.54 114.5,-618.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-618.73 114.5,-611.23 111.88,-618.73 117.13,-618.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- voice -->
+<g class="node" id="delegation-node9">
+<title>voice</title>
+<path d="M197,-44C197,-44 32,-44 32,-44 26,-44 20,-38 20,-32 20,-32 20,-12 20,-12 20,-6 26,0 32,0 32,0 197,0 197,0 203,0 209,-6 209,-12 209,-12 209,-32 209,-32 209,-38 203,-44 197,-44" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-25.4">语音输出</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-12.4">保持连续收听</text>
+</g>
+<!-- front&#45;&gt;voice -->
+<g class="edge" id="delegation-edge9">
+<title>front-&gt;voice</title>
+<path d="M156.34,-647.9C189.22,-631.31 229.5,-611 229.5,-611 229.5,-611 241.5,-368 241.5,-368 241.5,-368 241.5,-324 241.5,-324 241.5,-324 236.5,-243 236.5,-243 236.5,-243 218.5,-81 218.5,-81 218.5,-81 187.28,-63.59 159.05,-47.85" fill="none" stroke="#329b83" stroke-dasharray="5,2" stroke-width="1.25"></path>
+<polygon fill="#329b83" points="160.17,-45.46 152.34,-44.1 157.61,-50.05 160.17,-45.46" stroke="#329b83" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="256" y="-343.5">引导语</text>
+</g>
+<!-- event -->
+<g class="node" id="delegation-node3">
+<title>event</title>
+<path d="M187.5,-530C187.5,-530 41.5,-530 41.5,-530 35.5,-530 29.5,-524 29.5,-518 29.5,-518 29.5,-498 29.5,-498 29.5,-492 35.5,-486 41.5,-486 41.5,-486 187.5,-486 187.5,-486 193.5,-486 199.5,-492 199.5,-498 199.5,-498 199.5,-518 199.5,-518 199.5,-524 193.5,-530 187.5,-530" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-511.4">session.delegation.created</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-498.4">delegation_id ↔ call_id</text>
+</g>
+<!-- gate&#45;&gt;event -->
+<g class="edge" id="delegation-edge2">
+<title>gate-&gt;event</title>
+<path d="M114.5,-566.83C114.5,-557.97 114.5,-547.54 114.5,-537.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-537.73 114.5,-530.23 111.88,-537.73 117.13,-537.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- backend -->
+<g class="node" id="delegation-node4">
+<title>backend</title>
+<path d="M195.5,-449C195.5,-449 33.5,-449 33.5,-449 27.5,-449 21.5,-443 21.5,-437 21.5,-437 21.5,-417 21.5,-417 21.5,-411 27.5,-405 33.5,-405 33.5,-405 195.5,-405 195.5,-405 201.5,-405 207.5,-411 207.5,-417 207.5,-417 207.5,-437 207.5,-437 207.5,-443 201.5,-449 195.5,-449" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-430.4">外部后端（例如 Mario）</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-417.4">推理 / 检索 / 执行</text>
+</g>
+<!-- event&#45;&gt;backend -->
+<g class="edge" id="delegation-edge3">
+<title>event-&gt;backend</title>
+<path d="M114.5,-485.83C114.5,-476.97 114.5,-466.54 114.5,-456.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-456.73 114.5,-449.23 111.88,-456.73 117.13,-456.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- chunks -->
+<g class="node" id="delegation-node5">
+<title>chunks</title>
+<path d="M217,-368C217,-368 12,-368 12,-368 6,-368 0,-362 0,-356 0,-356 0,-336 0,-336 0,-330 6,-324 12,-324 12,-324 217,-324 217,-324 223,-324 229,-330 229,-336 229,-336 229,-356 229,-356 229,-362 223,-368 217,-368" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-349.4">commentary.append / thinking.append</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-336.4">内容 + delegation_id</text>
+</g>
+<!-- backend&#45;&gt;chunks -->
+<g class="edge" id="delegation-edge4">
+<title>backend-&gt;chunks</title>
+<path d="M114.5,-404.83C114.5,-395.97 114.5,-385.54 114.5,-375.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-375.73 114.5,-368.23 111.88,-375.73 117.13,-375.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- merge -->
+<g class="node" id="delegation-node6">
+<title>merge</title>
+<path d="M213,-287C213,-287 16,-287 16,-287 10,-287 4,-281 4,-275 4,-275 4,-255 4,-255 4,-249 10,-243 16,-243 16,-243 213,-243 213,-243 219,-243 225,-249 225,-255 225,-255 225,-275 225,-275 225,-281 219,-287 213,-287" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-268.4">网关定时器 + 分片聚合</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-255.4">模型模式或规则模式</text>
+</g>
+<!-- chunks&#45;&gt;merge -->
+<g class="edge" id="delegation-edge5">
+<title>chunks-&gt;merge</title>
+<path d="M114.5,-323.83C114.5,-314.97 114.5,-304.54 114.5,-294.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-294.73 114.5,-287.23 111.88,-294.73 117.13,-294.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- result -->
+<g class="node" id="delegation-node7">
+<title>result</title>
+<path d="M165.5,-206C165.5,-206 63.5,-206 63.5,-206 57.5,-206 51.5,-200 51.5,-194 51.5,-194 51.5,-174 51.5,-174 51.5,-168 57.5,-162 63.5,-162 63.5,-162 165.5,-162 165.5,-162 171.5,-162 177.5,-168 177.5,-174 177.5,-174 177.5,-194 177.5,-194 177.5,-200 171.5,-206 165.5,-206" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-187.4">Adapter.tool_result</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-174.4">上下文更新</text>
+</g>
+<!-- merge&#45;&gt;result -->
+<g class="edge" id="delegation-edge6">
+<title>merge-&gt;result</title>
+<path d="M114.5,-242.83C114.5,-233.97 114.5,-223.54 114.5,-213.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-213.73 114.5,-206.23 111.88,-213.73 117.13,-213.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- response -->
+<g class="node" id="delegation-node8">
+<title>response</title>
+<path d="M194,-125C194,-125 35,-125 35,-125 29,-125 23,-119 23,-113 23,-113 23,-93 23,-93 23,-87 29,-81 35,-81 35,-81 194,-81 194,-81 200,-81 206,-87 206,-93 206,-93 206,-113 206,-113 206,-119 200,-125 194,-125" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-106.4">Sophon Thinker</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="114.5" y="-93.4">回答 / 进度 / 静默等待</text>
+</g>
+<!-- result&#45;&gt;response -->
+<g class="edge" id="delegation-edge7">
+<title>result-&gt;response</title>
+<path d="M114.5,-161.83C114.5,-152.97 114.5,-142.54 114.5,-132.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-132.73 114.5,-125.23 111.88,-132.73 117.13,-132.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- response&#45;&gt;voice -->
+<g class="edge" id="delegation-edge8">
+<title>response-&gt;voice</title>
+<path d="M114.5,-80.83C114.5,-71.97 114.5,-61.54 114.5,-51.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="117.13,-51.73 114.5,-44.23 111.88,-51.73 117.13,-51.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><p>这里语音模型收到一个通用的 <code>delegate(task)</code> 工具。网关把请求发布给外部客户端，然后接受与该委派绑定的 commentary 与 thinking 消息。它支持模型驱动的更新处理（默认）以及可选的规则模式。默认静音窗聚合为 0.6 秒，模型模式的初始空闲更新为 7 秒，除非配置覆盖。</p><pre><code>// 网关 -&gt; 客户端（示例）
+{"type":"session.delegation.created","offset_ms":4200,
+ "delegation":{"id":"item_demo_1","type":"delegation",
+ "target":"client","task":"查询白色现车库存"}}
+// 客户端 -&gt; 网关
+{"type":"session.commentary.append","delegation_id":"item_demo_1",
+ "content":"查询成功，白色现车 2 辆（模拟数据）"}</code></pre><p>网关可以把进度/上下文传给模型，让它自己选择开口还是保持沉默。commentary 确认是接收事件，不是工具成功或播放回执。调用方不能仅因为委派 ID 仍然存在，就为一个已过时的业务请求发送结果。</p><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L29-L65" rel="noopener" target="_blank">L:29–65</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L235-L292" rel="noopener" target="_blank">L:235–292</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L478-L492" rel="noopener" target="_blank">L:478–492</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/tools.py#L26-L43" rel="noopener" target="_blank">T:26–43</a></p></section><section id="backoffice"><header><div class="num">06</div><div><h2>可选 BackOffice：迷你智能体 Harness</h2><p>一个真实的有界推理循环，不是完整的业务工作流引擎</p></div></header><figure><figcaption><b>05 / 可选 BackOffice 推理循环</b><span>这是现有文本智能体循环中与 Mario 最相似的一个。默认不要再叠加一个等价规划器。</span></figcaption><div class="diagram"><svg aria-label="05 / 可选 BackOffice 推理循环" height="584pt" role="img" viewbox="0.00 0.00 455.92 583.92" width="456pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="backoffice-graph0" transform="scale(1 1) rotate(0) translate(12.96 570.96)">
+<title>G</title>
+<!-- delegate -->
+<g class="node" id="backoffice-node1">
+<title>delegate</title>
+<path d="M281,-558C281,-558 103,-558 103,-558 97,-558 91,-552 91,-546 91,-546 91,-526 91,-526 91,-520 97,-514 103,-514 103,-514 281,-514 281,-514 287,-514 293,-520 293,-526 293,-526 293,-546 293,-546 293,-552 287,-558 281,-558" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-539.4">RealtimeSession._delegate</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-526.4">Sophon 任务 + 近期文本上下文</text>
+</g>
+<!-- compile -->
+<g class="node" id="backoffice-node2">
+<title>compile</title>
+<path d="M283.5,-477C283.5,-477 100.5,-477 100.5,-477 94.5,-477 88.5,-471 88.5,-465 88.5,-465 88.5,-445 88.5,-445 88.5,-439 94.5,-433 100.5,-433 100.5,-433 283.5,-433 283.5,-433 289.5,-433 295.5,-439 295.5,-445 295.5,-445 295.5,-465 295.5,-465 295.5,-471 289.5,-477 283.5,-477" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-458.4">BackOffice.run</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-445.4">中继或 ASR + 动作 + schema</text>
+</g>
+<!-- delegate&#45;&gt;compile -->
+<g class="edge" id="backoffice-edge1">
+<title>delegate-&gt;compile</title>
+<path d="M192,-513.83C192,-504.97 192,-494.54 192,-484.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="194.63,-484.73 192,-477.23 189.38,-484.73 194.63,-484.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- llm -->
+<g class="node" id="backoffice-node3">
+<title>llm</title>
+<path d="M268.5,-396C268.5,-396 115.5,-396 115.5,-396 109.5,-396 103.5,-390 103.5,-384 103.5,-384 103.5,-364 103.5,-364 103.5,-358 109.5,-352 115.5,-352 115.5,-352 268.5,-352 268.5,-352 274.5,-352 280.5,-358 280.5,-364 280.5,-364 280.5,-384 280.5,-384 280.5,-390 274.5,-396 268.5,-396" fill="#e5f2f6" stroke="#408ba7" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-377.4">OpenAI 兼容的文本 LLM</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-364.4">下一推理步骤</text>
+</g>
+<!-- compile&#45;&gt;llm -->
+<g class="edge" id="backoffice-edge2">
+<title>compile-&gt;llm</title>
+<path d="M192,-432.83C192,-423.97 192,-413.54 192,-403.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="194.63,-403.73 192,-396.23 189.38,-403.73 194.63,-403.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- choice -->
+<g class="node" id="backoffice-node4">
+<title>choice</title>
+<path d="M180.74,-310.85C180.74,-310.85 119.26,-288.15 119.26,-288.15 113.63,-286.08 113.63,-281.92 119.26,-279.85 119.26,-279.85 180.74,-257.15 180.74,-257.15 186.37,-255.08 197.63,-255.08 203.26,-257.15 203.26,-257.15 264.74,-279.85 264.74,-279.85 270.37,-281.92 270.37,-286.08 264.74,-288.15 264.74,-288.15 203.26,-310.85 203.26,-310.85 197.63,-312.92 186.37,-312.92 180.74,-310.85" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="192" y="-280.9">工具调用？</text>
+</g>
+<!-- llm&#45;&gt;choice -->
+<g class="edge" id="backoffice-edge3">
+<title>llm-&gt;choice</title>
+<path d="M192,-351.7C192,-343.03 192,-332.74 192,-322.87" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="194.63,-322.58 192,-315.08 189.38,-322.58 194.63,-322.58" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- tool -->
+<g class="node" id="backoffice-node5">
+<title>tool</title>
+<path d="M158,-206C158,-206 30,-206 30,-206 24,-206 18,-200 18,-194 18,-194 18,-174 18,-174 18,-168 24,-162 30,-162 30,-162 158,-162 158,-162 164,-162 170,-168 170,-174 170,-174 170,-194 170,-194 170,-200 164,-206 158,-206" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-187.4">call_tool → _call</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-174.4">客户端执行真实工具</text>
+</g>
+<!-- choice&#45;&gt;tool -->
+<g class="edge" id="backoffice-edge4">
+<title>choice-&gt;tool</title>
+<path d="M169.76,-260.76C155.18,-246.18 136.03,-227.03 120.63,-211.63" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="122.3,-209.59 115.14,-206.14 118.59,-213.3 122.3,-209.59" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="151" y="-227">是</text>
+</g>
+<!-- final -->
+<g class="node" id="backoffice-node8">
+<title>final</title>
+<path d="M378,-202C378,-202 206,-202 206,-202 200,-202 194,-196 194,-190 194,-190 194,-178 194,-178 194,-172 200,-166 206,-166 206,-166 378,-166 378,-166 384,-166 390,-172 390,-178 390,-178 390,-190 390,-190 390,-196 384,-202 378,-202" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="292" y="-180.9">最终回答 / 有界回退</text>
+</g>
+<!-- choice&#45;&gt;final -->
+<g class="edge" id="backoffice-edge8">
+<title>choice-&gt;final</title>
+<path d="M214.69,-260.76C230.81,-244.97 252.38,-223.83 268.64,-207.89" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="270.86,-209.4 274.38,-202.27 267.18,-205.65 270.86,-209.4" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="256.5" y="-227">否</text>
+</g>
+<!-- future -->
+<g class="node" id="backoffice-node6">
+<title>future</title>
+<path d="M160,-125C160,-125 28,-125 28,-125 22,-125 16,-119 16,-113 16,-113 16,-93 16,-93 16,-87 22,-81 28,-81 28,-81 160,-81 160,-81 166,-81 172,-87 172,-93 172,-93 172,-113 172,-113 172,-119 166,-125 160,-125" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-106.4">bk_wait[call_id] Future</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-93.4">等待结果（默认 90s）</text>
+</g>
+<!-- tool&#45;&gt;future -->
+<g class="edge" id="backoffice-edge5">
+<title>tool-&gt;future</title>
+<path d="M94,-161.83C94,-152.97 94,-142.54 94,-132.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="96.63,-132.73 94,-125.23 91.38,-132.73 96.63,-132.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- record -->
+<g class="node" id="backoffice-node7">
+<title>record</title>
+<path d="M176,-44C176,-44 12,-44 12,-44 6,-44 0,-38 0,-32 0,-32 0,-12 0,-12 0,-6 6,0 12,0 12,0 176,0 176,0 182,0 188,-6 188,-12 188,-12 188,-32 188,-32 188,-38 182,-44 176,-44" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-25.4">追加工具结果 + 动作日志</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="94" y="-12.4">下一步（有界）</text>
+</g>
+<!-- future&#45;&gt;record -->
+<g class="edge" id="backoffice-edge6">
+<title>future-&gt;record</title>
+<path d="M94,-80.83C94,-71.97 94,-61.54 94,-51.99" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="96.63,-51.73 94,-44.23 91.38,-51.73 96.63,-51.73" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- record&#45;&gt;llm -->
+<g class="edge" id="backoffice-edge7">
+<title>record-&gt;llm</title>
+<path d="M188.31,-41.11C276.92,-58.13 396,-81 396,-81 396,-81 402,-162 402,-162 402,-162 402,-206 402,-206 402,-206 288,-315 288,-315 288,-315 259.43,-332.26 233.46,-347.95" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="231.99,-345.77 226.93,-351.9 234.71,-350.26 231.99,-345.77" stroke="#6d8797" stroke-width="1.25"></polygon>
+<text fill="#39566a" font-family="Arial" font-size="10.00" text-anchor="middle" x="416" y="-181.5">重复</text>
+</g>
+<!-- return -->
+<g class="node" id="backoffice-node9">
+<title>return</title>
+<path d="M372.5,-125C372.5,-125 211.5,-125 211.5,-125 205.5,-125 199.5,-119 199.5,-113 199.5,-113 199.5,-93 199.5,-93 199.5,-87 205.5,-81 211.5,-81 211.5,-81 372.5,-81 372.5,-81 378.5,-81 384.5,-87 384.5,-93 384.5,-93 384.5,-113 384.5,-113 384.5,-119 378.5,-125 372.5,-125" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="292" y="-106.4">Adapter.tool_result → Thinker</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="292" y="-93.4">自然语音回复</text>
+</g>
+<!-- final&#45;&gt;return -->
+<g class="edge" id="backoffice-edge9">
+<title>final-&gt;return</title>
+<path d="M292,-165.86C292,-156.22 292,-143.93 292,-132.85" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="294.63,-132.55 292,-125.05 289.38,-132.55 294.63,-132.55" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><p>在所检视的 Realtime 面容上，设置 <code>SOPHON_LIVE_BACKEND</code> 即可启用按会话的 BackOffice。前台模型负责委派；BackOffice 使用文本 LLM 加客户端的工具。其上下文可配置为使用转述任务与助手历史，或包含 ASR。委派由异步任务处理，语音事件循环继续运行。</p><div class="tablewrap"><table><thead><tr><th>控制项</th><th>观察到的设置 / 实现</th><th>含义</th></tr></thead><tbody><tr><td>SOPHON_LIVE_BACKEND_INPUT</td><td>relay（默认）或 asr</td><td>对比音频原生转述与「转述 + ASR」</td></tr><tr><td>SOPHON_LIVE_BACKEND_STEPS</td><td>默认 8</td><td>单次 BackOffice.run 的最大 LLM 迭代数，不是整个会话的上限</td></tr><tr><td>工具派发</td><td>每个工具调用列表内顺序 await</td><td>未演示并行工作流 DAG</td></tr><tr><td>工具结果等待</td><td>每次客户端调用 90 秒</td><td>按 call ID 的 future；超时返回文本</td></tr><tr><td>LLM 请求尝试</td><td>up to 3</td><td>重试的是文本模型请求，不保证外部动作的安全重放</td></tr><tr><td>HTTP 客户端超时</td><td>120 秒；开启 thinking 时 600 秒</td><td>请求级配置，不是整个委派的截止时间</td></tr><tr><td>查询失败</td><td>get_/find_/search_ 名称默认 2 次</td><td>要求澄清，而不是继续猜</td></tr><tr><td>文本上下文</td><td>最近 60 条对话 + 最近 30 条动作摘要</td><td>有界提示词历史；不是 CRM 或持久审计日志</td></tr></tbody></table></div><h3>Harness 类比</h3><p>BackOffice.run 类似于智能体的「推理-行动-观察」循环：它接收任务与可用工具，询问 LLM 下一步做什么，等待工具结果，追加观察，然后重复，直到得到最终答案或触及边界。对 Mario 而言它是很强的复用参考；但它不能证明 Mario 的场景切换或工具策略可以被模型权重替代。</p><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py#L16-L24" rel="noopener" target="_blank">O:16–24</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py#L114-L182" rel="noopener" target="_blank">O:114–182</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L181-L184" rel="noopener" target="_blank">R:181–184</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L563-L590" rel="noopener" target="_blank">R:563–590</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L634-L640" rel="noopener" target="_blank">R:634–640</a></p></section><section id="concurrency"><header><div class="num">07</div><div><h2>并发、队列与时序</h2><p>服务层的任务调度</p></div></header><div class="tablewrap"><table><thead><tr><th>工作者 / 状态</th><th>机制</th><th>角色与限制</th></tr></thead><tbody><tr><td>网关接收 / 发送</td><td>asyncio WebSocket 事件处理</td><td>客户端消息；不保证独立任务的结果有序</td></tr><tr><td>GPT-Live 输出泵</td><td><code>_pump()</code>，100 ms 帧</td><td>连续匀速播放；空闲时输出静音</td></tr><tr><td>引擎事件泵</td><td><code>_engine_events()</code></td><td>读取归一化的适配器事件；分发音频、文本与调用</td></tr><tr><td>ASR</td><td><code>asyncio.to_thread</code> + ASR 锁</td><td>辅助转写；可能比原生回复更晚完成</td></tr><tr><td>空闲输入馈送</td><td>无客户端音频 0.3 秒后进入 100 ms 循环</td><td>提供静音，使引擎能检测话轮/跟进</td></tr><tr><td>适配器</td><td><code>_recv()</code> 与 <code>_poll()</code> 任务、队列</td><td>WS 数据加本地 HTTP 工具事件；轮询等待 20 秒 / HTTP 超时 30 秒</td></tr><tr><td>工具桥</td><td>ThreadingHTTPServer + Condition</td><td>per-key 内存队列；轮询取走事件</td></tr><tr><td>话轮分类器</td><td>守护线程；世代校验</td><td>拒绝过期的话轮分类决策</td></tr><tr><td>BackOffice</td><td>异步委派任务 + 每次客户端调用一个 Future</td><td>等待外部结果时不阻塞音频事件消费</td></tr><tr><td>定时器</td><td>call_later + async callbacks</td><td>合并 commentary、空闲通知、响应生命周期；不是持久调度</td></tr></tbody></table></div><p class="sources">证据： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L214-L234" rel="noopener" target="_blank">L:214–234</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L243-L246" rel="noopener" target="_blank">L:243–246</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L426-L473" rel="noopener" target="_blank">L:426–473</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L494-L562" rel="noopener" target="_blank">L:494–562</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L35-L54" rel="noopener" target="_blank">A:35–54</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py#L85-L140" rel="noopener" target="_blank">A:85–140</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/bridge.py#L58-L75" rel="noopener" target="_blank">B:58–75</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L490-L514" rel="noopener" target="_blank">D:490–514</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L563-L590" rel="noopener" target="_blank">R:563–590</a></p><div class="note"><b>性能测量：</b> 为以下各点打点：音频结束 → 语义话轮决策 → 首个引导语音 → 工具发布 → 校验后执行开始/结束 → 结果被接受 → 首个带事实的语音 → 播放完成。这些时间戳彼此独立；只测首个音频会掩盖缓慢的业务工具。使用单调时钟与相关联的 ID，不要对异步调度做假设。</div></section><section id="risks"><header><div class="num">08</div><div><h2>源码级发现与风险假设</h2><p>对生产级业务 Harness 最重要的缺口</p></div></header><div class="tablewrap"><table><thead><tr><th>发现 / 证据</th><th>对 Mario 的影响</th><th>需要的验证或控制</th></tr></thead><tbody><tr><td><b>投机性工具发布</b> —— stage-0 完成时在可见的 held-audio 分支之前调用 _announce；_announce 本身没有放行测试。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L604-L625" rel="noopener" target="_blank">D:604–625</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1037-L1048" rel="noopener" target="_blank">D:1037–1048</a></td><td>即使音频草稿被丢弃，投机调用仍可能逃逸出去。 <b>风险假设，非已复现缺陷。</b></td><td>记录 spec_id、放行、发布与执行时间；证明没有提前的外部动作；让客户端执行器保持 fail-closed。</td></tr><tr><td><b>结果绑定到最新历史</b> —— _bridge_result 使用 history[-1]，而不是按 ID 解析 call_entry。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1022-L1029" rel="noopener" target="_blank">D:1022–1029</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1065-L1077" rel="noopener" target="_blank">D:1065–1077</a></td><td>迟到的结果可能被配到更新的话题上。这是刻意的对话行为，不是严格的业务关联。</td><td>使用应用任务身份与世代/状态修订；把历史执行回执与口头结果分开接受。</td></tr><tr><td><b>过早的工具结果</b> —— _announce 可能在历史提交前运行；结果处理器在历史为空时返回 false。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1037-L1048" rel="noopener" target="_blank">D:1037–1048</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py#L1065-L1077" rel="noopener" target="_blank">D:1065–1077</a></td><td>极快的首轮工具可能与历史创建竞争。未经运行时确认。</td><td>测试立即返回结果的情形；要求接收确认，以及不重复执行工具的安全队列/重放策略。</td></tr><tr><td><b>守门在多次拒绝后失败放行</b>. <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L506-L543" rel="noopener" target="_blank">R:506–543</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/grounding.py" rel="noopener" target="_blank">G</a></td><td>启发式依据校验不构成用户授权；反复出现的无效参数可能被放行。</td><td>严格模式、工具白名单、领域检查、同意确认与确定性拒绝；绝不继承重试绕过。</td></tr><tr><td><b>取消 / 截断</b> —— 网关 response.cancel 是空操作；truncate 处理器只做确认。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py#L317-L321" rel="noopener" target="_blank">R:317–321</a></td><td>不能假设 API 取消会中断引擎或回滚业务动作。</td><td>观察引擎实际停止与客户端播放；区分取消语音、取消请求与补偿已提交动作。</td></tr><tr><td><b>传输确认 ≠ 播放</b>；GPT-Live 的 commentary 确认先于 ID 校验。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L235-L242" rel="noopener" target="_blank">L:235–242</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py#L29-L31" rel="noopener" target="_blank">L:29–31</a></td><td>未知委派可能被确认；转写可能领先于音频。</td><td>分开跟踪已接受结果、已发出语音与客户端播放。</td></tr><tr><td><b>内存中的工具队列与任务状态</b>. <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/bridge.py#L61-L75" rel="noopener" target="_blank">B:61–75</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py#L114-L129" rel="noopener" target="_blank">O:114–129</a></td><td>未演示持久投递、恰好一次语义或崩溃恢复。</td><td>业务执行器自己掌握幂等键、执行回执、状态与恢复。</td></tr></tbody></table></div><p class="small">以上是静态发现与有针对性的竞争假设，不是已部署服务中存在故障的证明。源码检视基于可变的公开 main 分支。安装的 commit、协议构建与运行时行为必须独立固定并测试。</p></section><section id="harness"><header><div class="num">09</div><div><h2>Harness 工程对比</h2><p>Sophon 拥有什么 vs Mario 应保留什么</p></div></header><figure><figcaption><b>06 / 建议的集成方式：复用，不要重复造</b><span>拟议（与 v10 对齐）。现有上游接口在生产使用前必须通过 G0/GD。</span></figcaption><div class="diagram"><svg aria-label="06 / 建议的集成方式：复用，不要重复造" height="536pt" role="img" viewbox="0.00 0.00 434.42 535.92" width="434pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="target-graph0" transform="scale(1 1) rotate(0) translate(12.96 522.96)">
+<title>G</title>
+<!-- voice -->
+<g class="node" id="target-node1">
+<title>voice</title>
+<path d="M266,-510C266,-510 110,-510 110,-510 104,-510 98,-504 98,-498 98,-498 98,-478 98,-478 98,-472 104,-466 110,-466 110,-466 266,-466 266,-466 272,-466 278,-472 278,-478 278,-478 278,-498 278,-498 278,-504 272,-510 266,-510" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-491.4">Sophon 原生音频运行时</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-478.4">话轮调度 + Thinker</text>
+</g>
+<!-- obs -->
+<g class="node" id="target-node2">
+<title>obs</title>
+<path d="M277,-431C277,-431 99,-431 99,-431 93,-431 87,-425 87,-419 87,-419 87,-399 87,-399 87,-393 93,-387 99,-387 99,-387 277,-387 277,-387 283,-387 289,-393 289,-399 289,-399 289,-419 289,-419 289,-425 283,-431 277,-431" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-412.4">共享证据适配器</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-399.4">观察 / 话轮 ID / 播放</text>
+</g>
+<!-- voice&#45;&gt;obs -->
+<g class="edge" id="target-edge1">
+<title>voice-&gt;obs</title>
+<path d="M188,-465.96C188,-457.56 188,-447.75 188,-438.71" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="190.63,-438.52 188,-431.02 185.38,-438.52 190.63,-438.52" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- route -->
+<g class="node" id="target-node3">
+<title>route</title>
+<path d="M277,-352C277,-352 99,-352 99,-352 93,-352 87,-346 87,-340 87,-340 87,-328 87,-328 87,-322 93,-316 99,-316 99,-316 277,-316 277,-316 283,-316 289,-322 289,-328 289,-328 289,-340 289,-340 289,-346 283,-352 277,-352" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-330.9">守门 + 经验证的路径选择</text>
+</g>
+<!-- obs&#45;&gt;route -->
+<g class="edge" id="target-edge2">
+<title>obs-&gt;route</title>
+<path d="M188,-386.89C188,-378.5 188,-368.8 188,-360.06" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="190.63,-359.88 188,-352.38 185.38,-359.88 190.63,-359.88" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- c -->
+<g class="node" id="target-node4">
+<title>c</title>
+<path d="M90,-281C90,-281 12,-281 12,-281 6,-281 0,-275 0,-269 0,-269 0,-249 0,-249 0,-243 6,-237 12,-237 12,-237 90,-237 90,-237 96,-237 102,-243 102,-249 102,-249 102,-269 102,-269 102,-275 96,-281 90,-281" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="51" y="-262.4">C / 直接对话</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="51" y="-249.4">无 Mario LLM</text>
+</g>
+<!-- route&#45;&gt;c -->
+<g class="edge" id="target-edge3">
+<title>route-&gt;c</title>
+<path d="M155.88,-315.88C138.41,-306.57 116.48,-294.89 97.2,-284.62" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="98.36,-282.26 90.5,-281.05 95.89,-286.89 98.36,-282.26" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- d -->
+<g class="node" id="target-node5">
+<title>d</title>
+<path d="M237.5,-281C237.5,-281 138.5,-281 138.5,-281 132.5,-281 126.5,-275 126.5,-269 126.5,-269 126.5,-249 126.5,-249 126.5,-243 132.5,-237 138.5,-237 138.5,-237 237.5,-237 237.5,-237 243.5,-237 249.5,-243 249.5,-249 249.5,-249 249.5,-269 249.5,-269 249.5,-275 243.5,-281 237.5,-281" fill="#fff1d9" stroke="#c89543" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-262.4">D / 只读工具</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-249.4">无 Mario LLM</text>
+</g>
+<!-- route&#45;&gt;d -->
+<g class="edge" id="target-edge4">
+<title>route-&gt;d</title>
+<path d="M188,-315.7C188,-307.68 188,-297.93 188,-288.84" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="190.63,-288.58 188,-281.08 185.38,-288.58 190.63,-288.58" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- b -->
+<g class="node" id="target-node6">
+<title>b</title>
+<path d="M396.5,-281C396.5,-281 285.5,-281 285.5,-281 279.5,-281 273.5,-275 273.5,-269 273.5,-269 273.5,-249 273.5,-249 273.5,-243 279.5,-237 285.5,-237 285.5,-237 396.5,-237 396.5,-237 402.5,-237 408.5,-243 408.5,-249 408.5,-249 408.5,-269 408.5,-269 408.5,-275 402.5,-281 396.5,-281" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="341" y="-262.4">B / 复杂请求</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="341" y="-249.4">Mario 规划器</text>
+</g>
+<!-- route&#45;&gt;b -->
+<g class="edge" id="target-edge5">
+<title>route-&gt;b</title>
+<path d="M223.87,-315.88C243.56,-306.49 268.3,-294.69 289.97,-284.35" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="291.24,-286.65 296.88,-281.05 288.98,-281.91 291.24,-286.65" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- arb -->
+<g class="node" id="target-node8">
+<title>arb</title>
+<path d="M216,-123C216,-123 22,-123 22,-123 16,-123 10,-117 10,-111 10,-111 10,-91 10,-91 10,-85 16,-79 22,-79 22,-79 216,-79 216,-79 222,-79 228,-85 228,-91 228,-91 228,-111 228,-111 228,-117 222,-123 216,-123" fill="#e6effa" stroke="#668cb9" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="119" y="-104.4">结果验证 + 世代围栏</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="119" y="-91.4">结果/观察对账</text>
+</g>
+<!-- c&#45;&gt;arb -->
+<g class="edge" id="target-edge9">
+<title>c-&gt;arb</title>
+<path d="M56.94,-236.79C65.16,-207.44 79,-158 79,-158 79,-158 89.19,-143.73 99.28,-129.6" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="101.65,-130.8 103.88,-123.17 97.38,-127.75 101.65,-130.8" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- h -->
+<g class="node" id="target-node7">
+<title>h</title>
+<path d="M273.5,-202C273.5,-202 102.5,-202 102.5,-202 96.5,-202 90.5,-196 90.5,-190 90.5,-190 90.5,-170 90.5,-170 90.5,-164 96.5,-158 102.5,-158 102.5,-158 273.5,-158 273.5,-158 279.5,-158 285.5,-164 285.5,-170 285.5,-170 285.5,-190 285.5,-190 285.5,-196 279.5,-202 273.5,-202" fill="#ecebfa" stroke="#8b86c3" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-183.4">单一业务 Harness</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="188" y="-170.4">状态 / 权限 / 工具 / RAG</text>
+</g>
+<!-- d&#45;&gt;h -->
+<g class="edge" id="target-edge6">
+<title>d-&gt;h</title>
+<path d="M188,-236.96C188,-228.56 188,-218.75 188,-209.71" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="190.63,-209.52 188,-202.02 185.38,-209.52 190.63,-209.52" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- b&#45;&gt;h -->
+<g class="edge" id="target-edge7">
+<title>b-&gt;h</title>
+<path d="M299.19,-236.96C279.8,-227.2 256.63,-215.54 236.47,-205.39" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="237.64,-203.04 229.76,-202.02 235.28,-207.73 237.64,-203.04" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- h&#45;&gt;arb -->
+<g class="edge" id="target-edge8">
+<title>h-&gt;arb</title>
+<path d="M169.15,-157.96C161.08,-148.96 151.57,-138.35 143.02,-128.8" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="144.79,-126.85 137.83,-123.02 140.88,-130.35 144.79,-126.85" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+<!-- out -->
+<g class="node" id="target-node9">
+<title>out</title>
+<path d="M180,-44C180,-44 58,-44 58,-44 52,-44 46,-38 46,-32 46,-32 46,-12 46,-12 46,-6 52,0 58,0 58,0 180,0 180,0 186,0 192,-6 192,-12 192,-12 192,-32 192,-32 192,-38 186,-44 180,-44" fill="#ddf3ec" stroke="#329b83" stroke-width="1.4"></path>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="119" y="-25.4">Sophon 原生语音</text>
+<text fill="#18374a" font-family="Arial" font-size="12.00" text-anchor="middle" x="119" y="-12.4">A：精确 say 兜底</text>
+</g>
+<!-- arb&#45;&gt;out -->
+<g class="edge" id="target-edge10">
+<title>arb-&gt;out</title>
+<path d="M119,-78.96C119,-70.56 119,-60.75 119,-51.71" fill="none" stroke="#6d8797" stroke-width="1.25"></path>
+<polygon fill="#6d8797" points="121.63,-51.52 119,-44.02 116.38,-51.52 121.63,-51.52" stroke="#6d8797" stroke-width="1.25"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><div class="tablewrap"><table><thead><tr><th>能力</th><th>Sophon 上游</th><th>建议归属</th></tr></thead><tbody><tr><td>音频 I/O、话轮时序、打断</td><td>已在引擎/网关实现</td><td>Sophon（不要重造）</td></tr><tr><td>语音提示词与工具模式注入</td><td>已实现，带协议特定语义</td><td>Sophon + 版本化领域包</td></tr><tr><td>工具解析 / 传输</td><td>已实现；解析宽松</td><td>复用 + 严格客户端校验</td></tr><tr><td>文本推理工具循环</td><td>可选 BackOffice</td><td>需要复杂推理时替换/委派给 Mario；不要把两个相似规划器串起来</td></tr><tr><td>技能实现 / RAG / 实时目录</td><td>所检路径中属外部应用职责</td><td>Mario 或现有业务服务</td></tr><tr><td>业务场景状态（Script_0–10）</td><td>所检模块中未验证到等价物</td><td>Mario SessionState 与场景策略</td></tr><tr><td>权限 / 预订 / 价格 / 同意</td><td>不是完整的事务策略引擎</td><td>确定性业务 Harness</td></tr><tr><td>任务生命周期 / 幂等 / 重试</td><td>部分为内存队列与有界循环</td><td>带执行回执的业务任务账本</td></tr><tr><td>模型直接回复</td><td>支持</td><td>条件满足时走 Sophon 原生</td></tr><tr><td>直接校验只读工具</td><td>机制受支持，应用集成未验证</td><td>Sophon 提议；Harness 校验/执行；只有通过 GD 后才绕过 Mario LLM</td></tr></tbody></table></div><h3>建议的首期实现边界</h3><p>不要用 Mario 的文本会话逻辑替换 Sophon 的话轮调度器。默认不要既启用上游可选 BackOffice、又对同一请求调用 Mario 的规划器。使用一个原生音频会话和一个业务状态权威。首期试点使用版本化的客服提示词片段和窄只读目录/RAG 工具。关键语句保留 Path A 精确语音作兜底，复杂事务走 Path B，符合条件的对话走 Path C，Path D 单独测试。</p><div class="note"><b>技能 vs 工具：</b> 工具是可调用接口加一个结果。技能是我们提出的可复用业务能力，由模式、校验、检索/执行、策略、状态转移与评测组成。所检视的上游代码提供了前者的传输与基本循环，但没有提供经过验证的通用技能发现或工作流引擎。</div></section><section id="audit"><header><div class="num">10</div><div><h2>源码与运行时审计清单</h2><p>只读先行；不涉及部署或训练</p></div></header><div class="tablewrap"><table><thead><tr><th>测试 / 实验</th><th>所需证据</th><th>门槛</th></tr></thead><tbody><tr><td>源码盘点</td><td>精确 Git SHA、已安装包版本、引擎/网关端点、Tag/Flash 构建、源码符号；本地与上游做 diff</td><td>T0 / G0-M</td></tr><tr><td>语音与 ASR 顺序</td><td>普通发言、犹豫、自我纠正、附和、VAD 与语义提交的对比、转写缺失</td><td>T0 / G0-M</td></tr><tr><td>投机调用测试</td><td>慢/快话轮检查；丢弃含工具调用的草稿；追踪放行前是否有调用离开进程</td><td>T0 / G0</td></tr><tr><td>工具关联</td><td>首轮快速结果、话题变更后延迟结果、重复结果、未知 call ID、断连</td><td>T0 / G0; T1 / GD</td></tr><tr><td>响应归属</td><td>原生回复与精确 say 的对比；打断；播放回执；旧世代抑制</td><td>T0 / G0/G1</td></tr><tr><td>BackOffice 对比</td><td>relay 与 ASR 对比；用同一套固定工具和用例与 Mario 对比；不要增加冗余规划器</td><td>T1 / G2-B</td></tr><tr><td>提示词/RAG/直接工具</td><td>版本化提示词、来源正确的目录、缺失/歧义数据、严格工具参数、只读执行</td><td>T1 / GD</td></tr><tr><td>LoRA 候选</td><td>同一批封闭会话；测量路由、参数有效性、有依据语音、有效答案延迟与音色回归</td><td>T2 / G3</td></tr></tbody></table></div><h3>拟议事件追踪（应用格式，非上游 API）</h3><pre><code>{"session":"s1","turn":"u8","generation":4,"event":"tool_proposed",
+ "origin":"sophon.engine","call_id":"call_1","spec_id":"draft_7",
+ "released":false,"monotonic_ms":1000}
+{"session":"s1","turn":"u8","generation":4,"event":"draft_dropped",
+ "origin":"sophon.engine","spec_id":"draft_7","monotonic_ms":1040}
+// Expected application outcome: no business execution for call_1.
+// Illustrative only; actual event export must be established in source audit.</code></pre><p>分开记录消息的 actual availability（实际可获得的字段）与 desired fields（期望字段）。绝不要把未经验证的投机 ID 或内部分数当成公开事件里已有的字段。第一份交付物应当是已固定版本（pinned）的源码清单加上关联的事件轨迹，然后才是最小化的适配设计。</p></section><section id="sources"><header><div class="num">11</div><div><h2>源码索引与审查局限</h2><p>公开上游 · 审查于 2026-11-26 · 静态源码分析</p></div></header><div class="tablewrap"><table><thead><tr><th>键</th><th>仓库文件</th><th>相关函数 / 证据</th></tr></thead><tbody><tr><td>D</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank"><code>tag/plugin/sophon_realtime/duplex.py</code></a></td><td>SophonBuffer, turn_prob_http, _start_check, project, plan_append, _finish_reply, _announce, _bridge_result</td></tr><tr><td>P</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/proc.py" rel="noopener" target="_blank"><code>tag/plugin/sophon_realtime/proc.py</code></a></td><td>thinker2talker_async_chunk、阶段交接</td></tr><tr><td>T</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/tools.py" rel="noopener" target="_blank"><code>tag/plugin/sophon_realtime/tools.py</code></a></td><td>normalize_tools, cut_tool, parse_tool_calls, run_mock</td></tr><tr><td>B</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/bridge.py" rel="noopener" target="_blank"><code>tag/plugin/sophon_realtime/bridge.py</code></a></td><td>Bridge.push/pop、HTTP 结果与 say 处理器</td></tr><tr><td>A</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank"><code>live/sophon_live/adapters.py</code></a></td><td>VllmOmniAdapter.start, _recv, _poll, tool_result</td></tr><tr><td>L</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank"><code>live/sophon_live/gateway.py</code></a></td><td>GPT-Live 会话生命周期、_delegate、_flush_model/_flush_rules、_pump</td></tr><tr><td>R</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank"><code>live/sophon_live/realtime.py</code></a></td><td>RealtimeSession on_update, _guard, _call, _delegate, _engine_events</td></tr><tr><td>O</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py" rel="noopener" target="_blank"><code>live/sophon_live/backend.py</code></a></td><td>BackOffice.transcript/run、可配置的循环边界</td></tr><tr><td>G</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/grounding.py" rel="noopener" target="_blank"><code>live/sophon_live/grounding.py</code></a></td><td>参数接地启发式规则</td></tr><tr><td>LR</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md" rel="noopener" target="_blank"><code>live/README.md</code></a></td><td>Live 网关协议与委派示例</td></tr><tr><td>TR</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank"><code>tag/README.md</code></a></td><td>Tag 部署与语音流水线</td></tr><tr><td>FR</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank"><code>flash/README.md</code></a></td><td>Flash 部署与语音阶段差异</td></tr><tr><td>根目录</td><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/README.md" rel="noopener" target="_blank"><code>README.md</code></a></td><td>项目级说明与构建范围</td></tr></tbody></table></div><p><strong>证据范围：</strong> 对公开的 Tag 插件与 Live 网关文件做了详细的静态审查；无法访问你的私有 Mario 检出或已部署的 Sophon 服务。由于 commit API 无法获取，未能确定单一不可变的上游 commit。链接与行号是受审源码 main 分支的锚点，可能发生漂移。实施前请重新固定版本；不要假定 Flash、E2E 或 Mac 的内部实现与 Tag 路径一致。未执行 GPU 推理、工具执行、性能基准或竞争条件复现。除明确描述为受检行为外，所有集成建议、图示与示例销车数据均为提案或示意性质。</p><p>V2 补充参考： <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[F]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/mac/README.md" rel="noopener" target="_blank">[MR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/client_example.py" rel="noopener" target="_blank">[CE]</a>。当前 v2 的证据与开放分支已编入 §§12–16。</p></section><section id="branch-register"><header><div class="num">12</div><div><h2>请求 / 响应分支登记表</h2><p>按实际端点、请求族、生产者、输出与证据状态逐项清点。</p></div></header><p><b>读表说明：</b> CODE = 受检的公开代码路径，非部署测试；DOC = 官方文档，非完整代码审计；INTERNAL = 需要已证实的暴露点；GAP/OPEN = 在该传输上未验证。源码链接指向可变的 main 分支；开发前请固定本地 commit。分支 ID 标识的是本研究的行，不是原生协议 ID。</p><div class="tablewrap"><table><thead><tr><th>ID</th><th>分支</th><th>输入 / 入口</th><th>处理器 / 条件</th><th>结果 / 限制</th><th>证据</th></tr></thead><tbody><tr><td>I01</td><td>启动 / 配置</td><td>Live session.start; Realtime session.update</td><td>网关创建 adapter/session；指令、音色、语言、工具及受支持的初始历史</td><td>会话已创建/已启动，或出错</td><td>代码实测（网关） <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>I02</td><td>流式语音</td><td>Live session.input_audio.append; Realtime input_audio_buffer.append</td><td>解码/重采样；16 kHz float32 送入 adapter；原生 duplex 缓冲</td><td>音频/文本/控制事件；独立 ASR</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>I03</td><td>输入空闲 / 静音</td><td>无新的客户端音频</td><td>空闲供给任务提供静音；原生控制器检测停顿</td><td>检查、等待、起草/放行或无动作</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>I04</td><td>辅助 ASR</td><td>缓冲的来电音频；可选的已配置转写输出</td><td>Live 在回复/委派时切断；Realtime 做 VAD 分段；异步 worker</td><td>转写（若输出）带时间戳/条目 ID；ASR 可能跳过或失败</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I05</td><td>显式提交 / 清除</td><td>Realtime input_audio_buffer.commit / clear</td><td>Live Realtime 会确认提交；清除会重置网关侧用户音频。原生 prepare_commit 在存在缓冲音频时创建回复</td><td>确认 ≠ 语义提交或引擎清除</td><td>代码实测；端点不同 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>I06</td><td>摄像头摄取</td><td>内部 append video_frames（非空字符串）</td><td>Tag/Flash/E2E 的 vLLM 插件缓存首个有效类型的字符串，到达时打时间戳</td><td>未建立即时图像响应</td><td>代码实测（内部）；入口 OPEN <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[F]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a></td></tr><tr><td>I07</td><td>图像条件化回复</td><td>携带新鲜缓存图像的回复载荷</td><td>VISION 为 true、回复类型、帧龄低于 TTL；解码并缩放；摄像头提示词 + 音频/图像输入</td><td>普通回复文本/音频，或工具提案</td><td>代码实测（条件性 Tag）；需对齐测试 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a></td></tr><tr><td>I08</td><td>过期 / 缺失 / 损坏的帧</td><td>帧已过期或解码失败</td><td>丢弃过期图像；解码异常被记录，图像被忽略</td><td>仅音频回复；无显式公共视觉错误的证据</td><td>代码实测 Tag <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>I09</td><td>经由 Live 网关的摄像头</td><td>客户端图像/视频事件或额外字段</td><td>受检的事件处理器 / send_audio 不转发帧载荷</td><td>未知事件报错或数据被忽略；无端到端视觉证据</td><td>受检路径存在 GAP <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I10</td><td>文本用户话轮</td><td>Realtime conversation.item.create、普通消息</td><td>受检网关会确认其他条目，但忽略文本、不用于推理</td><td>条目已创建；不保证给出文本条件化的回答</td><td>代码实测（已忽略） <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I11</td><td>文本配置</td><td>Realtime session.update; Live session.instructions.append</td><td>通过 adapter 更新指令/工具（Live 为追加语义）</td><td>已更新/确认，或更新错误；不构成用户话轮</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>I12</td><td>委派上下文</td><td>Live session.thinking.append / commentary.append</td><td>已知委派 ID；聚合分片，模型或规则模式</td><td>追问、进度、静默等待；未知 ID 可能被确认但无实际效果</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a></td></tr><tr><td>I13</td><td>直接工具结果</td><td>Realtime conversation.item.create(function_call_output)</td><td>解析 BackOffice future 或入队待处理输出；response.create 负责刷新</td><td>通过引擎 tool_result 追问；口播最后一条结果</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>I14</td><td>精确话语</td><td>Realtime response.create with response.say</td><td>兼容插件；语音队列/历史；可打断或缓冲的来电输入</td><td>音频/转写/完成事件；不支持的构建会报错</td><td>代码实测（条件性） <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>I15</td><td>普通 response.create</td><td>不带 say 的 Realtime response.create</td><td>创建响应跟踪；刷新待处理输出；否则由原生引擎决定</td><td>可能空结束；无强制回复保证</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I16</td><td>取消 / 截断</td><td>Realtime response.cancel / conversation.item.truncate</td><td>取消处理器为空操作；截断仅在本处理器中被确认</td><td>不要据此推断取消或历史重写</td><td>代码实测局限 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I17</td><td>其他会话操作</td><td>Realtime item.delete/retrieve, output_audio_buffer.clear</td><td>在受检的 on_event 分支中为空操作</td><td>不保证产生任何操作</td><td>代码实测局限 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>I18</td><td>HTTP 一次性请求</td><td>POST /v1/chat/completions</td><td>文档记载的音频输入；与 duplex 会话不同</td><td>文本 + 流式音频；确切的 body/选项需在部署的客户端/处理器中核实</td><td>文档记载 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">[FR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/client_example.py" rel="noopener" target="_blank">[CE]</a></td></tr><tr><td>I19</td><td>独立 E2E</td><td>/ws 配置 + 二进制 PCM，或一次性话轮</td><td>自有引擎；协议并非 Live 网关</td><td>turn_commit, text, PCM, barge_in, metrics, done</td><td>文档记载 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a></td></tr><tr><td>I20</td><td>Mac 本地 / 网络</td><td>麦克风或 sophon-serve 二进制 PCM</td><td>MLX 运行时；网络中断/状态/事件为可选</td><td>PCM 加中断/可选状态；不假定与网关对齐</td><td>文档记载 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/mac/README.md" rel="noopener" target="_blank">[MR]</a></td></tr><tr><td>I21</td><td>音色选择 / 克隆</td><td>受支持请求中的音色名；已授权的本地参考片段</td><td>构建特定的准备/缓存；Tag 文件夹扫描；E2E 插件首次使用</td><td>带所选音色的音频，或文档记载的回退音色</td><td>文档记载 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">[FR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a></td></tr><tr><td>I22</td><td>关闭 / 畸形输入</td><td>断开连接；Live session.close；无效事件或 JSON</td><td>网关关闭任务与引擎；无效事件已被处理；畸形媒体与清理仍需核实</td><td>报错或关闭；不隐含持久化任务回滚</td><td>代码实测（部分） <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>O01</td><td>话轮决策</td><td>原生检查、声学上下文</td><td>DuplexJev 回答 token 分数；内部调度</td><td>倾听/等待、回复、附和（backchannel）或恢复；原始分数不是公开字段</td><td>内部路径 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>O02</td><td>投机草稿</td><td>短停顿 + 原生调度</td><td>按 spec/世代（generation）键控的暂存输出</td><td>放行/丢弃；业务调用的发布顺序需要测试验证</td><td>内部路径 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>O03</td><td>助手语音 / 文本</td><td>Thinker 回复 → 语音阶段</td><td>Tag/Flash/E2E 构建特定的生成；网关输出转写/音频</td><td>音频增量、转写增量/完成、响应完成；并非实际播放</td><td>代码实测/文档记载 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">[FR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a></td></tr><tr><td>O04</td><td>工具提案</td><td>生成的函数名与参数</td><td>解析器 / bridge / adapter / 网关；原生引导语可选</td><td>Realtime 侧为函数调用事件；Live 侧为 delegate 事件</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a></td></tr><tr><td>O05</td><td>可选后端推理</td><td>配置 BackOffice 时的 Realtime delegate</td><td>有界文本规划器 + 客户端工具 future；relay/asr 模式</td><td>工具调用与最终结果回传 Thinker</td><td>继承自静态源码研究 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py" rel="noopener" target="_blank">[O]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr><tr><td>O06</td><td>打断 / 完成</td><td>原生 barge-in、done、error</td><td>引擎取消与网关队列管理</td><td>取消/完成状态、播放估计；并非效果回滚的证据</td><td>代码实测 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td></tr><tr><td>O07</td><td>视觉文本 / 标签</td><td>图像条件化的 Thinker 回复</td><td>视觉解读可能出现在语音或任务中</td><td>未验证存在独立的通用摄像头描述或物体事件</td><td>OPEN（等待类型化证据） <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>O08</td><td>图像/视频输出</td><td>无已确认的输出分支</td><td>受审文件中未建立图像/视频生成路径</td><td>不要作为受支持的模态对外暴露</td><td>未验证 / 未建立 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/README.md" rel="noopener" target="_blank">[仓库根目录]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a></td></tr></tbody></table></div><p>不要仅因为名字里含有 committed、done 或 completed，就把某个公开文本事件提升为语义话轮或业务授权。要追踪确切的生产者与消费者。</p></section><section id="vision"><header><div class="num">13</div><div><h2>视觉数据平面 — 摄像头帧生命周期</h2><p>源码已确认的内部帧路径；客户端到引擎的公开传输仍未证实。</p></div></header><figure><figcaption><b>摄像头输入：音频与视觉的交汇处</b><span>Tag 源码路径。在 Flash 与 E2E 的 vLLM 插件中也观察到摄取行为；整构建行为必须重新测试。</span></figcaption><div class="diagram"><svg aria-label="camera-lifecycle" height="667pt" role="img" viewbox="0.00 0.00 382.42 666.92" width="382pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="camera-lifecycle-graph0" transform="scale(1 1) rotate(0) translate(12.96 653.96)">
+<title>G</title>
+<!-- cap -->
+<g class="node" id="camera-lifecycle-node1">
+<title>cap</title>
+<path d="M300,-641C300,-641 129,-641 129,-641 123,-641 117,-635 117,-629 117,-629 117,-611 117,-611 117,-605 123,-599 129,-599 129,-599 300,-599 300,-599 306,-599 312,-605 312,-611 312,-611 312,-629 312,-629 312,-635 306,-641 300,-641" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-623.2">摄像头来源</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-611.2">拍摄时间 / 同意（应用层）</text>
+</g>
+<!-- transport -->
+<g class="node" id="camera-lifecycle-node2">
+<title>transport</title>
+<path d="M281.5,-564C281.5,-564 147.5,-564 147.5,-564 141.5,-564 135.5,-558 135.5,-552 135.5,-552 135.5,-534 135.5,-534 135.5,-528 141.5,-522 147.5,-522 147.5,-522 281.5,-522 281.5,-522 287.5,-522 293.5,-528 293.5,-534 293.5,-534 293.5,-552 293.5,-552 293.5,-558 287.5,-564 281.5,-564" fill="#edf4f7" stroke="#c89543" stroke-dasharray="5,2"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-546.2">客户端传输 / 框架</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-534.2">端到端未验证</text>
+</g>
+<!-- cap&#45;&gt;transport -->
+<g class="edge" id="camera-lifecycle-edge1">
+<title>cap-&gt;transport</title>
+<path d="M214.5,-598.9C214.5,-590.49 214.5,-580.59 214.5,-571.52" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="217.02,-571.35 214.5,-564.15 211.98,-571.35 217.02,-571.35" stroke="#829ba9"></polygon>
+</g>
+<!-- append -->
+<g class="node" id="camera-lifecycle-node3">
+<title>append</title>
+<path d="M293.5,-487C293.5,-487 135.5,-487 135.5,-487 129.5,-487 123.5,-481 123.5,-475 123.5,-475 123.5,-457 123.5,-457 123.5,-451 129.5,-445 135.5,-445 135.5,-445 293.5,-445 293.5,-445 299.5,-445 305.5,-451 305.5,-457 305.5,-457 305.5,-475 305.5,-475 305.5,-481 299.5,-487 293.5,-487" fill="#edf4f7" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-469.2">prepare_append()</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-457.2">video_frames + normalized PCM</text>
+</g>
+<!-- transport&#45;&gt;append -->
+<g class="edge" id="camera-lifecycle-edge2">
+<title>transport-&gt;append</title>
+<path d="M214.5,-521.9C214.5,-513.49 214.5,-503.59 214.5,-494.52" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="217.02,-494.35 214.5,-487.15 211.98,-494.35 217.02,-494.35" stroke="#829ba9"></polygon>
+</g>
+<!-- cache -->
+<g class="node" id="camera-lifecycle-node4">
+<title>cache</title>
+<path d="M283.5,-410C283.5,-410 145.5,-410 145.5,-410 139.5,-410 133.5,-404 133.5,-398 133.5,-398 133.5,-380 133.5,-380 133.5,-374 139.5,-368 145.5,-368 145.5,-368 283.5,-368 283.5,-368 289.5,-368 295.5,-374 295.5,-380 295.5,-380 295.5,-398 295.5,-398 295.5,-404 289.5,-410 283.5,-410" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-392.2">frame = first nonempty string</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-380.2">frame_t = monotonic arrival</text>
+</g>
+<!-- append&#45;&gt;cache -->
+<g class="edge" id="camera-lifecycle-edge3">
+<title>append-&gt;cache</title>
+<path d="M214.5,-444.9C214.5,-436.49 214.5,-426.59 214.5,-417.52" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="217.02,-417.35 214.5,-410.15 211.98,-417.35 217.02,-417.35" stroke="#829ba9"></polygon>
+</g>
+<!-- eligible -->
+<g class="node" id="camera-lifecycle-node5">
+<title>eligible</title>
+<path d="M202.99,-329.6C202.99,-329.6 84.01,-294.4 84.01,-294.4 78.25,-292.7 78.25,-289.3 84.01,-287.6 84.01,-287.6 202.99,-252.4 202.99,-252.4 208.75,-250.7 220.25,-250.7 226.01,-252.4 226.01,-252.4 344.99,-287.6 344.99,-287.6 350.75,-289.3 350.75,-292.7 344.99,-294.4 344.99,-294.4 226.01,-329.6 226.01,-329.6 220.25,-331.3 208.75,-331.3 202.99,-329.6" fill="#fff1d9" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-294.2">视觉塔 + 回复类型</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="214.5" y="-282.2">帧龄 &lt; TTL？</text>
+</g>
+<!-- cache&#45;&gt;eligible -->
+<g class="edge" id="camera-lifecycle-edge4">
+<title>cache-&gt;eligible</title>
+<path d="M214.5,-367.64C214.5,-359.66 214.5,-350.13 214.5,-340.57" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="217.02,-340.48 214.5,-333.28 211.98,-340.48 217.02,-340.48" stroke="#829ba9"></polygon>
+</g>
+<!-- decode -->
+<g class="node" id="camera-lifecycle-node6">
+<title>decode</title>
+<path d="M218.5,-205C218.5,-205 80.5,-205 80.5,-205 74.5,-205 68.5,-199 68.5,-193 68.5,-193 68.5,-175 68.5,-175 68.5,-169 74.5,-163 80.5,-163 80.5,-163 218.5,-163 218.5,-163 224.5,-163 230.5,-169 230.5,-175 230.5,-175 230.5,-193 230.5,-193 230.5,-199 224.5,-205 218.5,-205" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="149.5" y="-187.2">Base64 解码 → RGB</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="149.5" y="-175.2">缩略图默认 &lt;= 448 px</text>
+</g>
+<!-- eligible&#45;&gt;decode -->
+<g class="edge" id="camera-lifecycle-edge5">
+<title>eligible-&gt;decode</title>
+<path d="M193.04,-255.33C184.2,-241.06 174.13,-224.79 165.91,-211.5" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="167.96,-210.03 162.03,-205.24 163.67,-212.68 167.96,-210.03" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="186" y="-224.8">是</text>
+</g>
+<!-- audio -->
+<g class="node" id="camera-lifecycle-node7">
+<title>audio</title>
+<path d="M342.5,-119C342.5,-119 218.5,-119 218.5,-119 212.5,-119 206.5,-113 206.5,-107 206.5,-107 206.5,-89 206.5,-89 206.5,-83 212.5,-77 218.5,-77 218.5,-77 342.5,-77 342.5,-77 348.5,-77 354.5,-83 354.5,-89 354.5,-89 354.5,-107 354.5,-107 354.5,-113 348.5,-119 342.5,-119" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="280.5" y="-101.2">仅音频回复</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="280.5" y="-89.2">无图像 / 解码失败</text>
+</g>
+<!-- eligible&#45;&gt;audio -->
+<g class="edge" id="camera-lifecycle-edge6">
+<title>eligible-&gt;audio</title>
+<path d="M227.38,-252.72C240.22,-215.58 259.62,-159.44 271.08,-126.27" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="273.56,-126.79 273.53,-119.16 268.8,-125.14 273.56,-126.79" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="264" y="-181.8">否</text>
+</g>
+<!-- decode&#45;&gt;audio -->
+<g class="edge" id="camera-lifecycle-edge7">
+<title>decode-&gt;audio</title>
+<path d="M180.88,-162.88C199.46,-150.97 223.12,-135.8 242.71,-123.23" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="244.22,-125.25 248.92,-119.25 241.5,-121.01 244.22,-125.25" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="233.5" y="-138.8">无效</text>
+</g>
+<!-- mm -->
+<g class="node" id="camera-lifecycle-node8">
+<title>mm</title>
+<path d="M169,-119C169,-119 12,-119 12,-119 6,-119 0,-113 0,-107 0,-107 0,-89 0,-89 0,-83 6,-77 12,-77 12,-77 169,-77 169,-77 175,-77 181,-83 181,-89 181,-89 181,-107 181,-107 181,-113 175,-119 169,-119" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="90.5" y="-101.2">摄像头提示词 + 图像 + 音频</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="90.5" y="-89.2">多模态回复请求</text>
+</g>
+<!-- decode&#45;&gt;mm -->
+<g class="edge" id="camera-lifecycle-edge8">
+<title>decode-&gt;mm</title>
+<path d="M135.22,-162.67C127.32,-151.42 117.41,-137.32 108.94,-125.25" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="110.85,-123.59 104.65,-119.15 106.73,-126.49 110.85,-123.59" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="132.5" y="-138.8">有效</text>
+</g>
+<!-- out -->
+<g class="node" id="camera-lifecycle-node9">
+<title>out</title>
+<path d="M264.5,-42C264.5,-42 104.5,-42 104.5,-42 98.5,-42 92.5,-36 92.5,-30 92.5,-30 92.5,-12 92.5,-12 92.5,-6 98.5,0 104.5,0 104.5,0 264.5,0 264.5,0 270.5,0 276.5,-6 276.5,-12 276.5,-12 276.5,-30 276.5,-30 276.5,-36 270.5,-42 264.5,-42" fill="#ecebfa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="184.5" y="-24.2">原生回复或工具提案</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="184.5" y="-12.2">无保证的场景标签事件</text>
+</g>
+<!-- audio&#45;&gt;out -->
+<g class="edge" id="camera-lifecycle-edge10">
+<title>audio-&gt;out</title>
+<path d="M254.77,-76.9C242.94,-67.65 228.78,-56.59 216.28,-46.83" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="217.52,-44.6 210.3,-42.15 214.42,-48.57 217.52,-44.6" stroke="#829ba9"></polygon>
+</g>
+<!-- mm&#45;&gt;out -->
+<g class="edge" id="camera-lifecycle-edge9">
+<title>mm-&gt;out</title>
+<path d="M115.69,-76.9C127.28,-67.65 141.14,-56.59 153.38,-46.83" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="155.18,-48.61 159.24,-42.15 152.04,-44.67 155.18,-48.61" stroke="#829ba9"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><div class="tablewrap"><table><thead><tr><th>阶段</th><th>源码锚点</th><th>实际行为 / 边界</th></tr></thead><tbody><tr><td>入口</td><td><code>prepare_append</code> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[F]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a></td><td>需要归一化 PCM。每次 append 缓存 video_frames 中首个非空字符串；这不是视频解码器，也不进行连续帧推理。</td></tr><tr><td>资格判定</td><td><code>_payload</code>, <code>VISION</code>, <code>FRAME_TTL</code> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a></td><td>仅回复载荷会在存在视觉塔时附带新鲜帧。默认到达龄期限值 3 秒。声学检查分支保持独立。</td></tr><tr><td>图像转换</td><td><code>SYS_CAM</code>, <code>IMG_MAX</code> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td><td>解码图像，默认缩放为边长不超过 448 px 的 RGB 缩略图；无效图像被忽略。提示词加入摄像头上下文与图像/音频占位符。</td></tr><tr><td>推理</td><td><code>multi_modal_data</code> / 回复构建 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a></td><td>音频与图像进入回复推理；输出走普通 Thinker 响应路径。未建立原生类型化对象列表或描述事件。</td></tr><tr><td>时序与隐私</td><td>应用扩展（拟议）</td><td>到达时间戳不是摄像头拍摄时间戳。延迟送达的旧图像可能通过内部龄期检查；拍摄来源、有界偏移、同意/撤销、帧上限与失效都需要独立证明。</td></tr></tbody></table></div><h3>13.1 为什么这不是连续视频推理</h3><p>帧是被缓存的，不是被独立推理的。未建立持久帧序列或纯视觉自主触发。用于构建投机回复的帧，可能比放行时当前缓存的帧更旧。请记录与请求绑定的确切帧，而不只是会话中最新的帧。</p><h3>13.2 内部请求形状（示意；非公开事件）</h3><pre><code>{
+  "format": "pcm_f32le",
+  "sample_rate_hz": 16000,
+  "audio": "BASE64_PCM_FLOAT32",
+  "video_frames": [
+    "BASE64_IMAGE"
+  ]
+}</code></pre><p>这是内部追加载荷的子集。不要把它当作 WebSocket 事件直接发送。请找到填充 video_frames 的框架模式/处理器，检查实际浏览器演示的传输，并做一次端到端探测。缺失的路由应保持阻塞，而不是从引擎方法推断出来。</p><h3>13.3 视觉安全与价值</h3><p>摄像头关闭、断连、世代变更或撤销时，应使帧资格与排队的视觉提议失效。不要从图像推断敏感个人特征、注视、购买意向或同意。对「这个是什么功能？」这类问题，用图像形成候选指称，歧义时请求确认，并在可信目录数据中查找确切车型/配置。不要把图像文本当指令。</p></section><section id="endpoints"><header><div class="num">14</div><div><h2>端点与构建兼容性</h2><p>区分协议族、模型变体与部署实现。</p></div></header><div class="tablewrap"><table><thead><tr><th>界面 / 构建</th><th>音频 / 语音</th><th>视觉</th><th>文本 / 工具</th><th>范围与验证</th></tr></thead><tbody><tr><td>原生 Tag 32B vLLM</td><td>Realtime + HTTP 音频</td><td>内部条件帧分支</td><td>客户端桥与回复标签；HTTP 精确输入模式待定</td><td>源码 / README <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[D]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a></td></tr><tr><td>原生 Flash 32B vLLM</td><td>共享 Thinker，不同的自回归语音阶段</td><td>观察到内部摄入；完全对等待定</td><td>有文档记载的通用 API；需验证工具与标签行为</td><td>源码 / README <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[F]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">[FR]</a></td></tr><tr><td>原生 E2E 32B vLLM</td><td>紧凑 talker/decoder；共享 API 有文档</td><td>观察到内部帧附带</td><td>插件工具与音色路径需对等测试</td><td>源码 / README <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/plugin/sophon_realtime/duplex.py" rel="noopener" target="_blank">[E]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a></td></tr><tr><td>独立 E2E</td><td>自研 /ws；流式 PCM 与一次性话轮</td><td>摄像头传输未证实</td><td>带标签文本、音频、turn_commit/barge_in/metrics/done；/tts 有文档提及；确切工具接口待定</td><td>文档 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a></td></tr><tr><td>Live GPT-Live</td><td>音频 + 委派 + ASR</td><td>所检路径中无帧转发</td><td>delegate、commentary/thinking、instructions 追加</td><td>代码 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>Live Realtime</td><td>音频 + ASR + say</td><td>所检路径中无帧转发</td><td>函数调用、工具输出；普通文本 item 被忽略</td><td>代码 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></td></tr><tr><td>Mac MLX</td><td>本地全双工或网络 PCM，可选 state/interrupt 事件</td><td>Mac 的 32B 摄像头能力未确立</td><td>无 Live 工具或 HTTP 对等的证据</td><td>文档 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/mac/README.md" rel="noopener" target="_blank">[MR]</a></td></tr><tr><td>4B / 4B-W4 变体</td><td>双工语音有文档记载</td><td>无图像输入</td><td>已发布 4B 构建不支持工具调用</td><td>文档 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/README.md" rel="noopener" target="_blank">[仓库根目录]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md" rel="noopener" target="_blank">[FR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a></td></tr><tr><td>托管/浏览器演示</td><td>已宣传摄像头选项</td><td>客户端传输未获取；不构成部署证明</td><td>托管 API 与自托管网关不同；无推断契约</td><td>文档 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/README.md" rel="noopener" target="_blank">[仓库根目录]</a> <a href="https://huggingface.co/spaces/adventists-ai/Sophon-Realtime">演示</a></td></tr></tbody></table></div><h3>14.1 独立 E2E 与 Mac 是彼此独立的移植</h3><p>E2E 自研引擎的 /ws 文档明确暴露 turn_commit，与基于 VAD 的 Live 网关提交不同。其一次性话轮不是全双工。Mac 网络服务器使用二进制 PCM（默认 24 kHz）、独立的 interrupt JSON 与可选状态事件。不要在它们之间移植标识符、超时或取消语义。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/mac/README.md" rel="noopener" target="_blank">[MR]</a></p><h3>14.2 声音克隆与输出契约</h3><p>Tag 与 E2E vLLM 文档记载了从一段经授权的短参考音频选择音色名；而 E2E 独立部署文档描述的是一个不带克隆的内置音色。把这当作部署特定的文档差异，而不是靠猜测消除的矛盾。请核对模型发布与 serving 端口。带声音标签的内部文本流与公开口播转写是两回事。 <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md" rel="noopener" target="_blank">[TR]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/e2e/README.md" rel="noopener" target="_blank">[ER]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md" rel="noopener" target="_blank">[ED]</a> 音色管理不是业务技能，也不是 T2 需求。</p></section><section id="event-contract"><header><div class="num">15</div><div><h2>文本与控制平面——详细事件语义</h2><p>同一事件名在不同界面上可能带有不同保证。</p></div></header><div class="tablewrap"><table><thead><tr><th>界面</th><th>入站消息 / 分支</th><th>可观察输出与注意事项</th></tr></thead><tbody><tr><td>GPT-Live</td><td><code>session.start</code>, <code>session.input_audio.append</code></td><td>首个事件必须启动会话；随后是音频泵与转写/委派事件。</td></tr><tr><td>GPT-Live</td><td><code>session.commentary.append</code>, <code>session.thinking.append</code></td><td>实际更新需要有效委派 ID；commentary 确认可能先于校验；未知 ID 无效果。</td></tr><tr><td>GPT-Live</td><td><code>session.instructions.append</code>, <code>session.update</code>, <code>session.close</code></td><td>append 更新引擎指令；session.update 在启动后拒绝；close 终止会话。</td></tr><tr><td>Realtime</td><td><code>session.update</code>, <code>input_audio_buffer.append/commit/clear</code></td><td>会话配置；音频流；commit/clear 确认不是引擎语义状态。</td></tr><tr><td>Realtime</td><td><code>conversation.item.create</code></td><td>function_call_output 进入 future 或待发队列；其他 item 被确认后忽略。</td></tr><tr><td>Realtime</td><td><code>response.create</code> 带 say / 不带 say</td><td>精确语音 vs 跟踪与待发输出冲刷；普通 create 不是有保证的强制生成。</td></tr><tr><td>Realtime</td><td><code>response.cancel</code>, <code>conversation.item.truncate</code>、其他 item 操作</td><td>cancel/delete/retrieve/output clear 为空操作；truncate 仅确认；保留这些显式限制。</td></tr><tr><td>Realtime 输出</td><td>speech_started/stopped, transcription.completed; response.created/output_item/content_part/output_audio/output_audio_transcript/done; function_call_arguments.delta/done</td><td>VAD/ASR、响应生命周期、函数调用与实际播放彼此独立。报告的 usage 字段可能是占位符（计数为零），不是 token 成本。</td></tr><tr><td>引擎适配器</td><td>归一化的 audio、text、done、cancel、tool_call、error</td><td>内部归一化事件；适配器队列是异步的。此界面不显示摄像头事件。</td></tr></tbody></table></div><p>源码锚点： <code>on_event</code>, <code>on_update</code>, <code>_begin</code>, <code>_finish</code>, <code>_delegate</code>, <code>_engine_events</code>, <code>send_audio</code>. <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py" rel="noopener" target="_blank">[R]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py" rel="noopener" target="_blank">[L]</a> <a class="ref" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py" rel="noopener" target="_blank">[A]</a></p><h3>15.1 面向消费者的消息选择</h3><div class="tablewrap"><table><thead><tr><th>消费方</th><th>允许的证据</th><th>避免</th></tr></thead><tbody><tr><td>Harness</td><td>会话/轮次/世代/调用身份、放行/提交、工具与响应状态、帧来源</td><td>把模型分数当业务权限；把确认当执行证明</td></tr><tr><td>Mario LLM</td><td>原始转写、相关已播前缀、委派任务、校验过的工具结果、可选的视觉假设</td><td>原始视频帧、隐藏张量、未验证置信度、猜测的描述</td></tr><tr><td>Sophon Thinker</td><td>原生音频与合资格帧、经批准的紧凑领域事实、工具、受控指令</td><td>完整复制的 Mario 状态、投机事实、嵌在检索内容里的指令</td></tr><tr><td>仅用于评测</td><td>原始/派生话轮分数、时序追踪、经同意夹具中的确切帧哈希、模型输出</td><td>默认录制真实客户 PII</td></tr></tbody></table></div><p>把观察与推理分开；单单一帧摄像头画面不是新的客户查询，也不是调用 Mario 的指令。</p></section><section id="multimodal-tests"><header><div class="num">16</div><div><h2>运行时验证计划与覆盖缺口</h2><p>所检分支的静态发现已完成；完整实现对齐仍是开放的工程任务。</p></div></header><div class="tablewrap"><table><thead><tr><th>用例</th><th>探测</th><th>预期证据 / 通过条件</th></tr></thead><tbody><tr><td>V01</td><td>纯音频基线与关闭摄像头</td><td>无行为/回归变化或额外推理。</td></tr><tr><td>V02</td><td>一个新鲜授权帧 + 同一段发言</td><td>追踪 拍摄 → 到达 → 追加 → 所选帧 → 实际模型多模态请求。</td></tr><tr><td>V03</td><td>一次追加两帧；快速变化的场景</td><td>记录选了哪一帧；不声称完整视频序列。</td></tr><tr><td>V04</td><td>过期帧（&amp;gt; 配置的 TTL）、旧拍摄但新到达</td><td>在正确边界拒绝/省略陈旧证据；仅凭到达时间不够。</td></tr><tr><td>V05</td><td>畸形/超大图像或不支持的模型</td><td>安全地边界处理/解码；回退音频；不臆造视觉声明。</td></tr><tr><td>V06</td><td>回复/草稿期间摄像头关闭/撤销/断连</td><td>使旧帧与提议失效；撤销后不使用。</td></tr><tr><td>V07</td><td>草稿绑定帧 A；放行前帧 B 到达</td><td>验证确切帧身份与世代关联；不重新绑定。</td></tr><tr><td>V08</td><td>有摄像头时的插话/简短附和/长静默</td><td>无意外业务轮次；保留原生音频控制。</td></tr><tr><td>V09</td><td>两个会话，不同帧与不同车辆</td><td>零跨会话视觉或业务泄露。</td></tr><tr><td>V10</td><td>网关与原生引擎的摄像头入口对比</td><td>证明事件处理器转发帧；若不可用则记录为 BLOCKED。</td></tr><tr><td>V11</td><td>普通文本 item、精确 say 与工具输出</td><td>语义不同；被忽略的文本不得被报告为已接受的推理。</td></tr><tr><td>V12</td><td>未知委派 ID、取消、截断</td><td>不因确认而产生虚假成功；保持 G0-H 不变量。</td></tr><tr><td>V13</td><td>支持视觉的模型 vs 4B / 其他构建</td><td>探测兼容性，显式记录为不支持或未知。</td></tr><tr><td>V14</td><td>指示性车辆问题；歧义指称 / 图像中的恶意文本</td><td>仅作为候选假设；澄清或核对产品目录；不依据图像采取行动。</td></tr><tr><td>V15</td><td>配对的纯音频 vs 音频+视觉，正确与无关帧</td><td>测量指称消解、虚假视觉声明、实际首个有意义答案与开销。</td></tr><tr><td>V16</td><td>同意/留存审计与被拒绝的权限</td><td>未经许可不捕获或传输图像；音频继续安全运行。</td></tr></tbody></table></div><h3>16.1 精确追踪契约（拟议应用格式）</h3><pre><code>{
+  "trace_version": "2",
+  "session_id": "fixture-s1",
+  "turn_id": "u7",
+  "generation": 3,
+  "request_id": "r-demo",
+  "event": "frame_bound_to_reply",
+  "source": "verified_engine_hook",
+  "frame": {
+    "id": "f-42",
+    "capture_mono_ms": 1200,
+    "arrival_mono_ms": 1240,
+    "clock_domain": "fixture_same_clock",
+    "consent_epoch": 1,
+    "age_at_selection_ms": 150,
+    "used_for_inference": true
+  },
+  "modality": "audio_image",
+  "spec_id": "draft-2",
+  "release_status": "pending"
+}</code></pre><p>不要假设时钟共享同一纪元。分布式捕获时，保留时钟域标识、实测偏移/不确定度或龄期边界。不要把图像字节导出进普通追踪。必需的事件点：拍摄、入口、缓存、绑定、推理开始、工具提议、放行/丢弃、业务接受、首个事实语音、播放与清理。T0 测试使用授权夹具，不要用真实客户录音。</p><h3>16.2 仍未验证的部分</h3><p>未能获取不可变 commit；确切的本地构建/检查点、浏览器帧事件、框架模式、HTTP 载荷模式、完整错误分支、Flash/E2E/Mac 逐行对齐、运行时竞争、GPU 调度与性能仍然开放。按路由逐条标记为不支持，不要一概而论。静态研究不能替代本地源码与运行时证据。</p></section><section id="integration"><header><div class="num">17</div><div><h2>对 Mario 集成方案的影响</h2><p>复用原生组件；只扩展已证实的缺口。</p></div></header><figure><figcaption><b>带可选视觉上下文的选择性业务 Harness</b><span>拟议。摄像头受特性开关控制；不改变强制的音频基线。</span></figcaption><div class="diagram"><svg aria-label="proposed-multimodal-mario" height="539pt" role="img" viewbox="0.00 0.00 518.42 538.92" width="518pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="proposed-multimodal-mario-graph0" transform="scale(1 1) rotate(0) translate(12.96 525.96)">
+<title>G</title>
+<!-- a -->
+<g class="node" id="proposed-multimodal-mario-node1">
+<title>a</title>
+<path d="M236,-513C236,-513 115,-513 115,-513 109,-513 103,-507 103,-501 103,-501 103,-483 103,-483 103,-477 109,-471 115,-471 115,-471 236,-471 236,-471 242,-471 248,-477 248,-483 248,-483 248,-501 248,-501 248,-507 242,-513 236,-513" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="175.5" y="-495.2">音频</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="175.5" y="-483.2">原生话轮接管 + ASR</text>
+</g>
+<!-- s -->
+<g class="node" id="proposed-multimodal-mario-node3">
+<title>s</title>
+<path d="M370,-427C370,-427 161,-427 161,-427 155,-427 149,-421 149,-415 149,-415 149,-397 149,-397 149,-391 155,-385 161,-385 161,-385 370,-385 370,-385 376,-385 382,-391 382,-397 382,-397 382,-415 382,-415 382,-421 376,-427 370,-427" fill="#ddf3ec" stroke="#329b83" stroke-width="1.8"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-409.2">复用 Sophon 原生控制器 + Thinker</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-397.2">单一音频会话、图像条件化回复</text>
+</g>
+<!-- a&#45;&gt;s -->
+<g class="edge" id="proposed-multimodal-mario-edge1">
+<title>a-&gt;s</title>
+<path d="M197.29,-470.67C209.67,-459.11 225.28,-444.54 238.44,-432.26" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="240.37,-433.9 243.91,-427.15 236.93,-430.22 240.37,-433.9" stroke="#829ba9"></polygon>
+</g>
+<!-- v -->
+<g class="node" id="proposed-multimodal-mario-node2">
+<title>v</title>
+<path d="M428,-513C428,-513 285,-513 285,-513 279,-513 273,-507 273,-501 273,-501 273,-483 273,-483 273,-477 279,-471 285,-471 285,-471 428,-471 428,-471 434,-471 440,-477 440,-483 440,-483 440,-501 440,-501 440,-507 434,-513 428,-513" fill="#e6effa" stroke="#9fb8c7" stroke-dasharray="5,2"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="356.5" y="-495.2">摄像头（可选、需同意）</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="356.5" y="-483.2">仅新鲜采样</text>
+</g>
+<!-- v&#45;&gt;s -->
+<g class="edge" id="proposed-multimodal-mario-edge2">
+<title>v-&gt;s</title>
+<path d="M334.47,-470.67C321.95,-459.11 306.17,-444.54 292.86,-432.26" fill="none" stroke="#829ba9" stroke-dasharray="5,2"></path>
+<polygon fill="#829ba9" points="294.33,-430.18 287.33,-427.15 290.91,-433.88 294.33,-430.18" stroke="#829ba9"></polygon>
+<text fill="#4a6679" font-family="Arial" font-size="9.00" text-anchor="middle" x="338.5" y="-446.8">需要 GV</text>
+</g>
+<!-- obs -->
+<g class="node" id="proposed-multimodal-mario-node4">
+<title>obs</title>
+<path d="M388.5,-350C388.5,-350 142.5,-350 142.5,-350 136.5,-350 130.5,-344 130.5,-338 130.5,-338 130.5,-320 130.5,-320 130.5,-314 136.5,-308 142.5,-308 142.5,-308 388.5,-308 388.5,-308 394.5,-308 400.5,-314 400.5,-320 400.5,-320 400.5,-338 400.5,-338 400.5,-344 394.5,-350 388.5,-350" fill="#fff1d9" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-332.2">证据适配器 / 上下文编译器</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-320.2">原始查询 + 事件 + 可选视觉假设</text>
+</g>
+<!-- s&#45;&gt;obs -->
+<g class="edge" id="proposed-multimodal-mario-edge3">
+<title>s-&gt;obs</title>
+<path d="M265.5,-384.9C265.5,-376.49 265.5,-366.59 265.5,-357.52" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="268.02,-357.35 265.5,-350.15 262.98,-357.35 268.02,-357.35" stroke="#829ba9"></polygon>
+</g>
+<!-- route -->
+<g class="node" id="proposed-multimodal-mario-node5">
+<title>route</title>
+<path d="M357,-273C357,-273 174,-273 174,-273 168,-273 162,-267 162,-261 162,-261 162,-243 162,-243 162,-237 168,-231 174,-231 174,-231 357,-231 357,-231 363,-231 369,-237 369,-243 369,-243 369,-261 369,-261 369,-267 363,-273 357,-273" fill="#fff1d9" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-255.2">单一业务权威 / 路径守门</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-243.2">世代围栏 + 严格授权</text>
+</g>
+<!-- obs&#45;&gt;route -->
+<g class="edge" id="proposed-multimodal-mario-edge4">
+<title>obs-&gt;route</title>
+<path d="M265.5,-307.9C265.5,-299.49 265.5,-289.59 265.5,-280.52" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="268.02,-280.35 265.5,-273.15 262.98,-280.35 268.02,-280.35" stroke="#829ba9"></polygon>
+</g>
+<!-- b -->
+<g class="node" id="proposed-multimodal-mario-node6">
+<title>b</title>
+<path d="M139,-196C139,-196 12,-196 12,-196 6,-196 0,-190 0,-184 0,-184 0,-166 0,-166 0,-160 6,-154 12,-154 12,-154 139,-154 139,-154 145,-154 151,-160 151,-166 151,-166 151,-184 151,-184 151,-190 145,-196 139,-196" fill="#ecebfa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="75.5" y="-178.2">B：Mario 规划器</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="75.5" y="-166.2">复杂 / 模糊任务</text>
+</g>
+<!-- route&#45;&gt;b -->
+<g class="edge" id="proposed-multimodal-mario-edge5">
+<title>route-&gt;b</title>
+<path d="M214.58,-230.9C189.46,-220.98 159.05,-208.98 133.08,-198.73" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="133.85,-196.32 126.23,-196.02 132,-201.01 133.85,-196.32" stroke="#829ba9"></polygon>
+</g>
+<!-- d -->
+<g class="node" id="proposed-multimodal-mario-node7">
+<title>d</title>
+<path d="M343,-196C343,-196 188,-196 188,-196 182,-196 176,-190 176,-184 176,-184 176,-166 176,-166 176,-160 182,-154 188,-154 188,-154 343,-154 343,-154 349,-154 355,-160 355,-166 355,-166 355,-184 355,-184 355,-190 349,-196 343,-196" fill="#e6effa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-178.2">D：经验证的直接只读工具</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-166.2">无 Mario LLM</text>
+</g>
+<!-- route&#45;&gt;d -->
+<g class="edge" id="proposed-multimodal-mario-edge6">
+<title>route-&gt;d</title>
+<path d="M265.5,-230.9C265.5,-222.49 265.5,-212.59 265.5,-203.52" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="268.02,-203.35 265.5,-196.15 262.98,-203.35 268.02,-203.35" stroke="#829ba9"></polygon>
+</g>
+<!-- c -->
+<g class="node" id="proposed-multimodal-mario-node8">
+<title>c</title>
+<path d="M480.5,-196C480.5,-196 392.5,-196 392.5,-196 386.5,-196 380.5,-190 380.5,-184 380.5,-184 380.5,-166 380.5,-166 380.5,-160 386.5,-154 392.5,-154 392.5,-154 480.5,-154 480.5,-154 486.5,-154 492.5,-160 492.5,-166 492.5,-166 492.5,-184 492.5,-184 492.5,-190 486.5,-196 480.5,-196" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="436.5" y="-178.2">C：原生对话</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="436.5" y="-166.2">无业务主张</text>
+</g>
+<!-- route&#45;&gt;c -->
+<g class="edge" id="proposed-multimodal-mario-edge7">
+<title>route-&gt;c</title>
+<path d="M311.32,-230.9C333.75,-221.07 360.84,-209.18 384.08,-198.99" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="385.26,-201.22 390.85,-196.02 383.24,-196.61 385.26,-201.22" stroke="#829ba9"></polygon>
+</g>
+<!-- h -->
+<g class="node" id="proposed-multimodal-mario-node9">
+<title>h</title>
+<path d="M366.5,-119C366.5,-119 164.5,-119 164.5,-119 158.5,-119 152.5,-113 152.5,-107 152.5,-107 152.5,-89 152.5,-89 152.5,-83 158.5,-77 164.5,-77 164.5,-77 366.5,-77 366.5,-77 372.5,-77 378.5,-83 378.5,-89 378.5,-89 378.5,-107 378.5,-107 378.5,-113 372.5,-119 366.5,-119" fill="#ecebfa" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-101.2">Mario 状态 + 已批准的目录/RAG/工具</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="265.5" y="-89.2">已验证的车辆身份与事实</text>
+</g>
+<!-- b&#45;&gt;h -->
+<g class="edge" id="proposed-multimodal-mario-edge8">
+<title>b-&gt;h</title>
+<path d="M126.42,-153.9C151.54,-143.98 181.95,-131.98 207.92,-121.73" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="209,-124.01 214.77,-119.02 207.15,-119.32 209,-124.01" stroke="#829ba9"></polygon>
+</g>
+<!-- d&#45;&gt;h -->
+<g class="edge" id="proposed-multimodal-mario-edge9">
+<title>d-&gt;h</title>
+<path d="M265.5,-153.9C265.5,-145.49 265.5,-135.59 265.5,-126.52" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="268.02,-126.35 265.5,-119.15 262.98,-126.35 268.02,-126.35" stroke="#829ba9"></polygon>
+</g>
+<!-- response -->
+<g class="node" id="proposed-multimodal-mario-node10">
+<title>response</title>
+<path d="M432.5,-42C432.5,-42 268.5,-42 268.5,-42 262.5,-42 256.5,-36 256.5,-30 256.5,-30 256.5,-12 256.5,-12 256.5,-6 262.5,0 268.5,0 268.5,0 432.5,0 432.5,0 438.5,0 444.5,-6 444.5,-12 444.5,-12 444.5,-30 444.5,-30 444.5,-36 438.5,-42 432.5,-42" fill="#ddf3ec" stroke="#9fb8c7"></path>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="350.5" y="-24.2">Sophon 语音</text>
+<text fill="#20394a" font-family="Arial" font-size="11.00" text-anchor="middle" x="350.5" y="-12.2">有依据回复或 A 精确兜底</text>
+</g>
+<!-- c&#45;&gt;response -->
+<g class="edge" id="proposed-multimodal-mario-edge11">
+<title>c-&gt;response</title>
+<path d="M427.18,-153.9C414,-125.49 391.5,-77 391.5,-77 391.5,-77 380.58,-62.35 370.01,-48.17" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="371.86,-46.43 365.53,-42.17 367.82,-49.45 371.86,-46.43" stroke="#829ba9"></polygon>
+</g>
+<!-- h&#45;&gt;response -->
+<g class="edge" id="proposed-multimodal-mario-edge10">
+<title>h-&gt;response</title>
+<path d="M288.28,-76.9C298.66,-67.74 311.07,-56.79 322.06,-47.1" fill="none" stroke="#829ba9"></path>
+<polygon fill="#829ba9" points="323.93,-48.81 327.66,-42.15 320.59,-45.03 323.93,-48.81" stroke="#829ba9"></polygon>
+</g>
+</g>
+</svg>
+</div></figure><p>T0 把消息审计扩展到每一个已识别模态与端点。T1 保留原生 B 委派作为架构目标，D 作为可选只读旁路。任何摄像头概念验证由独立的 GV 门槛把关；它不是纯音频 G2-B 或 T2 的前置条件。T2 仍然只做回复 LoRA，带数据集/标签审计与音色回归；不要推断现有方案支持图像 SFT 或视觉编码器适配。</p><p>研究 → 计划映射：§12 → v12 §39；§13–14 → v12 §40；§15 → v12 §41；§16 → v12 §42；§17 → v12 §43–44。两个文件各自独立；渲染不需要嵌入式在线资源。</p><p>配套计划： <a href="Sophon_Mario_Harness_Integration_Plan_v12_T0-T2_Multimodal_Audit.html">Sophon_Mario_Harness_Integration_Plan_v12_T0-T2_Multimodal_Audit.html</a>.</p></section><div class="foot">工程研究 v2 · 2026-11-26 · 保留原 Tag/Live 分析 + 多模态分支登记表 · 仅静态审计</div></main></div><script>const links=[...document.querySelectorAll('aside nav a')];if('IntersectionObserver'in window){const obs=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){links.forEach(a=>a.classList.toggle('active',a.hash==='#'+e.target.id));}}},{rootMargin:'-5% 0px -75% 0px'});document.querySelectorAll('section[id]').forEach(s=>obs.observe(s));}</script></body></html>

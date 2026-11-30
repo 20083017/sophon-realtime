@@ -1,4 +1,52 @@
 
+
+
+Run this **from the same server used for testing**:
+
+### 1. Check whether the service is reachable
+```bash
+curl -vk --connect-timeout 5 --max-time 10 \
+  https://81.70.134.163:8780/v1/live/sessions
+```
+
+Any HTTP response—even `400` or `404`—shows that the TCP/TLS endpoint is reachable. **`Connection refused` means the connection is rejected before HTTP or WebSocket processing.**
+
+### 2. Test the WebSocket handshake
+```bash
+curl -ki --http1.1 --connect-timeout 5 --max-time 10 \
+  -H "Connection: Upgrade" \
+  -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" \
+  -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  https://81.70.134.163:8780/v1/live/sessions
+```
+
+Expected successful handshake:
+```text
+HTTP/1.1 101 Switching Protocols
+```
+
+For the Realtime endpoint we used for the ASR diagnostic, replace `/v1/live/sessions` with `/v1/realtime`.
+
+**Notes:**
+- `-k` skips certificate verification for your explicitly authorized test environment.
+- A timeout **after receiving `101`** can simply mean the WebSocket remained open.
+- These commands test connectivity/handshake, **not audio inference**.
+- The latest checks found port **8780 refusing connections from both the test server and Windows**.
+- In Windows PowerShell, use `curl.exe` instead of `curl` and put the command on one line.
+
+
+
+
+
+
+
+
+
+
+
+
+
  curl --silent --show-error --include \
 >   --connect-timeout 5 --max-time 30 \
 >   'http://10.1.120.60:9193/v1/chat/completions' \
