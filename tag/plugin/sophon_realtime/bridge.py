@@ -16,12 +16,19 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from vllm.logger import init_logger
+
+from .logging_utils import Context, configure
+
+logger = init_logger("vllm_omni.sophon_realtime.bridge")
+configure(logger)
 
 PORT = int(os.environ.get("SOPHON_BRIDGE_PORT", "0") or 0)
 
 
 class Bridge:
     def __init__(self, on_result, on_say=None, *, on_control=None):
+        self._diag = Context(logger, "tag_bridge", mapping="unbound")
         self.on_result = on_result                 # (key, call_id, output, speak) -> bool
         self.on_control = on_control             # server-only opt-in; never a global anonymous control
         self.on_say = on_say                       # (key, text) -> bool
@@ -82,6 +89,7 @@ class Bridge:
         finally:
             handler.connection.settimeout(previous)
         code, result = self.on_control(p[2], command)
+        self._diag.once("control_http", reason="accepted" if code == 200 else "rejected", status_code=code)
         handler._send(code, result)
         return True
 
@@ -125,7 +133,9 @@ class Bridge:
                     return self._send(200 if ok else 404, {"ok": ok})
                 self._send(404, {"error": "not found"})
 
+        self._diag.event("bridge_start", "start", "attempt")
         self._srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+        self._diag.event("bridge_start", "terminal", "ready")
         threading.Thread(target=self._srv.serve_forever, daemon=True, name="sophon-bridge").start()
 
     def push(self, key, ev):

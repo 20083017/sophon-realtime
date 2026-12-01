@@ -28,8 +28,10 @@ from websockets.datastructures import Headers
 
 from .adapters import VllmOmniAdapter
 from .realtime import RealtimeSession
+from .logging_utils import Context, Output, configure, emit
 
 log = logging.getLogger("sophon_live")
+configure(log)
 
 QUERY_VERSION = "query_evidence_v1"
 QUERY_SOURCES = 8
@@ -151,6 +153,7 @@ class LiveSession:
     def __init__(self, ws, args, asr, asr_lock):
         self.ws, self.args, self.asr, self.asr_lock = ws, args, asr, asr_lock
         self.id = "sess_" + uuid.uuid4().hex[:24]
+        self._diag = Context(log, "gateway", gateway_session=self.id)
         self.rate = 16000
         self.lang = "zh"
         self.instructions = ""
@@ -170,6 +173,8 @@ class LiveSession:
         self.tasks: list = []
         self.bi_rem = np.zeros(0, np.float32)          # barge-in VAD: 20 ms frame remainder
         self.bi_noise = 0.003; self.bi_voiced = 0; self.bi_gap = 0
+        self._bi_logging = False
+        self._send_buf_owner = None
         self.model = "gpt-live-1"
         self.last_text = ""
         self.last_voice_t = 0.0                        # when the assistant's voice was last heard (model-mode updates)
@@ -266,6 +271,7 @@ class LiveSession:
         try:
             await self.ws.send(json.dumps(ev, ensure_ascii=False))
         except websockets.ConnectionClosed:
+            self._diag.once("send", reason="send_failure", playback="unknown")
             self.closed = True
 
     async def error(self, code: str, message: str, **kw) -> None:
@@ -320,8 +326,9 @@ class LiveSession:
             await self.engine.start(instructions=self._sys(), voice=os.environ.get(f"SOPHON_LIVE_VOICE_{voice.upper()}", DEFAULT_VOICE),
                                     lang=self.lang, tools=tools, history=hist)
         except Exception as e:  # noqa: BLE001
-            log.exception("engine start failed")
+            self._diag.event("session_open", "terminal", "failed", reason="transport", exception_type=type(e).__name__)
             await self.error("server_error", f"engine unavailable: {e}"); return False
+        self._diag.bind(native_session=getattr(self.engine, "_native_session_id", None))
         self.started = True
         started_event = {"type": "session.started", "session": {
             "id": self.id, "object": "live.session", "model": self.model, "status": "active", "expires_at": int(time.time()) + 7200,
@@ -329,8 +336,7 @@ class LiveSession:
         if self.query_evidence:
             started_event["session"]["query_evidence"] = self.query_evidence
         await self.send(started_event)
-        log.info("session %s started lang=%s rate=%d instructions=%d chars history=%d delegation=%s", self.id, self.lang, rate,
-                 len(self.instructions), len(hist), delegation.get("type"))
+        self._diag.event("session_open", "terminal", "confirmed", rate=rate, has_instructions=bool(self.instructions), has_history=bool(hist), has_tools=bool(tools), mapping="exact" if getattr(self.engine, "_native_session_id", None) else "unbound")
         self.tasks = [asyncio.create_task(self._pump()), asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
         return True
 
@@ -378,7 +384,7 @@ class LiveSession:
                 await self.send({"type": "session.commentary.appended", "start_ms": self.timeline_ms, "end_ms": self.timeline_ms, "client_event_id": ev.get("event_id")})
             d = self.deleg.get(did) if did else None
             if d is None:
-                log.warning("%s with unknown delegation_id=%s is accepted but has no effect", t, did); return
+                self._diag.once("delegation_result", reason="not_registered", delegation_id=did); return
             d["chunks"].append((kind, content))
             if d.get("timer"):
                 d["timer"].cancel()
@@ -431,7 +437,7 @@ class LiveSession:
         out = UPDATE_FMT[self.lang].format(t=time.monotonic() - d["t0"], gap=gap_s, body=body, last=(self.last_said or "")[-80:])
         d["posted_any"] = True
         ok = await self.engine.tool_result(d["call_id"], out, speak=True)
-        log.info("delegation %s -> update posted ok=%s (%d commentary chars, %d thinking chars)", did, ok, len(com), len(thk))
+        self._diag.event("delegation_update", "terminal", "accepted" if ok else "not_accepted", delegation_id=did, text_chars=len(com) + len(thk))
 
     async def _idle_update(self, did: str) -> None:
         d = self.deleg.get(did)
@@ -477,10 +483,10 @@ class LiveSession:
             if d.get("short_timer") is not None:
                 d["short_timer"].cancel()
             d["short_timer"] = asyncio.get_running_loop().call_later(SHORT_WAIT_S, lambda: self._spawn(self._short_done(did)))
-            log.info("delegation %s: short commentary held (%d chars)", did, len(com))
+            self._diag.once("delegation_update", reason="held", delegation_id=did, text_chars=len(com))
         else:
             held.extend(chunks)
-            log.info("delegation %s: thinking held, backend still working (%d chars)", did, sum(len(c) for _, c in chunks))
+            self._diag.once("delegation_update", reason="not_ready", delegation_id=did)
 
     async def _merged(self, did: str) -> None:
         d = self.deleg.get(did)
@@ -530,7 +536,7 @@ class LiveSession:
         else:
             out = "\n\n".join(x for x in (fmt_c.format(c=com) if com else "", fmt_t.format(c=thk) if thk else "") if x)
         ok = await self.engine.tool_result(d["call_id"], out, speak=True)
-        log.info("delegation %s -> %s posted ok=%s (%d commentary chars, %d thinking chars)", did, "progress" if progress else "result", ok, len(com), len(thk))
+        self._diag.event("delegation_result", "terminal", "accepted" if ok else "not_accepted", delegation_id=did, call_id=d.get("call_id"), text_chars=len(com) + len(thk))
 
     # ------------------------------------------------------------- input transcript
     def _user(self, a: np.ndarray, *, client_samples=None) -> None:
@@ -636,6 +642,7 @@ class LiveSession:
         try:
             if record["status"] == "pending":
                 async with self.asr_lock:
+                    self._diag.event("asr_request", "start", "attempt", debug=True, input_item=record["source"]["source_id"], model_role="asr", audio_samples=a.size, rate=16000)
                     work = self._spawn(asyncio.to_thread(self.asr, a))
                     self._asr_workers.add(work)
                     work.add_done_callback(self._asr_workers.discard)
@@ -672,6 +679,8 @@ class LiveSession:
             # No provider detail/customer text in ordinary logs.
             record.update(status="failed", text="", piece_count=0, text_sha256=hashlib.sha256(b"").hexdigest())
         finally:
+            self._diag.event("asr_request", "terminal", record["status"], input_item=record["source"]["source_id"],
+                             model_role="asr", text_chars=len(record["text"]), native_stop="unverified" if record["status"] == "cancelled" else None)
             if not self.closed:
                 await self.send({"type": "session.input_transcript.completed",
                                  "query_evidence": self._query_envelope(**self._source_result(record))})
@@ -732,7 +741,7 @@ class LiveSession:
         if len(json.dumps(event, ensure_ascii=False).encode("utf-8")) > QUERY_BYTES - 128:
             snapshot.update(status="unavailable", query=None, sources=[])
         await self.send(event)
-        log.info("session %s delegation %s query_status=%s sources=%d", self.id, did, snapshot["status"], len(ids))
+        self._diag.event("delegation", "output", "created", delegation_id=did, call_id=call, count=len(ids), reason="no_query" if not text else "binding")
 
     def _playing(self) -> bool:
         return bool(self.play) or self.play_buf.size > 0
@@ -750,17 +759,28 @@ class LiveSession:
             else:
                 self.bi_noise = 0.95 * self.bi_noise + 0.05 * r if r < self.bi_noise * 3 else self.bi_noise
                 self.bi_gap += 20
-                if self.bi_gap >= 120: self.bi_voiced = 0
+                if self.bi_gap >= 120:
+                    if self._bi_logging:
+                        self._diag.event("vad_stop", detector="energy", silence_ms=self.bi_gap)
+                        self._bi_logging = False
+                    self.bi_voiced = 0
+            if self.bi_voiced >= BARGE_MS and not self._bi_logging:
+                self._bi_logging = True
+                self._diag.event("vad_start", detector="energy", threshold=thr, speech_ms=self.bi_voiced,
+                                 owner_id=self.cur_rid, reason="gateway_vad", native_stop="unverified", playback="unknown")
             if self.bi_voiced >= BARGE_MS and (self._playing() or (self.mario is not None and self.mario.busy)):
                 self.bi_voiced = 0
                 self._drop_playback("barge-in (gateway VAD)")
 
     def _drop_playback(self, why: str) -> None:
         self._invalidate_mario()
+        for r in self.resp.values():
+            if r.get("_send_log") is not None: r["_send_log"].finish("cancelled")
         self.play.clear(); self.play_buf = np.zeros(0, np.int16)
+        self._send_buf_owner = None
         for r in self.resp.values():
             r["text"] = r["text"][: r["released"]]; r["done"] = True; r["dropped"] = True
-        log.info("session %s %s: playback dropped", self.id, why)
+        self._diag.event("playback_discard", "terminal", "local_only", owner_id=self.cur_rid, native_stop="unverified", native_drain="unsupported", playback="unknown")
 
     def _cut_user(self) -> asyncio.Task | None:
         """Close the user's segment (a reply or a delegation just started) and transcribe it."""
@@ -784,16 +804,21 @@ class LiveSession:
     async def _asr(self, a, start, end) -> None:
         try:
             async with self.asr_lock:
+                self._diag.event("asr_request", "start", "attempt", debug=True, model_role="asr", audio_samples=a.size, rate=16000)
                 text = await asyncio.to_thread(self.asr, a)
+        except asyncio.CancelledError:
+            self._diag.event("asr_request", "terminal", "cancelled", model_role="asr", native_stop="unverified")
+            raise
         except Exception:  # noqa: BLE001
-            log.exception("asr failed"); return
+            self._diag.event("asr_request", "terminal", "failed", model_role="asr", reason="unavailable"); return
+        self._diag.event("asr_request", "terminal", "completed", model_role="asr", text_chars=len(text))
         pieces = split_pieces(text)
         if not pieces:
             return
         step = max(1, (end - start) // len(pieces))
         for i, p in enumerate(pieces):
             await self.send({"type": "session.input_transcript.delta", "delta": p, "start_ms": start + i * step, "end_ms": start + (i + 1) * step})
-        log.info("session %s user: %s", self.id, text)
+        self._diag.event("asr_transcript", "output", "disconnected" if self.closed else "published", model_role="asr", text_chars=len(text), count=len(pieces))
 
     # ------------------------------------------------------------- engine events
     async def _engine_events(self) -> None:
@@ -810,9 +835,10 @@ class LiveSession:
                         self._query_unbound.clear()
                     prev = self.last_text.rstrip()
                     lead = ("。" if self.lang == "zh" else ". ") if prev and prev[-1] not in "。！？.!?，,～…" else ""
-                    self.resp[rid] = {"text": lead, "released": 0, "audio_s": 0.0, "played_s": 0.0, "start_ms": None, "done": False, "asr": task}
+                    self.resp[rid] = {"text": lead, "released": 0, "audio_s": 0.0, "played_s": 0.0, "start_ms": None, "done": False, "asr": task, "_native_rid": e.get("rid")}
                 r = self.resp[rid]
                 if r.get("dropped"):
+                    self._diag.once("stale_output", reason="retired", native_request=rid)
                     continue
                 if t == "audio":
                     x = resample(e["pcm"], e["sr"], self.rate)
@@ -833,12 +859,12 @@ class LiveSession:
                 self._drop_playback("barge-in (engine)")
             elif t == "tool_call":
                 if e.get("name") != "delegate":
-                    log.warning("ignoring call to unknown tool %s", e.get("name")); continue
+                    self._diag.once("tool_proposal", reason="binding", call_id=e.get("call_id")); continue
                 if self.query_evidence and e.get("call_id") not in self._query_calls:
                     e = dict(e, _query_boundary=self._capture_query())
                 self._spawn(self._delegate(e))           # never block the audio path while the transcript finishes
             elif t == "error":
-                log.warning("session %s engine: %s", self.id, e.get("message"))
+                self._diag.once("engine_error", reason="native_error")
                 if "closed" in (e.get("message") or ""):
                     await self.error("server_error", "engine connection lost"); await self.close("server_error"); return
 
@@ -876,9 +902,9 @@ class LiveSession:
         if self.mario is not None:
             epoch = self.mario.submit(event, turn_id="turn_" + str(turn))
             self.deleg[did]["mario_epoch"] = epoch
-            log.info("session %s delegation %s isolated Mario scheduled", self.id, did)
+            self._diag.event("delegation", "start", "scheduled", delegation_id=did, call_id=e.get("call_id"), epoch=epoch)
         else:
-            log.info("session %s delegation %s task=%r", self.id, did, what)
+            self._diag.event("delegation", "output", "created", delegation_id=did, call_id=e.get("call_id"))
 
     # ------------------------------------------------------------- output pump (continuous, real time)
     async def _pump(self) -> None:
@@ -891,19 +917,36 @@ class LiveSession:
                 if idle and self.play:                          # instead of waiting for the next 100 ms tick
                     t_next = time.monotonic(); break
                 await asyncio.sleep(min(0.01, max(0.0, t_next - time.monotonic())))
+            # Diagnostic contribution counts only; leave the legacy playback clock/ordering untouched.
+            send_counts = {self._send_buf_owner: min(n, self.play_buf.size)} if self.play_buf.size else {}
             while self.play_buf.size < n and self.play:
                 x, rid = self.play.popleft()
+                contribution = min(x.size, n - self.play_buf.size)
+                if rid in send_counts or len(send_counts) < 256:
+                    send_counts[rid] = send_counts.get(rid, 0) + contribution
+                else:
+                    self._diag.once("send_binding", reason="capacity", mapping="unbound")
+                self._send_buf_owner = rid
                 r = self.resp.get(rid)
                 if r is not None and r["start_ms"] is None:
                     r["start_ms"] = self.timeline_ms
                 self.play_buf = np.concatenate([self.play_buf, x]) if self.play_buf.size else x
                 self._play_rid = rid
             frame = self.play_buf[:n]; self.play_buf = self.play_buf[n:]
+            if not self.play_buf.size: self._send_buf_owner = None
             voiced = frame.size
             idle = voiced == 0 and not self.play
             if frame.size < n:
                 frame = np.concatenate([frame, np.zeros(n - frame.size, np.int16)])
             await self.send({"type": "session.output_audio.delta", "delta": base64.b64encode(frame.tobytes()).decode()})
+            if voiced and not self.closed:
+                for sent_rid, count in send_counts.items():
+                    r = self.resp.get(sent_rid)
+                    if r is not None and count:
+                        if r.get("_send_log") is None:
+                            r["_send_log"] = Output(self._diag, operation="gateway_send", native_request=r.get("_native_rid"),
+                                                    owner_id=sent_rid, mapping="exact" if r.get("_native_rid") else "local_owner")
+                        r["_send_log"].chunk("audio", samples=count, rate=self.rate, byte_count=count * 2)
             if voiced:
                 self.last_voice_t = time.monotonic()
                 r = self.resp.get(getattr(self, "_play_rid", None))
@@ -917,6 +960,7 @@ class LiveSession:
         for rid, r in list(self.resp.items()):
             if r["start_ms"] is None or r["released"] >= len(r["text"]):
                 if r["done"] and r["start_ms"] is not None and r["released"] >= len(r["text"]) and not self.play and self.play_buf.size == 0:
+                    if r.get("_send_log") is not None: r["_send_log"].finish("completed")
                     self.resp.pop(rid, None)
                 continue
             if r.get("asr") is not None and not r["asr"].done():
@@ -932,6 +976,7 @@ class LiveSession:
                 chunk = r["text"][r["released"]:upto]; r["released"] = upto
                 for p in split_pieces(chunk):
                     await self.send({"type": "session.output_transcript.delta", "delta": p, "start_ms": self.timeline_ms, "end_ms": self.timeline_ms + FRAME_MS})
+                    if not self.closed and r.get("_send_log") is not None: r["_send_log"].chunk("text", count=len(p))
 
     async def _idle_feed(self) -> None:
         """The engine needs a steady input stream to notice silence (turn end, tool follow-ups): pad with silence when the client goes quiet."""
@@ -943,6 +988,8 @@ class LiveSession:
                 await self.engine.send_audio(z)
 
     async def _finish_close(self, reason, caller):
+        for r in self.resp.values():
+            if r.get("_send_log") is not None: r["_send_log"].finish("disconnected")
         for d in self.deleg.values():
             self._retire_deleg(d)
         tasks = set(self.tasks) | self._owned
@@ -973,7 +1020,7 @@ class LiveSession:
                 pass
             if self.engine is not None:
                 await self.engine.close()
-        log.info("session %s closed (%s)", self.id, reason)
+        self._diag.event("session_close", "terminal", "closed", reason="cleanup_complete"); self._diag.close()
 
     async def close(self, reason: str) -> None:
         if self._close_task is None:
@@ -986,7 +1033,14 @@ class LiveSession:
                 await asyncio.shield(self._close_task)
             except asyncio.CancelledError:
                 interrupted = True
-        self._close_task.result()
+            except Exception:
+                self._diag.once("cleanup", reason="cleanup_incomplete")
+                raise
+        try:
+            self._close_task.result()
+        except BaseException:
+            self._diag.once("cleanup", reason="cleanup_incomplete")
+            raise
         if interrupted:
             raise asyncio.CancelledError
 
@@ -1013,6 +1067,9 @@ def main() -> None:
         with open(config_path, encoding="utf-8") as stream:
             args.mario_bindings = DevBindings.from_config(json.load(stream))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    configure(log)
+    emit(log, "gateway", "configuration", "start", "observed", level=os.environ.get("SOPHON_LOG_LEVEL", "INFO"),
+         detector="energy", model_role="asr", model_source="configured", configured_model=args.asr)
     asr = ASR(args.asr) if args.asr else None
     if asr is not None:
         asr(np.zeros(16000, np.float32))                         # warm up
@@ -1097,7 +1154,7 @@ def main() -> None:
             args.mario_factory = await MarioFactory.open(args.mario_bindings)
         try:
             async with websockets.serve(handler, args.host, args.port, max_size=None, compression=None, process_request=process_request):
-                log.info("Sophon Live gateway on ws://%s:%d%s -> %s", args.host, args.port, args.path, args.engine)
+                emit(log, "gateway", "gateway_ready", "start", "ready", notice="Sophon Live gateway on")
                 await asyncio.Future()
         finally:
             if args.mario_factory is not None:

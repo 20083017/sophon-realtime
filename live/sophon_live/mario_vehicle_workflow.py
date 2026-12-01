@@ -9,14 +9,20 @@ import asyncio
 from dataclasses import dataclass, replace
 import hashlib
 import json
+import logging
 from pathlib import Path
 from types import MappingProxyType
 import uuid
+
+from .logging_utils import Context, configure
 
 from .mario_reply import FIXTURE_CLARIFICATION
 from .vehicle_evidence import (
     EvidenceResult, RequestContext, Snapshot, MAX_RESULT_BYTES, query_payload, retrieve, validate_result,
 )
+
+log = logging.getLogger("sophon_live.mario_workflow")
+configure(log)
 
 
 @dataclass(frozen=True)
@@ -141,6 +147,7 @@ class FixtureVehicleWorkflow:
         owner.manifest_sha256 = manifest_sha256
         owner.cases, owner.texts = MappingProxyType(cases), MappingProxyType(texts)
         owner.receipts, owner._current, owner._outcomes, owner._pending = {}, {}, {}, set()
+        owner._diag = Context(log, "mario_workflow", mapping="local_owner")
         return owner
 
     def load_catalog(self, loader):
@@ -159,6 +166,7 @@ class FixtureVehicleWorkflow:
             raise ValueError('Unknown synthetic fixture case.')
         run = FixtureRun(uid, epoch, 'FICT-run-' + uuid.uuid4().hex, selection, original_query, delegated_task)
         self._current[uid] = run
+        self._diag.event("fixture_begin", "start", "created", run_id=run.run_id, epoch=epoch, policy=selection.policy)
         return run
 
     def is_current(self, run):
@@ -202,13 +210,17 @@ class FixtureVehicleWorkflow:
             raise asyncio.CancelledError
         canonical = self.check_read(run, script, query)
         if canonical.status != 'EVIDENCE':
+            self._diag.event("fixture_policy", "decision", "clarification", run_id=run.run_id, epoch=run.epoch, reason="clarification", policy=run.selection.policy)
             return FixtureReadOutcome(FIXTURE_CLARIFICATION, None)
         key = run.run_id
         if key in self._outcomes:
+            self._diag.once("fixture_read", reason="duplicate", run_id=key)
             return self._outcomes[key]
         if key in self._pending:
+            self._diag.once("fixture_read", reason="in_flight", run_id=key)
             raise ValueError('Duplicate in-flight fixture read; never re-execute.')
         self._pending.add(key)
+        self._diag.event("fixture_read", "start", "attempt", run_id=key, epoch=run.epoch, reason="evidence", policy=run.selection.policy)
         task = asyncio.create_task(self.executor(None, {'query': query}, None), name='mario-fixture-vehicle-read')
         interrupted = False
         try:
@@ -236,6 +248,8 @@ class FixtureVehicleWorkflow:
                 result = validate_result(content or '{}', self.snapshot, query,
                                          expected=current.expected, policy=current.policy)
             eligible = not interrupted and active() and self.is_current(run)
+            self._diag.event("fixture_read", "terminal", status.lower(), run_id=key, epoch=run.epoch, eligible=eligible,
+                             reason="evidence" if eligible and result is not None and result.status == "EVIDENCE" else "context_changed" if not eligible else "clarification")
             receipt = FixtureReadReceipt('FICT-receipt-' + uuid.uuid4().hex, key, status,
                 run.original_query, run.delegated_task, query, run.selection.expected, current.expected,
                 content, result, eligible)

@@ -1,0 +1,5 @@
+# Shared Tag/Live CPU offline tests; not the model-serving environment.
+# Python 3.12; aligned with the selected development server.
+numpy==2.5.5
+aiohttp==3.14.5
+websockets==17.4

@@ -27,8 +27,10 @@ import websockets
 from .adapters import VllmOmniAdapter
 from . import grounding
 from . import backend
+from .logging_utils import Context, Output, configure, emit
 
 log = logging.getLogger("sophon_live.realtime")
+configure(log)
 
 # speech_started / stopped drive client-side truncation (OpenAI Realtime clients cut our playback on speech_started),
 # so false starts from background noise mute the agent. Use Silero (robust to steady noise and bursts) when available.
@@ -53,7 +55,7 @@ def _silero():
             o = ort.SessionOptions(); o.intra_op_num_threads = 1; o.inter_op_num_threads = 1
             _silero_sess = ort.InferenceSession(SILERO_PATH, sess_options=o, providers=["CPUExecutionProvider"])
         except Exception:  # noqa: BLE001
-            log.warning("silero VAD unavailable, falling back to energy VAD", exc_info=True); _silero_sess = False
+            emit(log, "realtime", "vad_fallback", "decision", "fallback", detector="energy", reason="unavailable"); _silero_sess = False
     return _silero_sess or None
 
 
@@ -174,6 +176,7 @@ class RealtimeSession:
     def __init__(self, ws, args, asr, asr_lock, resample, model: str):
         self.ws, self.args, self.asr, self.asr_lock, self.resample = ws, args, asr, asr_lock, resample
         self.id = _id("sess"); self.model = model or "sophon-realtime"
+        self._diag = Context(log, "realtime", gateway_session=self.id)
         self.cfg = {"type": "realtime", "object": "realtime.session", "id": self.id, "model": self.model, "output_modalities": ["audio"],
                     "instructions": "", "tools": [], "tool_choice": "auto",
                     "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "transcription": None,
@@ -224,6 +227,9 @@ class RealtimeSession:
         try:
             await self.ws.send(json.dumps(ev, ensure_ascii=False))
         except websockets.ConnectionClosed:
+            self._diag.once("send", reason="send_failure", playback="unknown")
+            for r in self._open:
+                if r.get("_log") is not None: r["_log"].finish("disconnected")
             self.closed = True
 
     async def error(self, message: str, code: str = "invalid_request_error", event_id=None, param=None) -> None:
@@ -269,9 +275,9 @@ class RealtimeSession:
             try:
                 await self.engine.start(instructions=self._sys(), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
             except Exception as e:  # noqa: BLE001
-                log.exception("engine start failed"); await self.error(f"engine unavailable: {e}", "server_error"); return
+                self._diag.event("session_open", "terminal", "failed", reason="transport", exception_type=type(e).__name__); await self.error(f"engine unavailable: {e}", "server_error"); return
             self.tasks = [asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
-            log.info("realtime %s started lang=%s tools=%d in=%s out=%s", self.id, self.lang, len(tools), self.in_fmt, self.out_fmt)
+            self._diag.bind(native_session=getattr(self.engine, "_native_session_id", None)); self._diag.event("session_open", "terminal", "confirmed", has_tools=bool(tools), detector=VAD_KIND, control_mode="opt_in" if self._speech_enabled else "local_only", mapping="exact" if getattr(self.engine, "_native_session_id", None) else "unbound")
         else:
             old_tools = self.engine.cfg["extra_body"].get("tools")
             self.engine.cfg["extra_body"]["tools"] = tools
@@ -280,7 +286,7 @@ class RealtimeSession:
                 self.engine.cfg["extra_body"]["tools"] = old_tools
                 self.cfg, self.lang, self.in_fmt, self.out_fmt = before
                 err = err or {}
-                log.warning("realtime %s: engine refused session.update: %s", self.id, err)
+                self._diag.event("session_update", "terminal", "rejected", reason="refusal")
                 await self.error(f"session.update was not applied: {err.get('message') or 'refused by the engine'}",
                                  err.get("code") or "session_update_failed", ev.get("event_id"))
                 return
@@ -326,6 +332,7 @@ class RealtimeSession:
                 if h["done"] and time.monotonic() >= h.get("t_first", 0) + h.get("audio_s", 0) + 0.3:   # played to the end
                     await self._release_hold()
                 else:
+                    self._diag.once("input_hold", reason="non_interruptible_say", response_id=h["id"], count=len(self.held))
                     self.held.append(a); await self.engine.send_audio(np.zeros_like(a)); return
             await self._vad(a)
             await self.engine.send_audio(a)
@@ -338,7 +345,7 @@ class RealtimeSession:
             item = ev.get("item") or {}
             item = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
             await self.send({"type": "conversation.item.created", "previous_item_id": ev.get("previous_item_id"), "item": item})
-            log.info("realtime %s: text/other item ignored (speech input only): %s", self.id, str(item)[:120])
+            self._diag.once("input_item", reason="ignored")
         elif t == "response.create" and isinstance((ev.get("response") or {}).get("say"), str):
             await self._say(ev)
         elif t == "response.create":
@@ -350,8 +357,12 @@ class RealtimeSession:
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
+            self._diag.event("speech_control", "decision", "local_only", operation="cancel",
+                             response_id=self.resp["id"] if self.resp else None, native_stop="unsupported", playback="unknown")
             self._invalidate_input()             # local pending proposals only; native stop remains unsupported
         elif t == "conversation.item.truncate":
+            self._diag.event("speech_control", "decision", "local_only", operation="truncate",
+                             position_source="client_claimed", position_ms=ev.get("audio_end_ms"), history="unsupported", playback="unknown")
             await self.send({"type": "conversation.item.truncated", "item_id": ev.get("item_id"), "content_index": ev.get("content_index", 0),
                              "audio_end_ms": ev.get("audio_end_ms", 0)})
         elif t in ("conversation.item.delete", "conversation.item.retrieve", "output_audio_buffer.clear"):
@@ -386,6 +397,10 @@ class RealtimeSession:
                         audio_end_ms=ev.get("audio_end_ms"), content_index=ev.get("content_index", 0))
             finally:
                 r["native_control"] = receipt
+                self._diag.event("speech_control", "receipt", receipt["status"] if receipt.get("status") in ("accepted", "fenced") else "unsupported",
+                                 operation=op, response_id=r["id"], native_request=r.get("erid"), native_stop="unsupported",
+                                 native_drain="unsupported", history="unsupported", playback="unknown",
+                                 position_source="client_claimed" if op == "truncate" else "unknown")
                 await self._finish(r, "cancelled")
             await self.send({"type": "sophon.speech_control", "response_id": r["id"], "version": 1,
                              "receipt": receipt, "local_projection": "fenced",
@@ -399,6 +414,7 @@ class RealtimeSession:
         if (type(text) is not str or not text.strip() or len(text) > 2048
                 or any(0xD800 <= ord(c) <= 0xDFFF for c in text) or len(text.encode("utf-8")) > 2048
                 or rq.get("interruptible") is False):
+            self._diag.once("say_control", reason="not_allowed")
             return await self.error("v1 say requires bounded text and live barge-in", "unsupported", ev.get("event_id"))
         async with self._speech_lock:
             if self.closed: return
@@ -417,6 +433,8 @@ class RealtimeSession:
                     self._speech_floor = max(self._speech_floor, receipt["generation"])
                 if self.closed or r["done"]: return
                 r["native_control"] = receipt
+                self._diag.event("say_control", "receipt", "accepted" if receipt["status"] == "accepted" else "unsupported",
+                                 response_id=r["id"], generation=receipt.get("generation"), native_stop="unsupported", playback="unknown")
                 if receipt["status"] != "accepted":
                     self._fence_speech(r)
                     await self._finish(r, "failed")
@@ -452,10 +470,11 @@ class RealtimeSession:
             await self._finish(r, "failed")
             return await self.error("this engine does not support response.say (needs the Flash / Tag / E2E plugin 1.6.0+)", "unsupported", ev.get("event_id"))
         r["empty_timer"] = asyncio.get_running_loop().call_later(60.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
-        log.info("realtime %s: say %r interruptible=%s", self.id, text[:80], rq.get("interruptible", True))
+        self._diag.event("say", "receipt", "accepted", response_id=r["id"], text_chars=len(text), interruptible=rq.get("interruptible", True))
 
     async def _release_hold(self) -> None:
         held, self.held, self.hold = self.held, [], None
+        self._diag.event("input_hold", "terminal", "released", count=len(held))
         for a in held:
             await self._vad(a); await self.engine.send_audio(a)
 
@@ -468,6 +487,7 @@ class RealtimeSession:
         return await self._vad_energy(a)
 
     async def _vad_silero(self, a: np.ndarray, sess) -> None:
+        self._vad_detector = "silero"
         if getattr(self, "svad", None) is None:
             self.svad = SileroVAD(sess); self.sv_buf = []
         self.sv_buf.append(a)
@@ -480,6 +500,8 @@ class RealtimeSession:
                 if not self.vad_on and self.vad_voiced >= VAD_START_MS:
                     self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced
                     self.user_audio = [np.concatenate(self.sv_buf[-20:])]
+                    self._diag.event("vad_start", detector="silero", threshold=VAD_ON_P, speech_ms=self.vad_voiced,
+                                     input_item=self.user_item, response_id=self.resp["id"] if self.resp else None)
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
             elif p < VAD_OFF_P or not self.vad_on:
                 self.vad_voiced = 0
@@ -490,6 +512,8 @@ class RealtimeSession:
         self.sv_buf = self.sv_buf[-20:]
 
     async def _vad_end(self) -> None:
+        self._diag.event("vad_stop", detector=getattr(self, "_vad_detector", "energy"),
+                         silence_ms=self.vad_silence, input_item=self.user_item)
         self.vad_on = False
         item = self.user_item
         self._cut_user()                        # capture samples/item before any transport await
@@ -500,6 +524,7 @@ class RealtimeSession:
             "content": [{"type": "input_audio", "transcript": None}]}})
 
     async def _vad_energy(self, a: np.ndarray) -> None:
+        self._vad_detector = "energy"
         n = 320
         if a.size:
             st = getattr(self, "_lvl", None)
@@ -507,7 +532,7 @@ class RealtimeSession:
             st.append(float(np.sqrt((a ** 2).mean())))
             if len(st) >= 500:
                 q = np.percentile(st, [10, 50, 90]); self._lvl = []
-                log.info("realtime %s: input rms p10/p50/p90 = %.4f/%.4f/%.4f (chunk %d samples)", self.id, q[0], q[1], q[2], a.size)
+                self._diag.event("input_level", debug=True, detector="energy", audio_samples=a.size)
         for i in range(0, a.size - n + 1, n):
             fr = a[i:i + n]; rms = float(np.sqrt((fr ** 2).mean()))
             self.in_ms += 20
@@ -530,13 +555,13 @@ class RealtimeSession:
                     self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced * 20
                     self.user_audio = list(getattr(self, "pre_audio", [])) + [fr]
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
-                    log.info("realtime %s: vad start at %.1fs", self.id, self.in_ms / 1000)
+                    self._diag.event("vad_start", detector="energy", threshold=self._thr, speech_ms=self.vad_voiced * 20, input_item=self.user_item, response_id=self.resp["id"] if self.resp else None)
             else:
                 self.vad_voiced = max(0, self.vad_voiced - 2)          # tolerate short dips inside a word
                 if self.vad_on:
                     self.vad_silence += 20
                     if self.vad_silence >= 500:
-                        log.info("realtime %s: vad end at %.1fs (%d frames buffered)", self.id, self.in_ms / 1000, len(self.user_audio))
+                        self._diag.event("vad_buffer", debug=True, count=len(self.user_audio))
                         await self._vad_end()
 
     def _invalidate_input(self) -> None:
@@ -592,6 +617,7 @@ class RealtimeSession:
         try:
             await self.asr_lock.acquire()
             try:
+                self._diag.event("asr_request", "start", "attempt", debug=True, input_item=item, model_role="asr", audio_samples=a.size, rate=16000)
                 future = asyncio.get_running_loop().run_in_executor(None, self.asr, a)
             except BaseException:
                 self.asr_lock.release()
@@ -600,10 +626,12 @@ class RealtimeSession:
             future.add_done_callback(self._asr_done)
             text = await asyncio.shield(future)
             if self.closed or asyncio.current_task().cancelling():
+                self._diag.event("asr_request", "terminal", "ignored", input_item=item, model_role="asr", reason="not_current")
                 return
             text = text.strip() if isinstance(text, str) else ""
             record["text"] = text or None
             record["status"] = "available" if text else "unavailable"
+            self._diag.event("asr_request", "terminal", "completed", input_item=item, text_chars=len(text), model_role="asr")
             self.heard = [r["text"] for r in self._inputs.values() if r["text"]]
             if text and self.bo is not None and item == self.user_item:
                 self.bo.add("caller", text)
@@ -611,9 +639,10 @@ class RealtimeSession:
                 await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
                                  "content_index": 0, "transcript": text})
         except asyncio.CancelledError:
+            self._diag.event("asr_request", "terminal", "cancelled", input_item=item, model_role="asr", native_stop="unverified")
             raise
         except Exception:  # resource errors carry neither query evidence nor raw diagnostics
-            log.warning("realtime: ASR unavailable")
+            self._diag.event("asr_request", "terminal", "failed", model_role="asr", input_item=item, reason="unavailable")
         finally:
             if record["status"] == "pending": record["status"] = "unavailable"
 
@@ -632,6 +661,7 @@ class RealtimeSession:
              "metadata": metadata, "erid": erid, "_owner": (self._generation, self._turn, self.user_item)}
         if erid is not None and not self._bind_native(r, erid):
             return None
+        r["_log"] = Output(self._diag, operation="gateway_send", response_id=r["id"], native_request=erid, mapping="exact" if erid else "local_owner")
         self.resp = r
         self._track(r)                        # own the response before transport can yield
         await self.send({"type": "response.created", "response": {"id": r["id"], "object": "realtime.response", "status": "in_progress",
@@ -688,6 +718,7 @@ class RealtimeSession:
             "output": output, "conversation_id": "conv_" + self.id[5:], "output_modalities": self.cfg.get("output_modalities", ["audio"]),
             "metadata": r.get("metadata"), "usage": {"total_tokens": 0, "input_tokens": 0, "output_tokens": 0, "input_token_details": {"text_tokens": 0, "audio_tokens": 0, "cached_tokens": 0},
                       "output_token_details": {"text_tokens": 0, "audio_tokens": 0}}}})
+        if r.get("_log") is not None: r["_log"].finish("disconnected" if self.closed else status)
         if self.resp is r:
             self.resp = None
 
@@ -833,17 +864,19 @@ class RealtimeSession:
         cid = e.get("call_id")
         if (self.closed or type(cid) is not str or not cid or cid != cid.strip()
                 or cid in self.calls or cid in self._tool_ids):
+            self._diag.once("tool_proposal", reason="duplicate" if type(cid) is str and (cid in self.calls or cid in self._tool_ids) else "malformed", call_id=cid)
             return
         if len(self._tool_ids) >= 256:
+            self._diag.once("tool_proposal", reason="capacity")
             return                              # no unbounded identity/task/feedback flood
         self._tool_ids.add(cid)                  # dedup while guard pending or queue full
         if self._tool_queue.full():
-            log.warning("realtime: pending tool capacity reached; proposal not dispatched")
+            self._diag.once("tool_proposal", reason="queue_full", call_id=cid, queue_size=self._tool_queue.qsize())
             return
         try:
             event = copy.deepcopy({k: e[k] for k in ("name", "arguments", "call_id", "rid") if k in e})
         except (TypeError, ValueError, RecursionError):
-            log.warning("realtime: tool proposal snapshot unavailable")
+            self._diag.once("tool_proposal", reason="snapshot_unavailable", call_id=cid)
             return
         event["_queued"] = True
         event["_owner"] = (self._generation, self._turn, self.user_item)
@@ -858,6 +891,7 @@ class RealtimeSession:
             event = await self._tool_queue.get()
             try:
                 if not self._tool_current(event):
+                    self._diag.once("tool_proposal", reason="superseded", call_id=event.get("call_id"))
                     continue
                 self._guard_task = asyncio.create_task(self._process_tool(event))
                 try:
@@ -868,7 +902,7 @@ class RealtimeSession:
                     # Drain the superseded child before the next job. No two
                     # concurrent business publication owners.
                 except Exception:
-                    log.warning("realtime: tool proposal processing unavailable")
+                    self._diag.once("tool_proposal", reason="unavailable", call_id=event.get("call_id"))
             finally:
                 self._guard_task = None
                 self._tool_queue.task_done()
@@ -897,6 +931,7 @@ class RealtimeSession:
         """
         e.setdefault("_owner", (self._generation, self._turn, self.user_item))
         if not self._tool_current(e):
+            self._diag.once("guard", reason="superseded", call_id=e.get("call_id"))
             return True
         args, reason = self._validate_tool_call(e)
         msg = None
@@ -919,17 +954,22 @@ class RealtimeSession:
             args, reason = self._validate_tool_call(e)
             heard = [record["text"]] if record and record["text"] else [] if record else list(self.heard)
             if reason is not None:
+                reason = "contract_changed"
                 msg = "NOT EXECUTED. The advertised tool contract changed. Use only the current tool contract."
             elif ((record and (record["generation"] != self._generation or record["status"] != "available"))
                   or any(not t.done() for t in pend) or (e.get("_queued") and not record and not heard)):
+                reason = "query_unavailable"
                 msg = "NOT EXECUTED. The current caller query is unavailable. Ask the caller to repeat or clarify and wait for their answer."
             elif not GROUND:
+                self._diag.event("guard", "decision", "accepted", debug=True, call_id=e.get("call_id"), reason="disabled")
                 return False                    # disables semantic matching, never missing-input readiness
             else:
                 ctx = [self.cfg.get("instructions") or "", json.dumps(self.cfg.get("tools") or [])] + self.seen
                 bad = grounding.check(e["name"], args, heard, ctx)
                 if not bad:
+                    self._diag.event("guard", "decision", "accepted", debug=True, call_id=e.get("call_id"))
                     return False
+                reason = "grounding"
                 msg = grounding.guard_message(bad, heard)
         if not self._tool_current(e):
             return True
@@ -939,7 +979,7 @@ class RealtimeSession:
         if msg is not None and count < 3:
             self.guard_counts["_feedback"] = count + 1          # reserve before the model/transport await
             await self.engine.tool_result(e.get("call_id"), msg, speak=True)
-        log.info("realtime: invalid tool proposal rejected; correction feedback bounded")
+        self._diag.event("guard", "decision", "rejected", call_id=e.get("call_id"), input_item=self.user_item, generation=self._generation, reason=reason if reason in ("name", "arguments", "schema", "contract_changed", "query_unavailable", "grounding") else "binding", count=min(count, 3))
         return True
 
     async def _receive_output(self, item: dict, previous, eid) -> None:
@@ -950,20 +990,27 @@ class RealtimeSession:
                 return await self.error("Invalid tool result identity or output", "invalid_value", eid)
             state = self.calls.get(cid)
             if state is None or not state["published"]:
+                self._diag.once("tool_result", reason="not_published", call_id=cid)
                 return await self.error("Tool result has no published session call", "invalid_value", eid)
             try:
                 valid_size = len(out.encode("utf-8")) <= 65536
             except UnicodeEncodeError:
                 valid_size = False
             if not valid_size:
+                self._diag.once("tool_result", reason="result_size", call_id=cid)
                 return await self.error("Tool result exceeds session limits", "invalid_value", eid)
             if "output" in state:
+                self._diag.once("tool_result", reason="conflict" if out != state["output"] else "duplicate", call_id=cid)
                 if out != state["output"]:
                     await self.error("Conflicting tool result rejected", "invalid_value", eid)
                 return                                      # identical intake is not another delivery/ACK
             future = state["future"]
             if future is not None and (self.bk_wait.get(cid) is not future or future.done()):
+                self._diag.once("tool_result", reason="retired", call_id=cid)
                 return await self.error("Tool result owner is no longer waiting", "invalid_value", eid)
+            self._diag.event("tool_result", "receipt", "received", call_id=cid, response_id=state.get("response_id"),
+                             text_chars=len(out), operation="receipt", reason="response_finished" if state.get("response_id")
+                             and not any(r["id"] == state["response_id"] and not r["done"] for r in self._open) else "receipt")
             state["output"] = out
             state["result_item"] = dict(item, id=item.get("id") or _id("item"), object="realtime.item", status="completed")
             state["previous"] = previous
@@ -1001,6 +1048,7 @@ class RealtimeSession:
                     or st.get("output") != queued[cid] or st["accepted"] for cid, st in outs)):
                 return await self.error("Tool result has no published session call", "invalid_value", eid)
             if outs[0][1]["attempts"] >= 2:
+                self._diag.once("tool_result", reason="replay_limit", call_id=outs[0][0])
                 return await self.error("Tool result remains unaccepted; replay limit reached", "server_error", eid)
             if self.resp is not None and not self.resp["done"] and self.resp["audio"]:
                 self.resp["closing"] = True
@@ -1020,6 +1068,8 @@ class RealtimeSession:
                         accepted = False
                     if self.closed:
                         return
+                    self._diag.event("tool_result_delivery", "receipt", "accepted" if accepted is True else "not_accepted",
+                                     call_id=cid, response_id=r["id"], attempt=state["attempts"], operation="tool_result")
                     if accepted is not True:
                         await self._finish(r, "failed")
                         return await self.error("Tool result was not accepted; execution outcome is unchanged or unknown", "server_error", eid)
@@ -1043,6 +1093,7 @@ class RealtimeSession:
             if type(cid) is not str or not cid or cid != cid.strip():
                 return await self.error("Invalid tool call identity", "invalid_value")
             if cid in self.calls:
+                self._diag.once("tool_call", reason="duplicate", call_id=cid)
                 return                                      # also after response completion; never republish/re-execute
             if len(self.calls) >= 256:
                 return await self.error("Session tool call capacity reached", "server_error")
@@ -1080,7 +1131,7 @@ class RealtimeSession:
                 if event["type"] == "response.function_call_arguments.done":
                     state["published"] = True               # first dispatchable identity/arguments reached transport
             r["calls"].append(final)
-            log.info("realtime: session tool call published")
+            self._diag.event("tool_call", "output", "published", response_id=r["id"], call_id=cid, native_request=e.get("rid"), mapping="exact" if e.get("rid") else "local_owner")
             if not r["audio"]:
                 if r.get("no_audio_wait") is not None: r["no_audio_wait"].cancel()
                 r["no_audio_wait"] = asyncio.get_running_loop().call_later(1.5, lambda: asyncio.ensure_future(self._finish(r)))
@@ -1091,7 +1142,7 @@ class RealtimeSession:
             try: args = json.loads(args)
             except Exception: args = {"task": args}  # noqa: E722
         task = str(args.get("task") or "")
-        log.info("realtime %s: delegate %r", self.id, task[:200])
+        self._diag.event("delegation", "start", "attempt", call_id=e.get("call_id"), text_chars=len(task))
         pend = [t for t in self.asr_tasks if not t.done()]      # the caller's last words must be in the transcript
         if pend:
             await asyncio.wait(pend, timeout=3.0)
@@ -1108,12 +1159,17 @@ class RealtimeSession:
                 self.bk_wait.pop(cid, None); out = "Error: no result from the system"
             self.seen.append(out)
             return out
+        delegation_outcome = "completed"
         try:
             tools = [t for t in self.cfg.get("tools") or [] if isinstance(t, dict)]
             ans = await self.bo.run(self.cfg.get("instructions") or "", tools, task, call_tool)
+        except asyncio.CancelledError:
+            self._diag.event("delegation", "terminal", "cancelled", call_id=e.get("call_id"))
+            raise
         except Exception as ex:  # noqa: BLE001
-            log.exception("delegate"); ans = "Sorry, something went wrong on my side. Could you say that again?"
-        log.info("realtime %s: delegate result %r", self.id, ans[:200])
+            delegation_outcome = "fallback"
+            self._diag.event("delegation_error", "decision", "fallback", call_id=e.get("call_id"), exception_type=type(ex).__name__); ans = "Sorry, something went wrong on my side. Could you say that again?"
+        self._diag.event("delegation", "terminal", delegation_outcome, call_id=e.get("call_id"), text_chars=len(ans))
         if self._tool_current(e):
             await self.engine.tool_result(e.get("call_id"), ans, speak=True)
 
@@ -1137,12 +1193,16 @@ class RealtimeSession:
             return False
         owner = r["id"] if r is not None else None
         if erid in self._native_responses:
-            return owner is not None and not r["done"] and self._native_responses[erid] == owner
+            matched = owner is not None and not r["done"] and self._native_responses[erid] == owner
+            if not matched: self._diag.once("stale_output", reason="retired", native_request=erid)
+            return matched
         if len(self._native_responses) >= 256:
             return False
         self._native_responses[erid] = owner
         if r is not None:
             r["erid"] = erid
+            if r.get("_log") is not None: r["_log"].fields.update(native_request=erid, mapping="exact")
+            self._diag.event("response_binding", "decision", "bound", debug=True, response_id=r["id"], native_request=erid, mapping="exact")
         return True
 
     def _route(self, erid):
@@ -1174,11 +1234,13 @@ class RealtimeSession:
                 owner = e.get("speech_owner")
                 if (self._speech_transition or type(generation) is not int or generation < self._speech_floor
                         or "speech_owner" not in e):
+                    self._diag.once("stale_output", reason="owner_changed", native_request=e.get("rid"), generation=generation)
                     continue
                 if owner is not None:
                     controlled_response = next((x for x in self._open if x["id"] == owner and not x["done"]
                         and not x.get("speech_fenced") and x.get("speech_generation") == generation), None)
                     if controlled_response is None or not self._bind_native(controlled_response, e.get("rid")):
+                        self._diag.once("stale_output", reason="retired", native_request=e.get("rid"))
                         continue
                 elif self.resp is not None and self.resp.get("speech_generation") is not None:
                     self._fence_speech(self.resp)
@@ -1211,9 +1273,13 @@ class RealtimeSession:
                         if self.closed or r["done"] or r.get("speech_fenced"):
                             break
                         await self.send({"type": "response.output_audio.delta", **base, "delta": encode_audio(x[i:i + step], self.out_fmt)})
+                        if not self.closed:
+                            r["_log"].chunk("audio", samples=min(step, x.size - i), rate=self.out_fmt[1],
+                                            byte_count=min(step, x.size - i) * (2 if self.out_fmt[0] == "pcm" else 1))
                 else:
                     d = e["delta"]; r["text"] += d
                     await self.send({"type": "response.output_audio_transcript.delta", **base, "delta": d})
+                    if not self.closed: r["_log"].chunk("text", count=len(d))
             elif t == "tool_call":
                 self._queue_tool(e)            # never await ASR/guard/feedback in the audio pump
             elif t == "done":
@@ -1233,7 +1299,7 @@ class RealtimeSession:
                 if self.resp is not None and not self.resp["done"]:
                     await self._finish(self.resp, "cancelled")
             elif t == "error":
-                log.warning("realtime %s engine: %s", self.id, e.get("message"))
+                self._diag.once("engine_error", reason="native_error")
                 if "closed" in (e.get("message") or ""):
                     await self.error("engine connection lost", "server_error"); await self.close(); return
 
@@ -1245,6 +1311,7 @@ class RealtimeSession:
             self.closed = True                              # also clean up when send already detected disconnect
             self._invalidate_input()
             for r in self._open + ([self.resp] if self.resp is not None else []):
+                if r.get("_log") is not None: r["_log"].finish("disconnected")
                 r["done"] = True                         # local publication fence, not a native-stop receipt
                 for key in ("empty_timer", "no_audio_wait"):
                     if r.get(key) is not None: r[key].cancel()
@@ -1264,7 +1331,7 @@ class RealtimeSession:
             if self._asr_workers:
                 _, pending = await asyncio.wait(self._asr_workers, timeout=2.5)
                 if pending:
-                    log.warning("realtime: ASR resource still draining; publication remains fenced")
+                    self._diag.once("cleanup", reason="cleanup_incomplete", count=len(pending))
             if self.engine is not None:
                 await self.engine.close()
-            log.info("realtime %s closed", self.id)
+            self._diag.event("session_close", "terminal", "closed"); self._diag.close()

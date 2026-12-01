@@ -29,6 +29,8 @@
       "Agent(sophon-shell-tooling)",
       "Agent(sophon-python-tooling)",
       "Agent(sophon-python-dev)",
+      "Agent(sophon-test-runner)",
+      "Agent(sophon-bug-diagnostician)",
       "Agent(sophon-code-review)",
       "Agent(sophon-server-operator)",
       "Bash",

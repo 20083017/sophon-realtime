@@ -6,6 +6,8 @@ Start a fresh Claude session in this repository with `claude --agent sophon-plan
 
 Routine work: inspect, edit, run the relevant minimal check, report. Consequential work: save the plan/check/current records, obtain one approval, execute unchanged phases continuously, and correct ordinary failures within scope. The planner alone owns records. Read-only calibration/review does not edit or execute validation. Keep product Python with `sophon-python-dev`, automation with `sophon-python-tooling`, shell helpers with `sophon-shell-tooling`, and remote operations with `sophon-server-operator`.
 
+`sophon-test-runner` owns test-only requests and independent local verification. `sophon-bug-diagnostician` investigates unclear failures and log questions. The planner routes fixes to the affected file owner and remote checks to the server operator. The workflow's **Log filtering** section describes how to pass a short excerpt from the relevant run.
+
 Tag, Flash and E2E plugins have separate environments. The native engine has thinker/engine environments. Live checks are additional when relevant. Choose commands from checked-in installers/package metadata and the affected tests; do not install every variant or treat a GPU check as mandatory for an offline helper.
 
 Mario is an on-demand reference for future development tasks. The `mario-reference` skill defines bounded read-only source access; it does not request a product migration or runtime state analysis.

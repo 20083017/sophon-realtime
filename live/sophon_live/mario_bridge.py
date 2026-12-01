@@ -11,7 +11,9 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import logging
 import os
+import time
 from pathlib import Path
 import ssl
 import sys
@@ -20,6 +22,10 @@ import uuid
 
 from .mario_reply import parse_mario_reply, parse_mario_reply_v2, parse_mario_reply_v3
 from .mario_runtime import MarioRequest, MarioRuntime
+from .logging_utils import Context, configure
+
+log = logging.getLogger("sophon_live.mario_bridge")
+configure(log)
 
 
 def _directory(value: object) -> Path:
@@ -256,6 +262,7 @@ class BusinessContext:
 class SessionBridge:
     def __init__(self, factory, uid, session_id, emit):
         self.factory, self.uid, self.emit = factory, uid, emit
+        self._diag = Context(log, "mario_bridge", gateway_session=session_id, mapping="local_owner")
         self.epoch = 0
         self.closed = False
         self.drivers = set()
@@ -276,6 +283,7 @@ class SessionBridge:
     def invalidate(self):
         # Synchronous fence BEFORE cancellation or callback/queued timer can run.
         self.epoch += 1
+        self._diag.event("business_invalidate", "decision", "fenced", epoch=self.epoch, reason="local_invalidation", native_stop="unverified")
         workflow = getattr(self.factory, "fixture_workflow", None)
         if workflow is not None:
             workflow.invalidate(self.uid, self.epoch)
@@ -305,6 +313,8 @@ class SessionBridge:
             self.fixture_run = workflow.begin(self.uid, self.epoch, fixture_selection,
                                               business_context.original_query, business_context.delegated_task)
         epoch = self.epoch
+        self._diag.event("business_submit", "start", "scheduled", epoch=epoch, delegation_id=event["delegation"].get("id") if isinstance(event, dict) and isinstance(event.get("delegation"), dict) else None,
+                         owner_id=turn_id, run_id=self.fixture_run.run_id if self.fixture_run is not None else None)
         task = asyncio.create_task(self._drive(event, turn_id, epoch), name="mario-live-driver")
         self.drivers.add(task)
         task.add_done_callback(self._driver_done)
@@ -324,6 +334,7 @@ class SessionBridge:
 
     async def _drive(self, event, turn_id, epoch):
         if epoch != self.epoch or self.closed:
+            self._diag.once("business_drop", reason="superseded", epoch=epoch)
             return
         await self.runtime.handle(event, turn_id=turn_id)
 
@@ -334,16 +345,27 @@ class SessionBridge:
         run = self.fixture_run
         active = lambda: (not self.closed and self.epoch == epoch and self.runtime.is_active(request)
                           and (workflow is None or workflow.is_current(run)))
+        started = time.monotonic()
+        self._diag.event("business_run", "start", "attempt", epoch=epoch, delegation_id=request.delegation_id,
+                         operation="business_run", model_role="external_unobserved")
         try:
             context = self._business_context
             user_input = request.task if context is None else context.original_query
             options = {} if workflow is None else {"fixture_run": run}
             result = await self.factory.library.run(self.uid, user_input, active=active, **options)
-        except Exception:
+        except asyncio.CancelledError:
+            self._diag.event("business_run", "terminal", "cancelled", epoch=epoch, delegation_id=request.delegation_id,
+                             elapsed_ms=(time.monotonic() - started) * 1000, model_role="external_unobserved")
+            raise
+        except Exception as exc:
+            self._diag.event("business_run", "terminal", "failed", epoch=epoch, delegation_id=request.delegation_id,
+                             elapsed_ms=(time.monotonic() - started) * 1000, exception_type=type(exc).__name__, model_role="external_unobserved")
             outcome = self.factory.library.last_outcomes.get(self.uid)
             if active() and outcome is not None:
                 self._delivery = (epoch, outcome.revision, request.delegation_id)
             raise
+        self._diag.event("business_run", "terminal", "completed", epoch=epoch, revision=result.revision, delegation_id=request.delegation_id,
+                         elapsed_ms=(time.monotonic() - started) * 1000, model_role="external_unobserved")
         self._delivery = (epoch, result.revision, request.delegation_id)
         return result.text
 
@@ -353,6 +375,9 @@ class SessionBridge:
         if (delivery is not None and self.valid(delivery[0], delivery[1])
                 and (workflow is None or workflow.is_current(self.fixture_run))):
             await self.emit(event, *delivery)
+            self._diag.event("business_publication", "output", "forwarded", epoch=delivery[0], revision=delivery[1], delegation_id=delivery[2], playback="unknown")
+        else:
+            self._diag.once("business_publication", reason="stale", epoch=self.epoch)
 
     async def drain(self):
         while self.drivers:
@@ -374,6 +399,8 @@ class SessionBridge:
         if workflow is not None:
             workflow.release(self.uid)
         self.factory.bridges.discard(self)
+        self._diag.event("business_close", "terminal", "completed")
+        self._diag.close()
 
     async def close(self):
         if self._close_task is None:
@@ -387,6 +414,9 @@ class SessionBridge:
                 await asyncio.shield(self._close_task)
             except asyncio.CancelledError:
                 interrupted = True
+            except Exception:
+                self._diag.once("cleanup", reason="cleanup_incomplete")
+                raise
         self._close_task.result()
         if interrupted:
             raise asyncio.CancelledError

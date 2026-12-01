@@ -8,14 +8,19 @@ and Sophon says it. Same division of labour as GPT-Live delegation.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import time
+import uuid
 
 import aiohttp
 
+from .logging_utils import Context, configure
+
 log = logging.getLogger("sophon_live.backend")
+configure(log)
 
 MODEL = os.environ.get("SOPHON_LIVE_BACKEND", "")
 URL = os.environ.get("SOPHON_LIVE_BACKEND_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
@@ -143,6 +148,7 @@ class BackOffice:
 
     async def run(self, instructions: str, tools: list, task: str, call_tool) -> str:
         """call_tool(name, args) -> awaitable str (the client's function_call_output)."""
+        diagnostic = Context(log, "backoffice", gateway_session=self.sid, run_id="bo_" + uuid.uuid4().hex, mapping="local_owner")
         ftools = []
         for t in tools:
             if not isinstance(t, dict):
@@ -164,15 +170,35 @@ class BackOffice:
                 if THINK and THINK_BUDGET: body["thinking_budget"] = THINK_BUDGET
                 t0 = time.monotonic()
                 for k in range(3):
+                    request_started = time.monotonic()
+                    diagnostic.event("model_request", "start", "attempt", debug=True, step=step, attempt=k + 1,
+                                     configured_model=MODEL, model_source="configured", model_role="backoffice", has_tools=bool(ftools))
                     try:
                         async with cs.post(URL, json=body, headers={"Authorization": "Bearer " + key}) as r:
                             j = await r.json(content_type=None)
-                        m = j["choices"][0]["message"]; break
+                        m = j["choices"][0]["message"]
+                        diagnostic.event("model_request", "terminal", "completed", step=step, attempt=k + 1,
+                                         status_code=r.status,
+                                         reported_model=j.get("model"), model_source="reported" if j.get("model") else "unknown", model_role="backoffice",
+                                         elapsed_ms=(time.monotonic() - request_started) * 1000)
+                        break
+                    except asyncio.CancelledError:
+                        diagnostic.event("model_request", "terminal", "cancelled", step=step, attempt=k + 1,
+                                         elapsed_ms=(time.monotonic() - request_started) * 1000)
+                        raise
                     except Exception as e:  # noqa: BLE001
-                        log.warning("backend %s: call failed (%s)", self.sid, repr(e)[:160])
+                        diagnostic.event("model_request", "terminal", "failed", step=step, attempt=k + 1, reason="timeout" if isinstance(e, TimeoutError) else "transport", exception_type=type(e).__name__, elapsed_ms=(time.monotonic() - request_started) * 1000)
                         if k == 2:
+                            diagnostic.event("model_retry", "terminal", "exhausted", step=step, attempt=k + 1)
                             return "Sorry, our system is slow right now. Could you give me a moment and say that again?"
-                log.info("backend %s: step %d %.1fs tool_calls=%d", self.sid, step, time.monotonic() - t0, len(m.get("tool_calls") or []))
+                # Preserve the original message-shape failure outside HTTP retries.
+                try:
+                    tool_count = len(m.get("tool_calls") or [])
+                except (AttributeError, TypeError) as e:
+                    diagnostic.event("model_step", "terminal", "failed", step=step, reason="malformed",
+                                     exception_type=type(e).__name__, elapsed_ms=(time.monotonic() - t0) * 1000)
+                    raise
+                diagnostic.event("model_step", "terminal", "completed", debug=True, step=step, count=tool_count, elapsed_ms=(time.monotonic() - t0) * 1000)
                 tcs = m.get("tool_calls") or []
                 if not tcs:
                     return _say(m.get("content") or "")
@@ -184,9 +210,11 @@ class BackOffice:
                     except Exception:  # noqa: BLE001
                         args = {}
                     if self.fails.get(name, 0) >= MAX_FAILS and name.startswith(("get_", "find_", "search_")):
+                        diagnostic.once("tool_dispatch", reason="exhausted", step=step, count=self.fails[name])
                         out = ("Not called: this lookup already failed %d times in this call. Do not guess other variants. Ask the caller "
                                "to spell the value letter by letter (or read the digits one by one) and wait for it." % self.fails[name])
                     else:
+                        diagnostic.event("tool_dispatch", "start", "attempt", debug=True, call_id=tc.get("id"), step=step)
                         out = await call_tool(name, args)
                         if out.lower().startswith("error") or "not found" in out.lower()[:200]:
                             self.fails[name] = self.fails.get(name, 0) + 1

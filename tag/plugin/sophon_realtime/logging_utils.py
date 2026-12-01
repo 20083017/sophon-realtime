@@ -1,0 +1,232 @@
+"""Metadata-only Sophon records. Keep the separately installed Tag copy identical.
+
+Only callers select metadata; this is not a general payload redactor. No payload
+serialization, traceback, credential-derived identity, sink or thread is added.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import logging
+import math
+import os
+import re
+import threading
+import time
+
+_IDS = frozenset(('gateway_session', 'native_session', 'input_item', 'response_id',
+                  'native_request', 'planned_request', 'call_id', 'delegation_id',
+                  'control_id', 'owner_id', 'run_id', 'update_id'))
+_NUMBERS = frozenset(('epoch', 'revision', 'generation', 'turn', 'count', 'byte_count',
+                      'audio_samples', 'audio_bytes', 'text_chars', 'chunks', 'rate',
+                      'attempt', 'step', 'status_code', 'queue_size', 'suppressed',
+                      'threshold', 'probability', 'backchannel_probability', 'speech_ms',
+                      'silence_ms', 'audio_ms', 'position_ms', 'history_count', 'elapsed_ms'))
+_FLAGS = frozenset(('has_tools', 'has_history', 'has_instructions', 'interruptible', 'eligible',
+                    'completed', 'accepted', 'capture_dir', 'capture_wav'))
+_LABEL_FIELDS = frozenset(('reason', 'mapping', 'operation', 'direction', 'detector',
+                          'position_source', 'playback', 'native_stop', 'native_drain',
+                          'history', 'model_source', 'model_role', 'level', 'control_mode', 'control_status'))
+_LABELS = frozenset('''exact prefix_compat local_owner unbound unknown estimated client_claimed
+unsupported unverified fenced accepted not_accepted receipt followup generation gateway_send
+request response connect update close say tool_result poll capabilities claim cancel truncate release
+input output energy silero INFO DEBUG configured reported asr backoffice stage_0 stage_2
+local_only opt_in disabled retired malformed capacity duplicate conflict stale superseded
+closed disconnected transport timeout invalid_receipt invalid_capabilities invalid_target
+not_current owner_changed not_registered not_published result_size no_query grounding binding
+feedback_limit queue_full snapshot_unavailable invalid_proposal contract_changed query_unavailable
+non_interruptible_say released held fallback merge resume rollback speculative minimum_pause
+not_allowed not_ready exhausted retry rejected unchanged business_run external_unobserved
+clarification evidence in_flight context_changed capture_enabled unavailable ignored completed
+failed cancelled start stop native_error engine_cancel gateway_vad no_binding replay_limit
+short_sound turn_threshold request_planned output_matched refusal protocol local_invalidation
+send_failure cleanup_incomplete cleanup_complete invalid_json private_capture schema name arguments query_conflict query_replaced delegation_conflict delegation_invalid
+delegation_limit response_finished query_unnegotiated query_snapshot_invalid server_error server_closed client_failed'''.split())
+_EXCEPTIONS = frozenset(('TimeoutError', 'ValueError', 'TypeError', 'RuntimeError', 'OSError',
+                         'ConnectionError', 'ConnectionClosed', 'ConnectionClosedError',
+                         'ConnectionClosedOK', 'CancelledError', 'ClientError', 'JSONDecodeError',
+                         'UnicodeError', 'OtherError'))
+_TOKEN = re.compile(r'[A-Za-z0-9_.:-]{1,128}\Z')
+
+
+class _LevelBridge(logging.Handler):
+    """Forward only records filtered by inherited handler levels, without changing them."""
+    def __init__(self, targets):
+        super().__init__()
+        self.targets = targets
+
+    def emit(self, record):
+        forwarded = getattr(record, "_sophon_forwarded", None)
+        if forwarded is None:
+            forwarded = record._sophon_forwarded = set()
+        for target in self.targets:
+            if record.levelno < target.level and id(target) not in forwarded:
+                forwarded.add(id(target))
+                try:
+                    target.handle(record)
+                except Exception:
+                    # A diagnostic sink must not interrupt product work or other sinks.
+                    pass
+
+
+def configure(logger):
+    level = os.environ.get('SOPHON_LOG_LEVEL', 'INFO')
+    if level not in ('INFO', 'DEBUG'):
+        raise ValueError('SOPHON_LOG_LEVEL must be INFO or DEBUG')
+    logger.setLevel(getattr(logging, level))
+    # Respect existing destinations/formatters/filters, including vLLM init_logger.
+    # Logger ancestor levels do not filter propagation, but handler levels do.
+    targets, node = [], logger
+    bridged = set()
+    while node is not None:
+        for handler in node.handlers:
+            if getattr(handler, '_sophon_level_bridge', False):
+                bridged.update(handler.targets)
+            else:
+                targets.append(handler)
+        if not node.propagate:
+            break
+        node = node.parent
+    targets = [h for h in targets if h not in bridged]
+    if targets:
+        bridge = _LevelBridge(targets)
+        bridge._sophon_level_bridge = True
+        logger.addHandler(bridge)
+    return level
+
+
+def _metadata(fields):
+    result = {}
+    omitted = False
+    for key, value in fields.items():
+        if value is None:
+            continue
+        valid = False
+        if key in _IDS:
+            valid = type(value) is str and _TOKEN.fullmatch(value) is not None and not value.startswith('bk_')
+        elif key in _NUMBERS:
+            valid = type(value) in (int, float) and 0 <= value <= 2**53 and math.isfinite(value)
+        elif key in _FLAGS:
+            valid = type(value) is bool
+        elif key in _LABEL_FIELDS:
+            valid = type(value) is str and value in _LABELS
+        elif key == 'notice':
+            valid = type(value) is str and value == 'Sophon Live gateway on'
+        elif key == 'policy':
+            valid = type(value) is str and value in ('K1', 'K2')
+        elif key == 'exception_type':
+            valid = type(value) is str and value in _EXCEPTIONS
+        elif key in ('configured_model', 'reported_model'):
+            # Paths, URLs and repository references are not safe model labels.
+            valid = type(value) is str and len(value) <= 64 and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', value) is not None
+        if valid:
+            result[key] = value
+        else:
+            omitted = True
+    if omitted:
+        result['metadata_omitted'] = True
+    return result
+
+
+def emit(logger, component, event, phase, outcome, *, debug=False, **fields):
+    try:
+        level = logging.DEBUG if debug else logging.INFO
+        if not logger.isEnabledFor(level):
+            return
+        # These four names are source constants, never upstream event/payload names.
+        names = (component, event, phase, outcome)
+        if any(type(v) is not str or _TOKEN.fullmatch(v) is None for v in names):
+            return
+        record = dict(schema='sophon.log.v1', timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                      pid=os.getpid(), thread=threading.get_ident(), component=component,
+                      event=event, phase=phase, outcome=outcome)
+        metadata = _metadata(fields)
+        # Omit rather than truncate identities; never turn distinct IDs into a join.
+        for key, value in metadata.items():
+            candidate = dict(record, **{key: value})
+            if len(json.dumps(candidate, ensure_ascii=True, separators=(',', ':')).encode('utf-8')) <= 4000:
+                record[key] = value
+            else:
+                record['metadata_omitted'] = True
+        logger.log(level, json.dumps(record, ensure_ascii=True, separators=(',', ':')))
+    except Exception:
+        # Best-effort diagnostics: never recurse into logging on a sink/format failure.
+        # BaseException (including cancellation) and configure() validation still propagate.
+        return
+
+
+class Context:
+    """Diagnostic state follows one existing session/buffer owner; max256 reasons."""
+    def __init__(self, logger, component, **fields):
+        self.logger, self.component = logger, component
+        self.fields = _metadata(fields)
+        self._seen = {}
+        self._suppressed = 0
+        self._closed = False
+
+    def bind(self, **fields):
+        if self._closed:
+            return
+        for key in fields:
+            self.fields.pop(key, None)  # malformed/missing new identity must not retain an old join
+        self.fields.update(_metadata(fields))
+
+    def event(self, event, phase='decision', outcome='observed', *, debug=False, **fields):
+        if self._closed:
+            return
+        emit(self.logger, self.component, event, phase, outcome, debug=debug, **dict(self.fields, **fields))
+
+    def once(self, event, *, reason, scope=None, **fields):
+        if self._closed:
+            return
+        # Only mapping observations use a bounded observed-ID scope; drops aggregate by reason.
+        scope = scope if type(scope) is str and _TOKEN.fullmatch(scope) is not None else None
+        key = (event, reason, scope)
+        if key in self._seen or len(self._seen) >= 256:
+            self._suppressed += 1
+            return
+        self._seen[key] = True
+        self.event(event, reason=reason, **fields)
+
+    def close(self):
+        if self._closed:
+            return
+        self.event('diagnostic_summary', 'terminal', 'closed', suppressed=self._suppressed)
+        self._closed = True
+        self._seen.clear()
+
+
+class Output:
+    """First/terminal metadata, not a per-chunk logger or device playback clock."""
+    def __init__(self, context, *, operation='generation', **fields):
+        self.context, self.fields = context, fields
+        self.operation = operation
+        self.started = time.monotonic()
+        self.audio_samples = self.audio_bytes = self.text_chars = self.chunks = 0
+        self.audio_ms = 0.0
+        self._first = set()
+        self.done = False
+
+    def chunk(self, kind, *, samples=0, rate=0, byte_count=0, count=0):
+        if self.done:
+            return
+        self.chunks += 1
+        self.audio_samples += samples
+        self.audio_bytes += byte_count
+        self.text_chars += count
+        if rate:
+            self.audio_ms += samples * 1000 / rate
+        if kind not in self._first:
+            self._first.add(kind)
+            self.context.event('first_' + kind, 'output', 'observed', operation=self.operation,
+                               playback='unknown', elapsed_ms=(time.monotonic() - self.started) * 1000, **self.fields)
+
+    def finish(self, outcome):
+        if self.done:
+            return
+        self.done = True
+        self.context.event('output_terminal', 'terminal', outcome, operation=self.operation,
+                           playback='unknown', native_stop='unverified' if outcome in ('cancelled', 'disconnected', 'interrupted') else None,
+                           audio_samples=self.audio_samples, audio_bytes=self.audio_bytes,
+                           text_chars=self.text_chars, chunks=self.chunks, audio_ms=self.audio_ms, suppressed=self.context._suppressed,
+                           elapsed_ms=(time.monotonic() - self.started) * 1000, **self.fields)

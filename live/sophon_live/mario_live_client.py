@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import time
 import uuid
 
 from .mario_bridge import BusinessContext
 from .mario_runtime import _parse, _InvalidInput
+from .logging_utils import Context, configure
+
+log = logging.getLogger("sophon_live.mario_client")
+configure(log)
 
 
 class ClientError(ValueError):
@@ -277,6 +282,7 @@ class MarioLiveClient:
         owner.session_id, owner.send, owner.clock = session_id, send, clock
         owner.closed = False
         owner.invalidated = False
+        owner._diag = Context(log, "mario_client", gateway_session=session_id, mapping="local_owner")
         owner.status = 'waiting-delegation'
         owner.records, owner.seen = [], {}
         owner.duplicates = 0
@@ -314,6 +320,12 @@ class MarioLiveClient:
         self._input_done.set()
 
     def invalidate(self, status):
+        reason = {"conflicting-query": "query_conflict", "replaced-query": "query_replaced",
+                  "superseded": "superseded", "conflicting-delegation": "delegation_conflict",
+                  "invalid-delegation": "delegation_invalid", "delegation-limit": "delegation_limit",
+                  "unnegotiated-query": "query_unnegotiated", "invalid-query-snapshot": "query_snapshot_invalid",
+                  "server-closed": "server_closed", "server-error": "server_error", "client-failed": "client_failed"}.get(status, "closed")
+        self._diag.once("query_invalidation", reason=reason)
         self.invalidated = True
         self.status = status
         self.bridge.invalidate()
@@ -399,11 +411,13 @@ class MarioLiveClient:
                     self.invalidate('conflicting-delegation')
                     raise ClientError('Conflicting replayed delegation.')
                 self.duplicates += 1
+                self._diag.once("delegation", reason="duplicate", delegation_id=did)
                 return
             if self.records:
                 if self.records[0]['task_sha256'] == digest(task) and self.records[0]['query_sha256'] == (digest(query) if query else None):
                     self.seen[did] = signature
                     self.duplicates += 1
+                    self._diag.once("delegation", reason="duplicate", delegation_id=did)
                     return
                 self.invalidate('superseded')
                 raise ClientError('Ambiguous replacement in single-fixture mode; no second model call.')
@@ -417,7 +431,9 @@ class MarioLiveClient:
             self.records.append(record)
             if self.version != QUERY_VERSION or query is None:
                 self.status = 'missing-query'
+                self._diag.event("query_binding", "decision", "rejected", delegation_id=did, reason="no_query")
                 return
+            self._diag.event("query_binding", "decision", "bound", delegation_id=did, reason="binding")
             self.status = 'waiting-query'
             self.worker = asyncio.create_task(self._run(event, record, query), name='mario-client-turn')
         elif kind == 'session.commentary.appended':
@@ -428,6 +444,7 @@ class MarioLiveClient:
                     self.accepted = True
                     self.ack_at = self.clock()
                     self.status = 'commentary-accepted'
+                    self._diag.event("commentary", "receipt", "acknowledged", delegation_id=record["delegation_id"], playback="unknown")
         elif kind in ('session.closed', 'error'):
             self.invalidate('server-closed' if kind == 'session.closed' else 'server-error')
 
@@ -444,6 +461,7 @@ class MarioLiveClient:
                 return
             record['query_sha256'] = digest(query)
             context = BusinessContext(query, event['delegation']['task'])
+            self._diag.event("business_dispatch", "start", "attempt", delegation_id=record["delegation_id"], model_role="external_unobserved")
             self.dispatched = True
             self.status = 'business-running'
             self.bridge.submit(event, turn_id='fixture_turn', business_context=context)
@@ -462,6 +480,7 @@ class MarioLiveClient:
         active = lambda: (not self.closed and self.status == 'business-running'
                           and record['delegation_id'] == did and self.bridge.valid(epoch, revision))
         if not active():
+            self._diag.once("commentary", reason="stale", delegation_id=did, epoch=epoch, revision=revision)
             return
         if event['type'] != 'session.commentary.append':
             self.status = 'business-failed'
@@ -471,6 +490,7 @@ class MarioLiveClient:
         record.update(commentary_event_id=eid, revision=revision, commentary_sha256=digest(event['content']))
         if await self.send(outgoing, active=active):
             record['sent'] = True
+            self._diag.event("commentary", "output", "sent", delegation_id=did, epoch=epoch, revision=revision, playback="unknown")
             if not self.accepted:
                 self.status = 'awaiting-commentary-ack'
 
@@ -511,6 +531,7 @@ class MarioLiveClient:
         await self.drain()
         self._saved_state = self._state()
         await self.bridge.close()
+        self._diag.close()
 
     async def close(self):
         if self._close_task is None:

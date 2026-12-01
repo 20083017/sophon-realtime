@@ -6,6 +6,25 @@ generators, maintenance scripts, and Claude helper tools.
 ## Defaults
 
 - Use Python 3 and `#!/usr/bin/env python3` for executable scripts.
+- For Windows tooling, reuse the installed control/development Python recorded in
+  `.claude/workflows/sophon-serving-profiles.md` after verifying its registration
+  and executable. Check required packages separately; do not infer that Python
+  itself is absent or install another interpreter because an import is missing.
+- Windows Python is suitable for control-plane helpers, source-sync/SSH drivers,
+  standard-library diagnostics and compatible preliminary checks. Required
+  selected-profile product regressions use the server/interpreter contract in
+  the profile map, not whichever Python happens to be on the local PATH.
+- Keep `windows-control` (installed3.14) distinct from installed `windows-test`
+  (3.12.16) and existing `ubuntu-test` (3.12.16), as defined in the profile map.
+  Preserve3.14 and existing control tools; labels do not install/select runtimes.
+  Use explicit executables and label verification evidence with its actual role,
+  OS and Python version rather than relying on plain PATH `python`.
+- Runtime-facing helpers resolve the selected `sophon-deployment` URLs from
+  the private deployment-session record in the profile map, not old commands or
+  test-host assumptions. Keep protocol choice, selected-development connection-local TLS policy
+  and historical session allowances separate. No repeated CA confirmation for
+  approved nonsensitive/credential-free development requests; no global/SSH/
+  production/other-endpoint bypass or automatic model-attempt renewal.
 - Prefer the standard library for small repository tools.
 - Use `argparse` for command-line interfaces.
 - Keep tool behavior explicit: input paths, output paths, timeout values, and device targets should be arguments or environment variables.

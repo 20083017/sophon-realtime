@@ -6,7 +6,7 @@ readonly MAX_ALLOWED_LINES=10000
 readonly MAX_FILTER_BYTES=512
 
 usage() {
-	printf 'usage: %s <log-file> [max-lines] [--request REQUEST_ID] [--time TIME_TEXT] [--docker-search]\n' "$0" >&2
+	printf 'usage: %s <log-file> [max-lines] [--request REQUEST_ID] [--time TIME_TEXT] [--docker-search] [--brief]\n' "$0" >&2
 }
 
 die() {
@@ -27,6 +27,7 @@ TIME_FILTER=''
 REQUEST_FILTER_SET=0
 TIME_FILTER_SET=0
 DOCKER_SEARCH=0
+BRIEF=0
 
 if [ $# -gt 0 ] && [[ $1 != --* ]]; then
 	MAX_LINES=$1
@@ -35,6 +36,11 @@ fi
 
 while [ $# -gt 0 ]; do
 	case "$1" in
+		--brief)
+			[ "$BRIEF" -eq 0 ] || die 'duplicate --brief'
+			BRIEF=1
+			shift
+			;;
 		--request)
 			[ "$REQUEST_FILTER_SET" -eq 0 ] || die 'duplicate --request'
 			[ $# -ge 2 ] || die 'missing --request value'
@@ -74,6 +80,9 @@ validate_filter() {
 
 [ "$REQUEST_FILTER_SET" -eq 0 ] || validate_filter '--request' "$REQUEST_FILTER"
 [ "$TIME_FILTER_SET" -eq 0 ] || validate_filter '--time' "$TIME_FILTER"
+if (( BRIEF && REQUEST_FILTER_SET && TIME_FILTER_SET )); then
+	die '--brief accepts at most one of --request and --time'
+fi
 
 [ -f "$LOG_FILE" ] || die "log file not found: $LOG_FILE"
 [ -r "$LOG_FILE" ] || die "log file is not readable: $LOG_FILE"
@@ -205,6 +214,14 @@ print_focus_context() {
 printf '%s\n' '## Compact Log'
 printf 'file: %s\n' "$LOG_FILE"
 printf 'size: %s bytes\n\n' "$(wc -c <"$LOG_FILE")"
+if (( BRIEF && REQUEST_FILTER_SET )); then
+	print_focus_context 'Request context' "$REQUEST_FILTER"
+	exit 0
+fi
+if (( BRIEF && TIME_FILTER_SET )); then
+	print_focus_context 'Time context' "$TIME_FILTER"
+	exit 0
+fi
 printf '%s\n' '### Matched failure context'
 if ! MATCHES=$(collect_regex_context); then
 	die 'failed to collect failure context'
@@ -214,6 +231,7 @@ if [ -n "$MATCHES" ]; then
 else
 	printf '%s\n' '(no failure-pattern matches)'
 fi
+[ "$BRIEF" -eq 0 ] || exit 0
 
 [ "$REQUEST_FILTER_SET" -eq 0 ] || print_focus_context 'Request context' "$REQUEST_FILTER"
 [ "$TIME_FILTER_SET" -eq 0 ] || print_focus_context 'Time context' "$TIME_FILTER"

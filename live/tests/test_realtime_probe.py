@@ -8,6 +8,7 @@ import ssl
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[1] / 'realtime_probe.py'
@@ -593,6 +594,114 @@ class ASRNetwork(unittest.IsolatedAsyncioTestCase):
             m=json.loads(next(Path(tmp).glob('offline/run-*/manifest.json')).read_text())
             self.assertEqual(m['network_sessions'],0)
             self.assertEqual(m['update']['session']['tools'],[])
+
+
+class FixturePacing(unittest.IsolatedAsyncioTestCase):
+    async def run_paced(self, tail_s, *, stall_last=False):
+        # Only clocks/wakeups and the idle transport are simulated. Exercise the
+        # actual run_probe sender, horizon guard, counters and owned cleanup.
+        total_sleeps = 1 + int(tail_s * 10)
+
+        class Clock:
+            now = 0.0
+            sleeps = 0
+            finished_s = None
+            cancelled = False
+            lateness = 0.0101
+            horizon = ASRAudio.info['duration_s'] + tail_s + 1
+
+            def __init__(self):
+                self.idle = asyncio.Event()
+
+            def monotonic(self):
+                return self.now
+
+            async def sleep(self, delay):
+                self.sleeps += 1
+                wake = self.now + delay + self.lateness
+                if wake >= self.horizon or (stall_last and self.sleeps == total_sleeps):
+                    # A wake scheduled after the receive horizon must remain
+                    # unfinished until run_probe cancels/joins its owned sender.
+                    self.now = self.horizon
+                    self.idle.set()
+                    try:
+                        await asyncio.Future()
+                    except asyncio.CancelledError:
+                        self.cancelled = True
+                        raise
+                self.now = wake
+                await asyncio.sleep(0)
+                if self.sleeps == total_sleeps:
+                    self.finished_s = self.now
+                    self.idle.set()
+
+        clock = Clock()
+
+        class IdleSocket(ASRSocket):
+            async def recv(self):
+                if not self.queue.empty():
+                    return await super().recv()
+                await clock.idle.wait()
+                clock.now = clock.horizon
+                raise TimeoutError
+
+        sock = IdleSocket(wire=[])
+        attempts = 0
+
+        async def connect(*args, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            return sock
+
+        timing = SimpleNamespace(**vars(asyncio))
+        timing.sleep = clock.sleep
+        clocks = SimpleNamespace(**vars(probe.time))
+        clocks.monotonic = clock.monotonic
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(probe, 'time', clocks), patch.object(probe, 'asyncio', timing):
+                run = await asyncio.wait_for(probe.run_probe(
+                    URL, tmp, connector=connect, audio=ASRAudio(),
+                    asr_only=True, tail_s=tail_s), 2)
+            manifest = json.loads((run / 'manifest.json').read_text())
+            self.assertEqual(json.loads((Path(tmp) / 'budget.json').read_text())['used'], 1)
+            self.assertFalse((Path(tmp) / 'session.lock').exists())
+        self.assertEqual(attempts, 1)
+        self.assertTrue(sock.closed)
+        self.assertTrue(manifest['close_completed'])
+        self.assertEqual(manifest['cleanup_pending'], 0)
+        self.assertEqual(manifest['input_sent_bytes'], len(ASRAudio.pcm))
+        self.assertEqual(manifest['tail_sent_bytes'], 4800 * int(tail_s * 10))
+        self.assertEqual(manifest['client_function_results_sent'], 0)
+        self.assertEqual(manifest['client_event_counts'], {
+            'session.update': 1, 'input_audio_buffer.append': total_sleeps})
+        frames = [base64.b64decode(e['audio'], validate=True) for e in sock.sent[1:]]
+        self.assertEqual(frames, [ASRAudio.pcm] + [bytes(4800)] * int(tail_s * 10))
+        return manifest, clock
+
+    async def test_tail_wakeup_lateness_does_not_accumulate_into_horizon(self):
+        manifest, clock = await self.run_paced(10)
+        self.assertEqual(manifest['status'], 'asr-not-observed')
+        self.assertIsNone(manifest['failure_kind'])
+        self.assertEqual(clock.sleeps, 101)
+        self.assertAlmostEqual(clock.finished_s, ASRAudio.info['duration_s'] + 10 + clock.lateness)
+        self.assertFalse(clock.cancelled)
+
+    async def test_zero_fractional_and_max_tail_keep_pacing_and_frame_contract(self):
+        for tail_s in (0, 0.25, 15):
+            with self.subTest(tail_s=tail_s):
+                manifest, clock = await self.run_paced(tail_s)
+                self.assertEqual(manifest['status'], 'asr-not-observed')
+                expected = ASRAudio.info['duration_s'] + int(tail_s * 10) / 10
+                self.assertAlmostEqual(clock.finished_s, expected + clock.lateness)
+                self.assertFalse(clock.cancelled)
+
+    async def test_unfinished_final_sleep_still_fails_and_drains_sender(self):
+        manifest, clock = await self.run_paced(10, stall_last=True)
+        self.assertEqual(manifest['status'], 'failed')
+        self.assertEqual(manifest['failure_kind'], 'ProbeError')
+        self.assertEqual(manifest['failure_reason'], 'Fixture sender exceeded its bounded stream horizon.')
+        self.assertIsNone(clock.finished_s)
+        self.assertTrue(clock.cancelled)
 
 
 class PromptAudioPreparation(unittest.TestCase):

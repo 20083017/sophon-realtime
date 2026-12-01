@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Sophon-Realtime Tool Calling Dataflow</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#121935; --panel2:#182146; --text:#eef3ff; --muted:#b7c2e5;
+    --line:#33406e; --teal:#2dd4bf; --blue:#60a5fa; --amber:#fbbf24; --violet:#a78bfa;
+    --green:#4ade80; --red:#f87171;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(180deg,#0a0f1d,#0f1630);color:var(--text)}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px}
+  h1{font-size:34px;line-height:1.15;margin:0 0 10px}
+  h2{font-size:24px;margin:34px 0 14px}
+  h3{font-size:18px;margin:22px 0 10px}
+  p,li{color:var(--muted)}
+  .lead{font-size:18px;max-width:980px}
+  .panel{background:rgba(18,25,53,.92);border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:0 18px 50px rgba(0,0,0,.24);margin:16px 0}
+  .grid{display:grid;gap:16px}
+  .grid.two{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+  .grid.three{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+  .pill{display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:#dbe5ff;background:rgba(255,255,255,.03);font-size:12px;margin:4px 8px 0 0}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  code{background:rgba(255,255,255,.06);padding:2px 6px;border-radius:6px;color:#fff}
+  pre{overflow:auto;background:#0b1127;border:1px solid #26345f;padding:14px;border-radius:14px;color:#e6eeff}
+  table{width:100%;border-collapse:collapse;overflow:hidden;border-radius:14px;border:1px solid var(--line)}
+  th,td{padding:12px 12px;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.08)}
+  th{background:#17214a;color:#fff;text-align:left}
+  tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+  a{color:#9ec5ff}
+  .small{font-size:13px}
+  .svgbox{background:#0a1022;border:1px solid var(--line);border-radius:18px;padding:8px;overflow:auto}
+  .caption{font-size:13px;color:#9fb0e4;margin-top:8px}
+  .note{border-left:4px solid var(--amber);padding:10px 14px;background:rgba(251,191,36,.08);border-radius:10px;margin:14px 0;color:#fce7a8}
+  .good{border-left:4px solid var(--green);padding:10px 14px;background:rgba(74,222,128,.08);border-radius:10px;margin:14px 0;color:#d5ffe4}
+  .warn{border-left:4px solid var(--red);padding:10px 14px;background:rgba(248,113,113,.08);border-radius:10px;margin:14px 0;color:#ffd8d8}
+  .footer{font-size:13px;color:#aab7df;margin-top:34px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sophon-Realtime Project — Tool Calling Dataflow</h1>
+  <p class="lead">This is a focused explanation of how <strong>tool calling</strong> works inside the public <code>sophon-realtime</code> project. It separates the project into three related but different flows: <strong>(A) native Realtime function calling</strong>, <strong>(B) native engine bridge-based tool calling</strong>, and <strong>(C) GPT-Live delegation with optional BackOffice looping</strong>.</p>
+
+  <div class="panel">
+    <div class="pill">Scope: tool-calling only</div>
+    <div class="pill">Source-grounded</div>
+    <div class="pill">Focused on public upstream code</div>
+    <div class="pill">Not a runtime verification report</div>
+    <p class="small">Primary files inspected: <code>live/sophon_live/realtime.py</code>, <code>live/sophon_live/gateway.py</code>, <code>live/sophon_live/backend.py</code>, <code>tag/plugin/sophon_realtime/duplex.py</code>, <code>tag/plugin/sophon_realtime/tools.py</code>, and <code>tag/plugin/sophon_realtime/bridge.py</code>.</p>
+  </div>
+
+  <h2>1) One-picture summary</h2>
+  <div class="svgbox">
+<svg viewBox="0 0 1120 760" width="1120" height="760" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sophon-Realtime tool calling summary">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#aab7df"/></marker>
+    <style>
+      .box{rx:16;ry:16;stroke:#445381;stroke-width:1.4}
+      .t{font: 13px system-ui, sans-serif; fill:#eef3ff}
+      .s{font: 11px system-ui, sans-serif; fill:#b7c2e5}
+      .h{font: 15px system-ui, sans-serif; font-weight:700; fill:#ffffff}
+      .arrow{stroke:#aab7df;stroke-width:2;fill:none;marker-end:url(#arrow)}
+      .dash{stroke-dasharray:7 6}
+    </style>
+  </defs>
+
+  <rect x="20" y="20" width="1080" height="210" class="box" fill="#121935"/>
+  <text x="40" y="48" class="h">A. Realtime API function-calling path</text>
+  <rect x="40" y="75" width="140" height="90" class="box" fill="#1b2550"/>
+  <text x="110" y="105" text-anchor="middle" class="t">Client</text>
+  <text x="110" y="125" text-anchor="middle" class="s">sends audio + tools</text>
+  <text x="110" y="143" text-anchor="middle" class="s">via session.update</text>
+
+  <rect x="230" y="75" width="175" height="90" class="box" fill="#163454"/>
+  <text x="318" y="105" text-anchor="middle" class="t">Realtime session</text>
+  <text x="318" y="125" text-anchor="middle" class="s">collects audio, VAD/ASR,</text>
+  <text x="318" y="143" text-anchor="middle" class="s">forwards to engine</text>
+
+  <rect x="455" y="75" width="185" height="90" class="box" fill="#183b3a"/>
+  <text x="548" y="105" text-anchor="middle" class="t">Engine / Sophon</text>
+  <text x="548" y="125" text-anchor="middle" class="s">decides to call tool</text>
+  <text x="548" y="143" text-anchor="middle" class="s">emits call event</text>
+
+  <rect x="690" y="75" width="190" height="90" class="box" fill="#3b3118"/>
+  <text x="785" y="105" text-anchor="middle" class="t">Client tool executor</text>
+  <text x="785" y="125" text-anchor="middle" class="s">runs business/API logic</text>
+  <text x="785" y="143" text-anchor="middle" class="s">returns tool result</text>
+
+  <rect x="930" y="75" width="145" height="90" class="box" fill="#322051"/>
+  <text x="1003" y="105" text-anchor="middle" class="t">Follow-up reply</text>
+  <text x="1003" y="125" text-anchor="middle" class="s">result becomes</text>
+  <text x="1003" y="143" text-anchor="middle" class="s">spoken answer</text>
+
+  <path d="M180 120 H230" class="arrow"/>
+  <path d="M405 120 H455" class="arrow"/>
+  <path d="M640 120 H690" class="arrow"/>
+  <path d="M880 120 H930" class="arrow"/>
+  <text x="548" y="188" text-anchor="middle" class="s">response.output_item.added(function_call) → response.function_call_arguments.done</text>
+  <text x="785" y="208" text-anchor="middle" class="s">conversation.item.create(function_call_output) → response.create</text>
+
+  <rect x="20" y="255" width="1080" height="210" class="box" fill="#121935"/>
+  <text x="40" y="283" class="h">B. Native engine bridge-based tool-calling path (Tag plugin)</text>
+  <rect x="40" y="312" width="155" height="95" class="box" fill="#1b2550"/>
+  <text x="118" y="342" text-anchor="middle" class="t">User audio</text>
+  <text x="118" y="362" text-anchor="middle" class="s">request enters</text>
+  <text x="118" y="380" text-anchor="middle" class="s">duplex controller</text>
+
+  <rect x="240" y="312" width="210" height="95" class="box" fill="#183b3a"/>
+  <text x="345" y="342" text-anchor="middle" class="t">Thinker text</text>
+  <text x="345" y="362" text-anchor="middle" class="s">short spoken lead-in +</text>
+  <text x="345" y="380" text-anchor="middle" class="s">&lt;tool_call&gt;{json}&lt;/tool_call&gt;</text>
+
+  <rect x="495" y="312" width="160" height="95" class="box" fill="#163454"/>
+  <text x="575" y="342" text-anchor="middle" class="t">tools.py</text>
+  <text x="575" y="362" text-anchor="middle" class="s">cut spoken prefix,</text>
+  <text x="575" y="380" text-anchor="middle" class="s">parse tool calls</text>
+
+  <rect x="700" y="312" width="180" height="95" class="box" fill="#3b3118"/>
+  <text x="790" y="342" text-anchor="middle" class="t">bridge.py</text>
+  <text x="790" y="362" text-anchor="middle" class="s">GET /bridge/&lt;key&gt;/events</text>
+  <text x="790" y="380" text-anchor="middle" class="s">POST /bridge/&lt;key&gt;/result</text>
+
+  <rect x="925" y="312" width="150" height="95" class="box" fill="#322051"/>
+  <text x="1000" y="342" text-anchor="middle" class="t">Follow-up answer</text>
+  <text x="1000" y="362" text-anchor="middle" class="s">tool result is added</text>
+  <text x="1000" y="380" text-anchor="middle" class="s">back into history</text>
+
+  <path d="M195 360 H240" class="arrow"/>
+  <path d="M450 360 H495" class="arrow"/>
+  <path d="M655 360 H700" class="arrow"/>
+  <path d="M880 360 H925" class="arrow"/>
+  <text x="790" y="430" text-anchor="middle" class="s">Bridge key comes from session extra_body.bridge_key</text>
+  <text x="575" y="448" text-anchor="middle" class="s">MAX_STEPS = 3 call → result → reply rounds per user turn</text>
+
+  <rect x="20" y="490" width="1080" height="245" class="box" fill="#121935"/>
+  <text x="40" y="518" class="h">C. GPT-Live delegation + optional BackOffice tool loop</text>
+  <rect x="40" y="550" width="165" height="100" class="box" fill="#163454"/>
+  <text x="123" y="582" text-anchor="middle" class="t">Gateway</text>
+  <text x="123" y="602" text-anchor="middle" class="s">creates delegation</text>
+  <text x="123" y="620" text-anchor="middle" class="s">for the client</text>
+
+  <rect x="255" y="550" width="190" height="100" class="box" fill="#3b3118"/>
+  <text x="350" y="582" text-anchor="middle" class="t">Client / backend app</text>
+  <text x="350" y="602" text-anchor="middle" class="s">returns commentary/thinking</text>
+  <text x="350" y="620" text-anchor="middle" class="s">or runs BackOffice</text>
+
+  <rect x="495" y="550" width="185" height="100" class="box" fill="#322051"/>
+  <text x="588" y="582" text-anchor="middle" class="t">BackOffice.run()</text>
+  <text x="588" y="602" text-anchor="middle" class="s">builds prompt, loops over</text>
+  <text x="588" y="620" text-anchor="middle" class="s">tool calls, accumulates actions</text>
+
+  <rect x="730" y="550" width="160" height="100" class="box" fill="#183b3a"/>
+  <text x="810" y="582" text-anchor="middle" class="t">call_tool()</text>
+  <text x="810" y="602" text-anchor="middle" class="s">waits for function_call_output</text>
+  <text x="810" y="620" text-anchor="middle" class="s">from the client side</text>
+
+  <rect x="940" y="550" width="135" height="100" class="box" fill="#1b2550"/>
+  <text x="1008" y="582" text-anchor="middle" class="t">Sophon reply</text>
+  <text x="1008" y="602" text-anchor="middle" class="s">final text sent back</text>
+  <text x="1008" y="620" text-anchor="middle" class="s">as spoken response</text>
+
+  <path d="M205 600 H255" class="arrow"/>
+  <path d="M445 600 H495" class="arrow"/>
+  <path d="M680 600 H730" class="arrow"/>
+  <path d="M890 600 H940" class="arrow"/>
+  <path d="M810 550 V520 H588 V550" class="arrow dash"/>
+  <text x="588" y="680" text-anchor="middle" class="s">This path behaves like a lightweight text-agent harness layered behind the voice system.</text>
+</svg>
+    <div class="caption">Summary of the three relevant tool-calling mechanisms present in the project.</div>
+  </div>
+
+  <h2>2) The three tool-calling mechanisms</h2>
+  <div class="grid three">
+    <div class="panel">
+      <h3>A. Realtime API function calling</h3>
+      <p>Best mental model: <strong>OpenAI-style client tool execution</strong>. The engine emits tool calls to the client, the client executes them, then sends back <code>function_call_output</code>, and the model generates a follow-up answer.</p>
+    </div>
+    <div class="panel">
+      <h3>B. Native engine bridge</h3>
+      <p>Best mental model: <strong>engine-side tool proposal + local HTTP bridge</strong>. The Tag plugin parses <code>&lt;tool_call&gt;</code> blocks from the Thinker output and exposes them through a bridge endpoint.</p>
+    </div>
+    <div class="panel">
+      <h3>C. Delegation + BackOffice</h3>
+      <p>Best mental model: <strong>voice front-end + external business reasoning loop</strong>. The gateway delegates a task to the client; the client can either answer directly or run the optional BackOffice multi-step tool loop.</p>
+    </div>
+  </div>
+
+  <h2>3) Flow A — Realtime API function calling</h2>
+  <div class="panel">
+    <h3>Step-by-step</h3>
+    <ol>
+      <li>The client configures the session with <code>session.update</code>, then streams user audio through <code>input_audio_buffer.append</code>. The Realtime session creates the engine automatically if needed and forwards audio after local VAD handling.</li>
+      <li>When the engine decides to call a tool, the Realtime layer publishes a <code>function_call</code> item using <code>response.output_item.added</code> and sends the JSON arguments through <code>response.function_call_arguments.delta</code> and <code>.done</code>.</li>
+      <li>The client executes the requested tool and sends back <code>conversation.item.create</code> with <code>item.type = function_call_output</code>.</li>
+      <li>The Realtime session stores that output. When <code>response.create</code> arrives, it forwards the tool result back into the engine with <code>engine.tool_result(...)</code>, which triggers the follow-up answer generation.</li>
+    </ol>
+    <pre>{
+  "type": "conversation.item.create",
+  "item": {
+    "type": "function_call_output",
+    "call_id": "call_123",
+    "output": "{\"ok\": true, \"answer\": \"White inventory is available\"}"
+  }
+}</pre>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead><tr><th>Realtime stage</th><th>Main file / concept</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Session setup</td><td><code>realtime.py</code></td><td>Accepts <code>session.update</code> and streaming audio events.</td></tr>
+        <tr><td>Tool call publication</td><td><code>_call()</code> path</td><td>Sends <code>response.output_item.added</code> and <code>response.function_call_arguments.done</code>.</td></tr>
+        <tr><td>Tool output ingestion</td><td><code>conversation.item.create(function_call_output)</code></td><td>Stores result for pending follow-up.</td></tr>
+        <tr><td>Answer from result</td><td><code>response.create</code> → <code>engine.tool_result()</code></td><td>Makes the model answer from the returned business result.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>4) Flow B — Native engine bridge in the Tag plugin</h2>
+  <div class="panel">
+    <h3>Core idea</h3>
+    <p>The Thinker produces a mixed output: a short spoken lead-in and then a machine-readable tool call. The tool syntax is explicitly documented in <code>tools.py</code>:</p>
+    <pre>&lt;tool_call&gt;
+{"name": "lookup_inventory", "arguments": {"color": "white"}}
+&lt;/tool_call&gt;</pre>
+    <p><code>tools.py</code> then performs four key jobs:</p>
+    <ul>
+      <li><code>cut_tool()</code>: keep only the spoken prefix for audio playback.</li>
+      <li><code>parse_tool_calls()</code>: parse every well-formed tool call from the final Thinker text.</li>
+      <li><code>normalize_tools()</code>: normalize tool schema styles.</li>
+      <li><code>flatten()</code>: fallback for templates that do not natively support <code>tools=</code>.</li>
+    </ul>
+  </div>
+
+  <div class="panel">
+    <h3>Bridge contract</h3>
+    <p>The local bridge is a small HTTP server. Its contract is very clear:</p>
+    <pre>GET  /bridge/&lt;key&gt;/events?wait=&lt;s&gt;
+  -> {"events": [{"type": "tool_call", "call_id", "name", "arguments"}]}
+
+POST /bridge/&lt;key&gt;/result
+  <- {"call_id": "...", "output": "...", "speak": true}
+
+POST /bridge/&lt;key&gt;/say
+  <- {"text": "..."}</pre>
+    <p>The engine pushes tool events into the bridge queue, the external process long-polls them, runs the tool, and posts back the result.</p>
+  </div>
+
+  <div class="panel">
+    <h3>What happens after the result comes back?</h3>
+    <ol>
+      <li><code>duplex.py</code> receives the bridge result callback through <code>Bridge(self._bridge_result, self._bridge_say)</code>.</li>
+      <li>The result is attached to the current conversation history.</li>
+      <li>The model is invoked again so it can answer from the chain <em>user → assistant tool call → tool result</em>.</li>
+      <li>The code supports a bounded multi-step loop, with <code>MAX_STEPS = 3</code> rounds per user turn.</li>
+    </ol>
+  </div>
+
+  <h2>5) Flow C — GPT-Live delegation and BackOffice loop</h2>
+  <div class="panel">
+    <h3>Delegation path</h3>
+    <ol>
+      <li>When the gateway decides to delegate, it creates a delegation record and emits <code>session.delegation.created</code> to the client.</li>
+      <li>The client replies with <code>session.commentary.append</code> or <code>session.thinking.append</code>.</li>
+      <li>The gateway batches these chunks and later turns them into audio / commentary behavior.</li>
+      <li>Instead of replying directly, the client can run <code>BackOffice.run()</code> as a lightweight text-agent loop.</li>
+    </ol>
+  </div>
+
+  <div class="panel">
+    <h3>BackOffice loop</h3>
+    <p><code>BackOffice</code> stores dialogue history and past actions, builds a prompt, calls an LLM, inspects returned <code>tool_calls</code>, runs each tool through <code>call_tool(name, args)</code>, appends <code>tool</code> messages, and loops until a final answer is produced or step limits are reached.</p>
+    <pre>for step in range(MAX_STEPS):
+  call LLM with messages + tools
+  if no tool_calls:
+    return final SAY text
+  else:
+    for each tool_call:
+      out = await call_tool(name, args)
+      append tool result
+repeat</pre>
+  </div>
+
+  <h2>6) Harness-engineering interpretation</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Concern</th><th>Where Sophon handles it</th><th>Implication</th></tr></thead>
+      <tbody>
+        <tr><td>Tool-call syntax</td><td><code>tools.py</code></td><td>Prompting and parsing are already built in.</td></tr>
+        <tr><td>Transport to executor</td><td><code>bridge.py</code> or Realtime client protocol</td><td>You do not need to invent a new wire format first.</td></tr>
+        <tr><td>Multi-step tool loop</td><td><code>backend.py</code> and Tag chain logic</td><td>The project already supports bounded call → result → reply loops.</td></tr>
+        <tr><td>Voice interaction loop</td><td><code>duplex.py</code>, <code>gateway.py</code>, <code>realtime.py</code></td><td>Speech and tool execution are coordinated, not isolated.</td></tr>
+        <tr><td>Business execution</td><td>External client / backend</td><td>This is where Mario or your business layer fits best.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>7) Important engineering notes</h2>
+  <div class="note"><strong>Not every interface is the same.</strong> The project has both native engine-level bridge behavior and OpenAI-style Realtime behavior. They are related, but not identical.</div>
+  <div class="warn"><strong>Result correlation deserves care.</strong> In the Tag plugin, when a tool result comes back after a newer turn has finished, the code can move the unanswered result onto the latest turn for follow-up. That is useful for continuity, but it is also exactly the kind of business-correlation behavior that should be tested carefully.</div>
+  <div class="good"><strong>Practical integration suggestion.</strong> If you want to combine Sophon with Mario, the cleanest first seam is usually: let Sophon keep speech / turn-taking / tool transport, and let Mario provide business authorization, state, and execution behind the tool boundary.</div>
+
+  <h2>8) Source file map</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>File</th><th>Why it matters for tool calling</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/realtime.py">live/sophon_live/realtime.py</a></td><td>Realtime protocol handling, function-call publication, function_call_output ingestion, and tool-result follow-up.</td></tr>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py">live/sophon_live/gateway.py</a></td><td>Delegation creation and commentary/thinking ingestion for GPT-Live.</td></tr>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/backend.py">live/sophon_live/backend.py</a></td><td>Optional BackOffice tool loop; behaves like a lightweight text harness.</td></tr>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/duplex.py">tag/plugin/sophon_realtime/duplex.py</a></td><td>Core duplex controller, bridge hookup, and tool-result follow-up logic.</td></tr>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/tools.py">tag/plugin/sophon_realtime/tools.py</a></td><td>Tool prompt instructions, tool-call parsing, tool schema normalization, fallback rendering.</td></tr>
+        <tr><td><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/sophon_realtime/bridge.py">tag/plugin/sophon_realtime/bridge.py</a></td><td>Local HTTP contract for external tool executors.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Prepared as a focused explanatory artifact. It summarizes the upstream public source, but it is still a static code audit, not a full runtime verification of every path and timing edge case.
+  </div>
+</div>
+</body>
+</html>

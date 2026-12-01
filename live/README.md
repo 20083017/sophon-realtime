@@ -26,6 +26,128 @@ GPT-Live clients connect to `ws://HOST:8780/v1/live/sessions`; `http://HOST:8780
 
 The gateway loads a small ASR model for the user transcript (`Qwen/Qwen3-ASR-0.6B-hf`, about 2 GB of GPU memory). In mainland China, download it from ModelScope first: `modelscope download --model Qwen/Qwen3-ASR-0.6B-hf --local_dir ./asr`, then `SOPHON_LIVE_ASR=./asr bash start_live.sh`.
 
+## Privacy-safe product logging (Live + Tag)
+
+`SOPHON_LOG_LEVEL=INFO|DEBUG` selects **Sophon-owned loggers only**. The default
+is `INFO`; any other value fails with a fixed validation error. Set it in each
+process's environment before its existing launch command, for example
+`SOPHON_LOG_LEVEL=DEBUG BUILD=tag bash start_live.sh` from the Live directory,
+and `SOPHON_LOG_LEVEL=DEBUG bash start.sh` from the Tag directory when that
+process is separately authorized to start. These are usage examples, not a
+request to restart either service. No dependency, wire field, model setting,
+turn threshold, retry count or native-control opt-in is changed by this switch.
+It does not enable root, WebSocket, HTTP or vLLM-wide DEBUG.
+
+Live keeps its current logger destination (`logs/live_<port>.log` with the
+existing launcher); Tag keeps `vllm.logger.init_logger` and its existing
+formatters/destinations. A JSON message sits inside that outer formatter.
+`schema="sophon.log.v1"`, UTC `timestamp`, `pid`, numeric `thread`, `component`,
+`event`, `phase` and `outcome` identify each bounded record. Messages are at
+most **4096 UTF-8 bytes**, with a fixed metadata allowlist. Malformed/oversized
+IDs are omitted, never truncated into colliding identities; `metadata_omitted`
+marks omissions. Repeated drops/stale observations log the first reason and
+an owner-close `diagnostic_summary.suppressed` total. Audio/text chunks are
+counted, not individually logged. DEBUG adds request field-presence/counts,
+model labels when safe, observed mappings and decision detail, not content.
+
+Correlate within a process/session first, then follow **explicit** mappings:
+
+- `session_open` links `gateway_session` and the actual `native_session` received
+  in the handshake. Tag records the actual fence session, `epoch` and `turn`;
+  no universal turn ID or equality with a Mario epoch is implied.
+- `planned_request` to observed `native_request` is `exact` or `prefix_compat`.
+  The latter is legacy prefix matching, not proof of native identity. A
+  `response_binding` joins a local `response_id` only where actually bound.
+  `local_owner` is local attribution; `unbound` must not be joined by timing.
+- `call_id`, `delegation_id`, `control_id`, `owner_id`, `generation` and
+  business `epoch`/`revision` appear only at their existing owned boundaries.
+  A successful legacy session-update ACK remains `mapping="unbound"` because
+  the native success event does not prove which pending update it answers.
+- `business_run` observes one library invocation and labels external model
+  internals `external_unobserved`, not zero requests or one request. Business
+  publication `forwarded` means handed to an owned callback, not sent to a
+  device. Client `commentary` events distinguish `sent` from `acknowledged`.
+
+For example, nonprivate metadata may contain
+`{"event":"output_mapping","planned_request":"req_example","native_request":"req_example_stage_2","mapping":"prefix_compat"}`.
+Use the complete surrounding schema/session fields for a real join; this
+fragment alone is not a globally unique identity. UTC only approximates ordering
+across processes/hosts. `elapsed_ms` is a local monotonic interval, never a
+cross-host subtraction or a device latency measurement.
+
+For direct back-office HTTP calls, `model_request` completion records receipt
+of the response envelope, not validation of its message or successful business
+work. A malformed message is a separate `model_step` failure with
+`reason="malformed"`; logging does not add retries or consume another model
+request. Cancellation remains propagated, not converted into a retry.
+
+`first_audio` / `first_text` are not completion. `output_terminal` aggregates
+observed output with `operation="generation"` at the adapter/Tag boundary or
+`operation="gateway_send"` after successful gateway sends. Mixed-response audio
+frames retain diagnostic contribution counts without changing the legacy
+playback clock. Silence padding is not attributed to a model response. `audio_bytes` counts
+decoded PCM16 at the native adapter, observed float32 at Tag, and PCM/G.711
+audio bytes at the gateway, not base64/transport overhead. A successful send is **not** device playback; `playback="unknown"` remains so.
+Native `done`, local cancellation/projection fencing and disconnect cleanup
+are distinct. Default cancel invalidates local proposals only; truncate is
+`client_claimed` and not authoritative native history trim. Opt-in control
+receipts do not establish native stop/drain or playback. Tag history cuts use
+`position_source="estimated"`, not a heard-audio measurement. Energy and Silero
+VAD transitions and non-interruptible-say input holds are separately observable.
+
+Neither INFO nor DEBUG logs audio/base64, recognized/generated text, histories,
+instructions, tool arguments/results, business/vehicle values, payload hashes,
+URLs, bridge keys, auth, or upstream exception messages/causes. Safe model labels
+exclude paths/URLs/repository references. This promise covers the selected
+Sophon-owned sites, **not** external-framework logs or public protocol payloads.
+
+**Private capture is separate and sensitive.** Explicit `SOPHON_DEBUG_DIR`
+retains the existing Tag full-context/audio/reply dumps; with that directory,
+`SOPHON_DEBUG_WAV=1` also captures input WAVs. These are not redacted safe logs.
+A fixed warning reports enabled capture switches without exposing their paths.
+Changing `SOPHON_LOG_LEVEL` never sets these switches, creates capture files or
+changes existing capture semantics. Leave private capture unset unless its
+contents/storage are separately authorized. Offline logging tests and source
+inspection do not prove deployment activation, real barge-in, audio quality or
+Linux/GPU behavior.
+
+## Explicit Windows/Ubuntu offline-test environments
+
+Keep environment roles separate:
+
+- **`windows-control` — Python3.14:** existing SSH/source-sync and standard-library
+  control tools; keep installed and do not change global launcher/PATH defaults.
+- **`windows-test` — Python3.12.16:** dedicated runtime and isolated test venv,
+  resolved through user-local `%LOCALAPPDATA%/Sophon/python-test-session.json`.
+- **`ubuntu-test` — existing server Python3.12.16:** resolve the configured
+  development interpreter through private session bindings, not system Python.
+
+The shared CPU test dependencies are pinned in `requirements-test.txt`. Matching
+Python/direct package versions does not make Windows/Linux native builds or
+transitives identical and does not provision vLLM/CUDA/ASR/model serving. Do not
+install these pins into the server/other serving profiles automatically.
+
+From the repository root in **PowerShell**, use the explicitly configured
+Windows test interpreter (the role name itself is not a command):
+
+```powershell
+$testConfig = Join-Path $env:LOCALAPPDATA 'Sophon/python-test-session.json'
+$testEnv = Get-Content -LiteralPath $testConfig -Raw | ConvertFrom-Json
+& $testEnv.venv_python -c "import sys; print(sys.version); print(sys.executable)"
+& $testEnv.venv_python -m unittest discover -s live/tests -p 'test_logging_*.py' -v
+& $testEnv.venv_python -m unittest discover -s live/tests -p 'test_live_query_contract.py' -v
+# Control helpers still select their existing interpreter explicitly:
+py -3.14 --version
+```
+
+Ubuntu offline validation uses the **existing bound3.12 interpreter** and a
+verified source snapshot, not whichever `python3` is on PATH. Source transfer,
+installation, service activation and model requests remain separate authorized
+operations. Test results identify role, actual OS/Python/executable and relevant
+dependency versions; receipts/connection details stay outside checkout. These
+suites fake external transports/ASR; they do not start services or prove deployed
+barge-in, native generation stop, heard audio, Linux GPU compatibility or latency.
+
 ## Protocol coverage
 
 - Client events: `session.start` (instructions, voice, `delegation: {type: client}`, `input` history), `session.input_audio.append`, `session.commentary.append` (spoken result), `session.thinking.append` (background context, not read out), `session.instructions.append`, `session.close`.

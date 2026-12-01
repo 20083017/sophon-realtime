@@ -15,13 +15,17 @@ import base64
 import json
 import logging
 import os
+import time
 import uuid
 
 import aiohttp
 import numpy as np
 import websockets
 
+from .logging_utils import Context, Output, configure
+
 log = logging.getLogger("sophon_live.adapter")
+configure(log)
 
 
 class VllmOmniAdapter:
@@ -29,6 +33,8 @@ class VllmOmniAdapter:
 
     def __init__(self, url: str, bridge_url: str):
         self.url, self.bridge_url = url, bridge_url.rstrip("/")
+        self._diag = Context(log, "adapter")
+        self._outputs = {}
         self.key = "bk_" + uuid.uuid4().hex[:16]
         self.ws = None
         self._speech_enabled = os.environ.get("SOPHON_LIVE_NATIVE_SPEECH_CONTROL_V1", "0") == "1"
@@ -48,6 +54,9 @@ class VllmOmniAdapter:
         self._acks: dict = {}                 # session.update event_id -> future (ok, error)
 
     async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+        self._diag.event("session_open", "start", "attempt", operation="connect")
+        self._diag.event("session_request", "start", "attempt", debug=True, operation="update",
+                         has_tools=bool(tools), has_history=bool(history), has_instructions=bool(instructions))
         self.ws = await websockets.connect(self.url, max_size=None, compression=None, open_timeout=15)
         self.cfg = {"modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16", "voice": voice,
                     "instructions": instructions,
@@ -60,6 +69,8 @@ class VllmOmniAdapter:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
             if e.get("type") == "session.created":
                 self._native_session_id = (e.get("session") or {}).get("id")
+                self._diag.bind(native_session=self._native_session_id)
+                self._diag.event("session_open", "terminal", "confirmed", mapping="exact")
                 break
             if e.get("type") == "error":
                 raise RuntimeError(f"engine refused the session: {e.get('error')}")
@@ -78,11 +89,17 @@ class VllmOmniAdapter:
         self.cfg["instructions"] = text
         eid = "evt_" + uuid.uuid4().hex[:16]
         fut = asyncio.get_running_loop().create_future(); self._acks[eid] = fut
+        started = time.monotonic()
+        self._diag.event("session_update", "start", "attempt", debug=True, update_id=eid, operation="update", has_instructions=bool(text))
         try:
             await self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
                                            "session": {"instructions": text, "extra_body": self.cfg["extra_body"]}}))
-            return await asyncio.wait_for(fut, 15)
+            result = await asyncio.wait_for(fut, 15)
+            self._diag.event("session_update", "terminal", "confirmed" if result[0] else "rejected", update_id=eid,
+                             mapping="unbound" if result[0] else "exact", elapsed_ms=(time.monotonic() - started) * 1000)
+            return result
         except asyncio.TimeoutError:
+            self._diag.event("session_update", "terminal", "timeout", update_id=eid, elapsed_ms=(time.monotonic() - started) * 1000)
             return False, {"code": "engine_timeout", "message": "the engine did not confirm session.update within 15 s"}
         finally:
             self._acks.pop(eid, None)
@@ -97,7 +114,9 @@ class VllmOmniAdapter:
         try:
             async with self._http.request(method, f"{self.bridge_url}/bridge/{self.key}/speech-control",
                                           json=command, timeout=aiohttp.ClientTimeout(total=2)) as response:
-                if response.status != 200: return None
+                if response.status != 200:
+                    self._diag.once("speech_transport", reason="refusal", status_code=response.status)
+                    return None
                 try:
                     body = await response.content.readexactly(4097)
                 except asyncio.IncompleteReadError as exc:
@@ -111,7 +130,8 @@ class VllmOmniAdapter:
                     return result
                 result = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
                 return result if type(result) is dict else None
-        except (OSError, ValueError, UnicodeError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError):
+        except (OSError, ValueError, UnicodeError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError) as exc:
+            self._diag.once("speech_transport", reason="timeout" if isinstance(exc, asyncio.TimeoutError) else "transport", exception_type=type(exc).__name__)
             return None
 
     async def _speech_capabilities(self):
@@ -132,6 +152,7 @@ class VllmOmniAdapter:
                 or cap["native_stop"] != "unverified" or cap["native_drain"] != "unsupported"
                 or cap["history_truncate"] != "unsupported" or type(cap["max_control_bytes"]) is not int
                 or cap["max_control_bytes"] != 4096):
+            self._diag.once("speech_control", reason="invalid_capabilities", operation="capabilities")
             return None
         old = self._speech_state
         if old is not None and (cap["generation"] < old["generation"]
@@ -146,6 +167,8 @@ class VllmOmniAdapter:
                        current_owner=cap["current_owner"], op=op, **values)
         if len(json.dumps(command, ensure_ascii=False).encode("utf-8")) > 4096:
             return {"status": "unsupported"}
+        self._diag.event("speech_control", "start", "attempt", debug=True, operation=op, control_id=command["control_id"],
+                         generation=cap["generation"], owner_id=cap["current_owner"], native_request=cap["request_id"])
         receipt = await self._speech_http("POST", command)
         fields = {"version", "session_id", "native_session_id", "control_id", "generation", "current_owner",
                   "status", "replayed", "native_stop", "native_drain", "device_playback", "history", "position_source"}
@@ -159,7 +182,12 @@ class VllmOmniAdapter:
                 or receipt["native_stop"] != "unsupported" or receipt["native_drain"] != "unsupported"
                 or receipt["device_playback"] != "unknown" or receipt["history"] != "unsupported"
                 or receipt["position_source"] != ("client_claimed" if op == "truncate" else "unknown")):
+            self._diag.once("speech_control", reason="invalid_receipt", operation=op, control_id=command["control_id"])
             return {"status": "unsupported"}
+        self._diag.event("speech_control", "receipt", "validated", operation=op, control_id=command["control_id"],
+                         generation=receipt["generation"], owner_id=expected_owner, control_status=receipt["status"], native_stop="unsupported",
+                         native_drain="unsupported", history="unsupported", playback="unknown",
+                         position_source="client_claimed" if op == "truncate" else "unknown")
         self._speech_state = dict(cap, generation=receipt["generation"], current_owner=expected_owner)
         return receipt
 
@@ -212,10 +240,14 @@ class VllmOmniAdapter:
         if not self._speech_id(rid, 256): return None
         async with self._control_lock:
             cap = await self._speech_capabilities()
-            if cap is None or cap["request_id"] != rid: return None
+            if cap is None or cap["request_id"] != rid:
+                self._diag.once("stale_output", reason="owner_changed", native_request=rid)
+                return None
             previous = self._speech_rids.get(rid)
             identity = (cap["generation"], cap["current_owner"])
-            if previous is not None and previous != identity: return None
+            if previous is not None and previous != identity:
+                self._diag.once("stale_output", reason="owner_changed", native_request=rid)
+                return None
             if previous is None and len(self._speech_rids) >= 256: return None
             self._speech_rids[rid] = identity
             return dict(event, speech_generation=identity[0], speech_owner=identity[1])
@@ -224,19 +256,38 @@ class VllmOmniAdapter:
         """Speak this text verbatim in the session voice as the next reply (it is kept in the conversation history)."""
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/say", json={"text": text}, timeout=aiohttp.ClientTimeout(total=10)) as r:
+                self._diag.event("bridge_request", "terminal", "accepted" if r.status == 200 else "not_accepted", operation="say", status_code=r.status)
                 return r.status == 200
         except Exception as e:  # noqa: BLE001
-            log.warning("say failed: %s", e)
+            self._diag.event("bridge_request", "terminal", "failed", operation="say", exception_type=type(e).__name__)
             return False
 
     async def tool_result(self, call_id: str | None, output: str, speak: bool = True) -> bool:
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/result", json={"call_id": call_id, "output": output, "speak": speak},
                                        timeout=aiohttp.ClientTimeout(total=10)) as r:
+                self._diag.event("bridge_request", "terminal", "accepted" if r.status == 200 else "not_accepted", operation="tool_result", call_id=call_id, status_code=r.status)
                 return r.status == 200
         except Exception as e:  # noqa: BLE001
-            log.warning("tool_result failed: %s", e)
+            self._diag.event("bridge_request", "terminal", "failed", operation="tool_result", call_id=call_id, exception_type=type(e).__name__)
             return False
+
+    def _observe(self, rid, kind, **counts):
+        # Native receipt/generation, before local projection fencing. No PCM copy.
+        if type(rid) is not str or not 0 < len(rid) <= 128:
+            self._diag.once("output_binding", reason="no_binding", mapping="unbound")
+            return
+        span = self._outputs.get(rid)
+        if span is None:
+            if len(self._outputs) >= 256:
+                self._diag.once("output_binding", reason="capacity")
+                return
+            span = self._outputs[rid] = Output(self._diag, native_request=rid, mapping="exact")
+        if kind == "done":
+            span.finish(counts.get("outcome", "unknown"))
+        else:
+            if span.done: self._diag.once("stale_output", reason="retired", native_request=rid)
+            span.chunk(kind, **counts)
 
     async def _recv(self) -> None:
         try:
@@ -246,20 +297,25 @@ class VllmOmniAdapter:
                 if t == "response.output_audio.delta":
                     b = base64.b64decode(e.get("delta") or "")
                     if b:
+                        self._observe(rid, "audio", samples=len(b) // 2, rate=int(e.get("sample_rate_hz") or 24000), byte_count=len(b))
                         pcm = np.frombuffer(b, "<i2").astype(np.float32) / 32768.0
                         event = await self._speech_event({"t": "audio", "pcm": pcm, "sr": int(e.get("sample_rate_hz") or 24000), "rid": rid})
                         if event is not None: await self.q.put(event)
                 elif t in ("response.output_audio_transcript.delta", "response.output_text.delta", "response.text.delta"):
                     if e.get("delta"):
+                        self._observe(rid, "text", count=len(e["delta"]) if isinstance(e["delta"], str) else 0)
                         event = await self._speech_event({"t": "text", "delta": e["delta"], "rid": rid})
                         if event is not None: await self.q.put(event)
                 elif t == "response.done":
+                    status = (e.get("response") or {}).get("status")
+                    self._observe(rid, "done", outcome=status if status in ("completed", "failed", "cancelled", "incomplete") else "unknown")
                     event = await self._speech_event({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
                     if event is not None: await self.q.put(event)
                 elif t == "audio.cancelled":
                     await self.q.put({"t": "cancel"})
                 elif t == "session.updated":
                     fut = next((f for f in self._acks.values() if not f.done()), None)
+                    self._diag.event("session_update_ack", "receipt", "received", debug=True, mapping="unbound", operation="update")
                     if fut is not None: fut.set_result((True, None))
                 elif t == "error":
                     err = e.get("error") or {}
@@ -285,7 +341,7 @@ class VllmOmniAdapter:
                 return
             except Exception as e:  # noqa: BLE001
                 if not self._closed:
-                    log.warning("bridge poll: %s", e); await asyncio.sleep(1)
+                    self._diag.once("bridge_request", reason="transport", operation="poll", exception_type=type(e).__name__); await asyncio.sleep(1)
 
     async def close(self) -> None:
         if self._close_future is not None:
@@ -335,4 +391,8 @@ class VllmOmniAdapter:
                         self.q.get_nowait()
                 if self._controls is not None: self._controls.intersection_update(t for t in self._controls if not t.done())
                 if self._speech_rids is not None: self._speech_rids.clear()
+                for span in self._outputs.values(): span.finish("disconnected")
+                self._outputs.clear()
+                self._diag.event("cleanup", "terminal", "incomplete" if self._close_failure else "completed")
+                self._diag.close()
                 if not done.done(): done.set_result(None)

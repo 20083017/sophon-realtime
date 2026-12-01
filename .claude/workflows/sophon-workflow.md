@@ -14,6 +14,8 @@ This is the canonical Claude workflow. Follow root `AGENTS.md`, explicit user sc
 | Scope, decisions, records, acceptance | `sophon-plan` |
 | Scoped architecture or compatibility question | `sophon-architecture-calibrator` (read-only) |
 | Product Python, configuration and relevant tests | `sophon-python-dev` |
+| Test-only requests and independent local verification | `sophon-test-runner` |
+| Unclear failures and diagnosis from existing logs or source | `sophon-bug-diagnostician` (read-only) |
 | Scoped semantic/async/configuration review | `sophon-code-review` (read-only) |
 | SSH, source sync, authorized remote validation/operation | `sophon-server-operator` |
 | Python diagnostics, reporting and automation | `sophon-python-tooling` |
@@ -32,7 +34,7 @@ Consequential, cross-module or uncertain work, and an explicit request for a pla
 
 Only `sophon-plan` writes `doc/plan/<id>.md`, `doc/check/<id>-CHECK.md` and `doc/check/CURRENT.md`. Resolve all paths inside the workspace; reject traversal and linked-path escape. The plan owns ID/version, scope/non-goals, design decisions, interfaces, profiles, resources, acceptance, phase owners and boundaries. The check owns approval evidence, overall state, phase/step, outcomes, actual commands/exit status, corrections, blocker evidence and next action. CURRENT is only a pointer. Do not create duplicate ledgers or treat an agent-written status as consent.
 
-Planning permits bounded local reads and task-relevant read-only remote source/reference discovery through `sophon-server-session`, when required and within a user-selected root. It does not authorize edits, installs, tests, inference, service operations or uploads. Present the plan and wait for explicit approval of that version. Record the approval before implementation. Approval covers its unchanged phases and targeted corrections; no routine phase-by-phase confirmation.
+Planning permits bounded local reads and task-relevant read-only remote source/reference discovery through `sophon-server-session`, when required and within a user-selected root. It does not authorize edits, installs, tests, inference, service operations or uploads. Present the plan and wait for explicit approval of that version. Record the approval before implementation. Approval covers its unchanged phases and targeted corrections; no routine phase-by-phase confirmation. Approval attaches to the development objective, acceptance, authorized resources/actions and safety boundaries, not a frozen filename list. A plan's file list is an initial impact/ownership map unless the user explicitly makes particular files/paths an exclusive limit or exclusion.
 
 | State | Entry and next action |
 | --- | --- |
@@ -48,14 +50,48 @@ Resume an unchanged blocked/paused plan only following user direction. Changed s
 
 Direct work that becomes consequential stops further edits without reverting. Capture and attribute staged/unstaged/untracked changes, distinguish pre-existing or uncertain ownership, and include retention/correction of the partial work in the new plan. A captured baseline is not approval. Do not stash/reset/clean/stage merely to tidy it.
 
+## Automatic transitions
+
+`sophon-plan` selects the entry step and owns cross-agent handoffs and phase decisions. A test-only request starts at **Test**, a log question at **Inspect logs**, and an unexplained bug report at **Diagnose**. Report the finding when it fulfills the request. For an authorized fix, continue through correction and retest without waiting for another prompt.
+
+| Step | Owner | When this rule applies | Action and next step |
+| --- | --- | --- | --- |
+| Plan | `sophon-plan` | The task requires a plan | Present the version to the user. On explicit approval, record it and start the first approved step. |
+| Assess architecture | `sophon-architecture-calibrator` | The planner needs a scoped compatibility or design decision | Return source evidence and tradeoffs to **Plan**. |
+| Develop | `sophon-python-dev` | Product Python or configuration | Implement the change and proceed to local **Test**. |
+| Develop | `sophon-python-tooling` | Python diagnostics, reporting or automation | Implement the tool change and proceed to local **Test**. |
+| Develop | `sophon-shell-tooling` | Shell helpers | Implement the script change and proceed to local **Test**. |
+| Test / Retest locally | `sophon-test-runner` | A test-only request or independent local verification is needed | Run the focused check. After a fix, rerun the original failing check first. Return the result to the planner. For an authorized fix, the planner routes a known cause to **Correct** and an unclear failure to **Diagnose**. |
+| Test / Retest during development | `sophon-python-dev` (product/config), `sophon-python-tooling` (Python tools), or `sophon-shell-tooling` (shell) | A routine change has a focused local check | Run it directly. Correct a failure in the assigned scope and rerun the failing check. Return an unexplained result to the planner for **Diagnose**. Reuse passing evidence for the same version and acceptance. |
+| Test / Retest remotely | `sophon-server-operator` | The check requires an authorized remote run | Verify the target and version, then run the check within its budget. Return passing evidence to `sophon-plan`. On failure or inconclusive output, capture the assertion or **Inspect logs** from that run. |
+| Inspect logs locally / Diagnose | `sophon-bug-diagnostician` | A log question, unclear failure or conflicting evidence needs investigation | Apply **Log filtering** below. Trace the observed symptom to source. Return the supported cause for **Correct**, or identify the smallest check that distinguishes the remaining explanations. The planner assigns that check to the local test runner or remote operator. |
+| Inspect logs remotely | `sophon-server-operator` | Evidence requires an authorized remote read | Filter at the source and return the relevant excerpt or evidence gap to `sophon-plan`. The planner routes unresolved causes to **Diagnose**. |
+| Correct | `sophon-python-dev` (product/config), `sophon-python-tooling` (Python tools), or `sophon-shell-tooling` (shell) | The cause is established and a fix is authorized | Apply the targeted correction and proceed to **Retest** in the environment that exposed the failure. Route any cross-agent check through the planner. |
+| Review | `sophon-code-review` | The request or approved phase calls for a scoped review | Return findings and existing check evidence to the planner. The planner routes an in-scope defect to **Correct** or a missing required check to **Test**. |
+| Git / worktree operation | `worktree-manager` | The user requested a Git or worktree action | Follow the worktree policy for that action and return its outcome to the planner. |
+| Advance or stop | `sophon-plan` | Phase evidence is ready or the next required action crosses a material boundary | Record the outcome and next action for planned work. Start the next approved phase when acceptance is met, mark `DONE` when all completion criteria hold, or record the material blocker and request the specific decision needed. |
+
+At a handoff, give `sophon-plan` the observed result, command and exit status if run, relevant redacted evidence, and the outstanding question. For example, a remote traceback in product code goes from `sophon-server-operator` through `sophon-plan` to `sophon-python-dev` for correction. The planner assigns the remote retest to `sophon-server-operator` when the approval and remaining run budget cover it. Honor an explicit pause or cancellation at every step.
+
+### Log filtering
+
+- For a passing check, return the check name, exit status and acceptance result. For verbose checks, capture output once at its authorized location and preserve the check's own exit status before filtering.
+- For a failure, scope the search to the failing test, request ID or timestamp before reading output into agent context. For shareable local logs, start with `bash .claude/tools/compact-log.sh "$log" 12 --brief --request "$request_id"`. Use `--time "$time_text"` for a timestamp, or omit the selector to search for failure patterns. Brief mode emits one excerpt with up to 12 context lines for this command. On a remote host, the operator uses bounded searches there.
+- In the handoff, include the first relevant failure, the assertion or exception and the few lines needed to explain it. Collapse repeated messages to a count. Give a safe log reference and line numbers or timestamp so the next agent can inspect one more window if needed. Treat an empty or truncated excerpt as inconclusive.
+- For logs containing private data, select only safe fields such as stage, error class and status before producing tool output. Keep credentials, transcripts, histories and payloads out of excerpts, including surrounding context.
+
 ## Corrections and material boundaries
 
-An ordinary failure remains IN_PROGRESS when correction stays within the current approved phase, files/resources, scope/acceptance and safety boundary, requires no new high-risk operation, and is targeted. Continue reasoned correction and affected checks without fixed retry counts. Keep technical timeouts/workload bounds. Never weaken assertions or acceptance to get a pass.
+An ordinary failure remains IN_PROGRESS when correction stays within the current approved phase, task-related files/authorized resources, scope/acceptance and safety boundary, requires no new high-risk operation, and is targeted. Continue reasoned correction and affected checks without fixed retry counts. Keep technical timeouts/workload bounds. Never weaken assertions or acceptance to get a pass.
+
+Necessary edits or additions to related implementation, direct callers, tests/fixtures, documentation and local diagnostic helpers are ordinary adjustments when they serve the approved objective and preserve its contract, acceptance and operational limits. An omitted filename alone does not require a new plan version, BLOCKED state or user confirmation. Inspect the newly affected context, preserve unrelated edits, coordinate one writer per file, update the existing planned check/handoff with the reason and actual file scope, run affected checks, and continue. Routine direct work still needs no saved approval records.
+
+This is not repository-wide permission or authority to rewrite safety rules to permit an otherwise unauthorized action. Explicit user file/path exclusions, read-only or no-source-edit instructions remain binding. New remote destinations/writes, uploads, environment/dependency installation, services, private data, real business actions and live/model attempts must remain within their actual authorization; related local source edits do not expand those resources or renew budgets.
 
 Only these material categories require BLOCKED and a user decision:
 1. Scope or acceptance must change.
 2. A safety boundary changes.
-3. An unapproved file/resource must be modified.
+3. A genuinely unauthorized file/resource must be modified: it is outside the approved objective, explicitly excluded by the user, owned by conflicting work, or outside the authorized operational/resource boundary. A newly discovered related support file is not by itself this category; coordinate ownership rather than overwrite another writer.
 4. A new high-risk operation is required.
 5. A foundational architecture/infrastructure assumption is disproved.
 6. Continuing could damage data or the environment.

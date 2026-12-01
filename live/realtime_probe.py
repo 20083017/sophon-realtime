@@ -629,7 +629,10 @@ async def run_probe(url, out, *, connector=None, insecure_test_tls=False, nonsen
                 for _ in range(int(tail_s * 10)):
                     await send({'type': 'input_audio_buffer.append', 'audio': base64.b64encode(bytes(step)).decode('ascii')})
                     manifest['tail_sent_bytes'] += step
-                    await asyncio.sleep(0.1)
+                    # Keep tail pacing on the fixture clock; relative sleeps
+                    # accumulate send/timer delay against the fixed horizon.
+                    due += step / 48000
+                    await asyncio.sleep(max(0, due - time.monotonic()))
             task = asyncio.create_task(sender())
             protocol_tasks.append(task)
             try:

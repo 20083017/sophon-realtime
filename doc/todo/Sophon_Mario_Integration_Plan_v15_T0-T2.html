@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>Upgrading Sophon-Realtime with Mario | Four-phase integration plan · v15 · T0–T2</title><style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:18px}body{margin:0;background:#f8f9f6;color:#172c35;font:16px/1.6 "Inter","Segoe UI","Microsoft YaHei",sans-serif}body.plan{--accent:#89552c;--dark:#402e25;--pale:#f5ede2}body.study{--accent:#007268;--dark:#103c41;--pale:#e7f2ee}
+header{background:var(--dark);color:white;padding:42px max(5vw,calc((100vw - 1170px)/2)) 38px;border-bottom:5px solid var(--accent)}header .k{color:#daeadf;text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:650}h1{font:normal clamp(32px,4.6vw,60px)/1.06 Georgia,serif;letter-spacing:-.035em;margin:.32em 0 .22em}header p{margin:0;color:#eef2eb;font-size:clamp(17px,2vw,22px)}.wrap{max-width:1250px;margin:0 auto;padding:34px 40px 60px;display:grid;grid-template-columns:197px minmax(0,1fr);gap:43px}nav{position:sticky;top:20px;align-self:start}nav strong{font-size:13px;color:var(--accent)}nav ol{list-style:none;padding:0;margin:10px 0}nav a{display:block;padding:8px 7px 8px 13px;border-left:2px solid #ccdbd4;color:#334950;font-size:13px;line-height:1.4;text-decoration:none}nav a:hover,nav a:focus{border-color:var(--accent);background:var(--pale)}main{min-width:0}section{margin:0 0 33px;padding:0 0 18px;border-bottom:1px solid #d8e2dc}h2{font:normal clamp(23px,2.65vw,34px)/1.14 Georgia,serif;letter-spacing:-.02em;color:var(--dark);margin:0 0 14px}p{margin:.7em 0 1em}a{color:var(--accent);text-underline-offset:3px}a:focus-visible{outline:2px solid var(--accent)}code{font:0.89em ui-monospace,Consolas,monospace;overflow-wrap:anywhere;background:#eaf0ed;padding:.08em .24em;border-radius:3px}.table-scroll{border:1px solid #cfdcd5;border-radius:8px;overflow:auto;margin:16px 0}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.46;background:white;min-width:575px;text-align:left}th{background:var(--pale);color:var(--dark);font-size:13px}th,td{padding:11px 13px;vertical-align:top;overflow-wrap:anywhere}td{border-top:1px solid #e1e9e3}td:first-child{font-weight:600;width:24%}td:first-child code{font-weight:400}tr:nth-child(even){background:#f8faf8}.table-scroll col{width:auto!important}figure{margin:20px 0;padding:15px 12px 10px;border:1px solid #cddbd6;border-radius:8px;background:white}figure svg{display:block;width:100%;height:auto;max-height:320px}figcaption{font-size:13px;color:#445d64;padding:8px 8px 0;text-align:center}li{margin:0 0 11px}.evidence{font-size:13px;color:#445b61}.evidence a{white-space:normal}footer{color:#536b70;font-size:12px}button{border:1px solid #bccbc5;color:#244047;background:transparent;font:inherit;font-size:12px;padding:5px 10px;border-radius:4px;cursor:pointer}
+@media(max-width:850px){.wrap{display:block;padding:24px 5vw 38px}nav{position:static;margin:0 0 30px}nav ol{display:flex;flex-wrap:wrap;gap:3px 8px}nav a{padding:4px 8px}header{padding:32px 5vw}th,td{padding:9px 10px}body{font-size:15px}}@media print{@page{margin:14mm}body{background:white;font-size:10pt}.wrap{display:block;padding:0}nav,button{display:none}header{background:white;color:#17353b;padding:0 0 12px;margin-bottom:18px}header p,header .k{color:#345058}h1{font-size:30pt}h2{font-size:18pt;break-after:avoid}section{margin-bottom:15px}table{min-width:0;font-size:8.5pt}.table-scroll{overflow:visible}th,td{padding:5px 6px}figure,tr{break-inside:avoid}a{text-decoration:none}li{margin-bottom:5px}.evidence{font-size:8pt}}
+h3{font-size:1.14rem;color:var(--dark);margin:1.6em 0 .4em}section.level3{border:0;padding:0;margin:0}blockquote{margin:1em 0;padding:.5em 1.25em;background:var(--pale);border-left:3px solid var(--accent)}@media(min-width:851px){nav{max-height:94vh;overflow-y:auto}}
+main p,main li,main td{overflow-wrap:anywhere}.v15-note{border-left:3px solid var(--accent);background:var(--pale);padding:12px 16px;margin:14px 0;border-radius:0 6px 6px 0}.v15-note p{margin:.25em 0}.v15-code{padding:14px 16px;background:#eef3ef;border:1px solid #cfdcd5;border-radius:8px;overflow:auto;font-size:13px;line-height:1.5;tab-size:2}.v15-code code{background:none;padding:0;white-space:pre;overflow-wrap:normal;font-size:inherit}.v15-diagram{overflow-x:auto}.v15-figure svg{min-width:690px;max-height:none;width:100%;height:auto}.v15-figure{padding:10px}.v15-meta{font-size:13px;color:#526970}.v15-copy{display:inline-block;background:#f5ede2;margin:5px 0}.v15-copy:focus-visible{outline:2px solid var(--accent)}@media print{.v15-figure svg{min-width:0;max-height:none}.v15-diagram,.v15-code{overflow:visible}.v15-code code{white-space:pre-wrap}.v15-copy{display:none}}</style></head><body class="plan"><header><div class="k">Four-phase integration plan · v15 · T0–T2 · 30 Nov 2026</div><h1>Upgrading Sophon-Realtime with Mario</h1><p>Live delegation, synchronized tool results, dependency architecture and A100 release criteria for 32B-Tag</p></header><div class="wrap"><nav aria-label="Contents"><strong>Contents</strong><ol><li><a href="#a100-decision">A100 release decision</a></li><li><a href="#four-phases-for-the-showroom-upgrade">Four phases for the showroom upgrade</a></li><li><a href="#phase-1--choose-the-sophon-connection">Phase 1 · Choose the Sophon connection</a></li><li><a href="#protocol-mechanisms">Protocol mechanisms &amp; hybrid</a></li><li><a href="#phase-2--design-and-test-the-sophon-prompt">Phase 2 · Design and test the Sophon prompt</a></li><li><a href="#phase-3--connect-mario-as-the-business-harness">Phase 3 · Connect Mario as the business harness</a></li><li><a href="#request-response-sync">Request/response synchronization (GS)</a></li><li><a href="#phase-4--ground-product-answers-with-rag">Phase 4 · Ground product answers with RAG</a></li><li><a href="#where-inference-engines-fit">Inference engines and performance</a></li><li><a href="#python-dependencies">Python dependency architecture</a></li><li><a href="#gpu-capacity">GPU configuration and capacity</a></li><li><a href="#thinker-context">Context policy for the Thinker</a></li><li><a href="#interruption-and-deadlines">Barge-in, delegation and tool deadlines</a></li><li><a href="#qualification">A100 qualification and release</a></li><li><a href="#t0t2-delivery-and-exit-decisions">T0–T2 delivery and exit decisions</a></li><li><a href="#acceptance-tests-and-measurements">Acceptance tests and measurements</a></li><li><a href="#v15-execution">CLI handoff &amp; revision evidence</a></li></ol><button onclick="window.print()">Print or save PDF</button></nav><main><div class="v15-note" id="v15-changes"><p><strong>v15 decision · Preserve the four-phase v14 plan; add deterministic asynchronous control and a verified dependency baseline.</strong></p><p>Keep S2 Live client delegation as the first connection, Path A as the exact-speech control/fallback, stock Path B as the T1 architecture target, and Path D as a separately qualified read-only optimization. T2 remains a conditional continued Tag reply-LoRA experiment. Use one live audio session, one Mario business-state authority, multiple bounded asynchronous tasks and a single synchronized response-release mechanism.</p><p><a href="#protocol-mechanisms">A/C mechanism selection</a> · <a href="#request-response-sync">Synchronization contract</a> · <a href="#python-dependencies">Python dependency architecture</a> · <a href="#v15-execution">CLI handoff and gate checklist</a></p></div><section class="level2" id="a100-decision">
+<h2>A100 release decision</h2><p class="evidence"><a href="#gpu-capacity">GPU settings</a> · <a href="#thinker-context">Context budgets</a> · <a href="#interruption-and-deadlines">Interruptions and tool deadlines</a> · <a href="#qualification">Load test and rollout</a></p>
+<p><strong>Use the shipped 32B-Tag preset as the control. Test 8 and 10 active calls as separate release candidates.</strong> The deliverable for operations is a measured number of calls per A100, paired with a specific build, traffic mix and playback latency. The RFC supplies priorities and candidate limits. This revision adds the experiments needed to turn them into gateway settings.</p>
+<div aria-label="A100 release decision" class="table-scroll" role="region" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr class="header">
+<th>Decision</th>
+<th>Starting position</th>
+<th>Evidence needed to change it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Voice engine and harness</td>
+<td>32B-Tag on vLLM-Omni. Live client delegation carries one task to Mario. Mario owns scripts, skills, retrieval, authorizations and receipts.</td>
+<td>The same full-duplex and business fixtures must pass after a serving change. SGLang remains a separate Mario text-serving experiment.</td>
+</tr>
+<tr class="even">
+<td>GPU admission</td>
+<td>Use a stable session key for routing and admit <strong>new</strong> calls against the qualified capacity of a healthy replica.</td>
+<td>Test each concurrency level on the actual A100 80 GB. Publish the safe cap and a lower overload/recovery setting.</td>
+</tr>
+<tr class="odd">
+<td>Prompt and KV</td>
+<td>Reuse the stable Stage 0 reply prefix. Budget the actual multimodal prompt and preserve complete turn/tool groups.</td>
+<td>Record processed input tokens, reusable full blocks, realized cached tokens where available, stage queues and device playback.</td>
+</tr>
+<tr class="even">
+<td>Latency objective</td>
+<td>Proposed ordinary-reply target of <strong>p95 ≤800 ms</strong> from the customer’s last voiced sample to the first audible response. Track <strong>p50 ≤600 ms</strong> as a stretch target.</td>
+<td>Publish all eligible turns, fallback pauses, tool cohorts and missing samples. A filler may satisfy first-audio timing while the customer still waits for the answer.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first qualification run is T0: pin the deployment, prove a spoken reply on one A100, establish a Live playback baseline and measure the first saturation point. T1 tests the prompt, Mario/RAG and context policy on the same calls. T2 requalifies the selected reply adapter if training proceeds.</p>
+<p><strong>v15 release addition:</strong> the capacity number is qualified only for the exact protocol, build, resolved dependency set and enabled route set. An unresolved synchronization race blocks that route irrespective of TTFA. The 8/10-call levels and 800 ms target remain hypotheses to test, not guaranteed throughput. See <a href="#request-response-sync">GS</a> and <a href="#python-dependencies">the dependency receipt</a>.</p></section><section class="level2" id="four-phases-for-the-showroom-upgrade">
+<h2>Four phases for the showroom upgrade</h2>
+<p>Use one showroom exchange to develop all four phases. The customer asks “这款车后排能通风吗？” A useful reply depends on four things: the audio must reach Sophon, Sophon must recognize a product question, Mario must resolve which vehicle the customer means, and the answer must come from the applicable product specification. Each phase isolates one of those decisions.</p>
+<div aria-label="Four phases for the showroom upgrade" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Phase</th>
+<th>First deliverable</th>
+<th>What lets us proceed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 · Connect</td>
+<td>A recorded round trip on one selected Sophon interface, using a deterministic stand-in for Mario.</td>
+<td>The same session can carry an utterance, a correlated tool result and one intended audible response across interruption.</td>
+</tr>
+<tr class="even">
+<td>2 · Prompt</td>
+<td>A versioned Chinese showroom prompt, the tool schema it expects, and a labeled audio replay set.</td>
+<td>On the same recordings, Sophon delegates product questions, clarifies ambiguity and keeps casual speech natural.</td>
+</tr>
+<tr class="odd">
+<td>3 · Harness</td>
+<td>A bidirectional bridge to Mario’s existing scripts, session state, skill executor and output path.</td>
+<td>A real Mario script produces the intended reply once. An old lookup cannot speak after a vehicle correction.</td>
+</tr>
+<tr class="even">
+<td>4 · RAG</td>
+<td>A versioned product evidence service behind the vehicle-query skill and a retrieval-on/off comparison.</td>
+<td>On held-out questions, evidence improves factual answers or appropriate clarification within the agreed latency budget.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Phases 1–4 are the engineering sequence. A–D below are per-turn routes. T0 and T1 mark delivery milestones across those phases. T2 is a later, conditional model-training decision. The approved Option C architecture retains Mario’s business harness. An ECC-inspired change needs a measured gap in that harness.</p>
+<figure><svg aria-label="One session carries the voice. Mario receives business turns, selects the right source and returns approved speech or facts to Sophon." height="428pt" role="img" viewbox="0.00 0.00 378.70 428.20" width="379pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" id="graph0" transform="scale(1 1) rotate(0) translate(3.6 424.6)">
+<title>x</title>
+<!-- front -->
+<g class="node" id="node1">
+<title>front</title>
+<path d="M340,-421C340,-421 212,-421 212,-421 206,-421 200,-415 200,-409 200,-409 200,-397 200,-397 200,-391 206,-385 212,-385 212,-385 340,-385 340,-385 346,-385 352,-391 352,-397 352,-397 352,-409 352,-409 352,-415 346,-421 340,-421" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="276" y="-399.9">Sophon voice session</text>
+</g>
+<!-- route -->
+<g class="node" id="node2">
+<title>route</title>
+<path d="M267,-362C267,-362 187,-362 187,-362 181,-362 175,-356 175,-350 175,-350 175,-338 175,-338 175,-332 181,-326 187,-326 187,-326 267,-326 267,-326 273,-326 279,-332 279,-338 279,-338 279,-350 279,-350 279,-356 273,-362 267,-362" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="227" y="-340.9">Business turn</text>
+</g>
+<!-- front&#45;&gt;route -->
+<g class="edge" id="edge1">
+<title>front-&gt;route</title>
+<path d="M261.3,-384.9C256.55,-379.37 251.21,-373.17 246.19,-367.32" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="247.75,-365.59 241.69,-362.09 244.24,-368.6 247.75,-365.59" stroke="#638579"></polygon>
+</g>
+<!-- casual -->
+<g class="node" id="node3">
+<title>casual</title>
+<path d="M359.5,-315C359.5,-315 286.5,-315 286.5,-315 280.5,-315 274.5,-309 274.5,-303 274.5,-303 274.5,-291 274.5,-291 274.5,-285 280.5,-279 286.5,-279 286.5,-279 359.5,-279 359.5,-279 365.5,-279 371.5,-285 371.5,-291 371.5,-291 371.5,-303 371.5,-303 371.5,-309 365.5,-315 359.5,-315" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="323" y="-293.9">Casual reply</text>
+</g>
+<!-- front&#45;&gt;casual -->
+<g class="edge" id="edge2">
+<title>front-&gt;casual</title>
+<path d="M283.76,-384.83C291.58,-367.51 303.72,-340.67 312.42,-321.41" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="314.61,-322.16 315.23,-315.2 310.4,-320.26 314.61,-322.16" stroke="#638579"></polygon>
+</g>
+<!-- mario -->
+<g class="node" id="node4">
+<title>mario</title>
+<path d="M274.5,-268C274.5,-268 137.5,-268 137.5,-268 131.5,-268 125.5,-262 125.5,-256 125.5,-256 125.5,-244 125.5,-244 125.5,-238 131.5,-232 137.5,-232 137.5,-232 274.5,-232 274.5,-232 280.5,-232 286.5,-238 286.5,-244 286.5,-244 286.5,-256 286.5,-256 286.5,-262 280.5,-268 274.5,-268" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="206" y="-246.9">Mario scripts and state</text>
+</g>
+<!-- route&#45;&gt;mario -->
+<g class="edge" id="edge3">
+<title>route-&gt;mario</title>
+<path d="M223.05,-325.7C219.76,-311.3 215.06,-290.67 211.42,-274.74" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="213.65,-274.15 209.93,-268.23 209.15,-275.18 213.65,-274.15" stroke="#638579"></polygon>
+</g>
+<!-- speech -->
+<g class="node" id="node8">
+<title>speech</title>
+<path d="M290,-36C290,-36 186,-36 186,-36 180,-36 174,-30 174,-24 174,-24 174,-12 174,-12 174,-6 180,0 186,0 186,0 290,0 290,0 296,0 302,-6 302,-12 302,-12 302,-24 302,-24 302,-30 296,-36 290,-36" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="238" y="-14.9">Approved speech</text>
+</g>
+<!-- casual&#45;&gt;speech -->
+<g class="edge" id="edge9">
+<title>casual-&gt;speech</title>
+<path d="M323.68,-278.94C324.26,-262.85 325,-238.04 325,-216.5 325,-216.5 325,-216.5 325,-86 325,-65.28 309.31,-50.07 291.26,-39.43" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="291.96,-37.18 285.06,-36 289.72,-41.22 291.96,-37.18" stroke="#638579"></polygon>
+</g>
+<!-- product -->
+<g class="node" id="node5">
+<title>product</title>
+<path d="M168.5,-199C168.5,-199 61.5,-199 61.5,-199 55.5,-199 49.5,-193 49.5,-187 49.5,-187 49.5,-175 49.5,-175 49.5,-169 55.5,-163 61.5,-163 61.5,-163 168.5,-163 168.5,-163 174.5,-163 180.5,-169 180.5,-175 180.5,-175 180.5,-187 180.5,-187 180.5,-193 174.5,-199 168.5,-199" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="115" y="-177.9">Vehicle query skill</text>
+</g>
+<!-- mario&#45;&gt;product -->
+<g class="edge" id="edge4">
+<title>mario-&gt;product</title>
+<path d="M134.54,-231.78C129.88,-228.75 125.62,-225.18 122,-221 118.39,-216.83 116.36,-211.45 115.26,-206.02" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="117.52,-205.44 114.34,-199.21 112.94,-206.06 117.52,-205.44" stroke="#638579"></polygon>
+<text fill="#45665d" font-family="DejaVu Sans" font-size="10.00" text-anchor="middle" x="155.5" y="-213"> product facts</text>
+</g>
+<!-- action -->
+<g class="node" id="node6">
+<title>action</title>
+<path d="M271.5,-152C271.5,-152 172.5,-152 172.5,-152 166.5,-152 160.5,-146 160.5,-140 160.5,-140 160.5,-128 160.5,-128 160.5,-122 166.5,-116 172.5,-116 172.5,-116 271.5,-116 271.5,-116 277.5,-116 283.5,-122 283.5,-128 283.5,-128 283.5,-140 283.5,-140 283.5,-146 277.5,-152 271.5,-152" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="222" y="-130.9">Business service</text>
+</g>
+<!-- mario&#45;&gt;action -->
+<g class="edge" id="edge5">
+<title>mario-&gt;action</title>
+<path d="M208.43,-231.69C211.16,-212.24 215.61,-180.56 218.66,-158.79" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="220.97,-158.96 219.6,-152.1 216.39,-158.32 220.97,-158.96" stroke="#638579"></polygon>
+<text fill="#45665d" font-family="DejaVu Sans" font-size="10.00" text-anchor="middle" x="239.5" y="-213"> live status</text>
+</g>
+<!-- sources -->
+<g class="node" id="node7">
+<title>sources</title>
+<path d="M176,-105C176,-105 12,-105 12,-105 6,-105 0,-99 0,-93 0,-93 0,-81 0,-81 0,-75 6,-69 12,-69 12,-69 176,-69 176,-69 182,-69 188,-75 188,-81 188,-81 188,-93 188,-93 188,-99 182,-105 176,-105" fill="#f1f6f3" stroke="#78958c"></path>
+<text fill="#213a42" font-family="DejaVu Sans" font-size="12.00" text-anchor="middle" x="94" y="-83.9">Specifications and manuals</text>
+</g>
+<!-- product&#45;&gt;sources -->
+<g class="edge" id="edge6">
+<title>product-&gt;sources</title>
+<path d="M109.13,-162.92C108.01,-159.34 106.9,-155.56 106,-152 102.68,-138.9 99.84,-124.08 97.76,-112" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="100,-111.37 96.63,-105.24 95.44,-112.13 100,-111.37" stroke="#638579"></polygon>
+<text fill="#45665d" font-family="DejaVu Sans" font-size="10.00" text-anchor="middle" x="127" y="-131.5"> retrieve</text>
+</g>
+<!-- action&#45;&gt;speech -->
+<g class="edge" id="edge8">
+<title>action-&gt;speech</title>
+<path d="M224.43,-115.69C227.16,-96.24 231.61,-64.56 234.66,-42.79" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="236.97,-42.96 235.6,-36.1 232.39,-42.32 236.97,-42.96" stroke="#638579"></polygon>
+<text fill="#45665d" font-family="DejaVu Sans" font-size="10.00" text-anchor="middle" x="254.5" y="-84.5"> via Mario</text>
+</g>
+<!-- sources&#45;&gt;speech -->
+<g class="edge" id="edge7">
+<title>sources-&gt;speech</title>
+<path d="M125.88,-68.89C139.37,-61.85 155.32,-53.77 170,-47 176,-44.23 182.35,-41.44 188.67,-38.74" fill="none" stroke="#638579"></path>
+<polygon fill="#638579" points="189.78,-40.78 194.96,-36.09 187.98,-36.53 189.78,-40.78" stroke="#638579"></polygon>
+<text fill="#45665d" font-family="DejaVu Sans" font-size="10.00" text-anchor="middle" x="194.5" y="-50"> via Mario</text>
+</g>
+</g>
+</svg>
+<figcaption>One session carries the voice. Mario receives business turns, selects the right source and returns approved speech or facts to Sophon.</figcaption></figure>
+<p class="evidence"><strong>Basis and status.</strong> The source baseline is <a href="https://github.com/adventists-ai/sophon-realtime/tree/e187202824738290d76dde27adb748fe3c14da6e">Sophon commit e1872028</a>, the <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-d0f4bfb4d8c08191a36a05816a572e4e_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Sophon engineering study</a>, the <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Mario archive</a> and the <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-7d82634e4b648191bc46f41c8fb0dd9d_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">earlier integration plan</a>. The Mario ZIP has SHA-256 <code>47679eb0698e6ed7501fc952ae000c0301299b34b1e17c3cba189c2bf9d4a114</code>. Its script loader was checked offline. The audio, prompt and retrieval experiments below are proposed. Their outcomes are open.</p>
+<p><strong>v15 cross-cutting work:</strong> Phase 1 captures real producer/consumer IDs and timing before interface freeze. Phase 3 closes the request/result lifecycle and qualifies <a href="#request-response-sync">GS</a> before enabling asynchronous business responses. Phase 4 reuses the same read executor and acceptance gate; neither retrieval nor training is a workaround for stale results. Phase 2 may proceed with controlled fixtures, but cannot qualify a route whose control-plane tests fail.</p></section>
+<section class="level2" id="phase-1--choose-the-sophon-connection">
+<h2>Phase 1 · Choose the Sophon connection</h2>
+<p><strong>Decision.</strong> Start the Mario integration on the Live Sessions endpoint (S2), <code>ws://HOST:8780/v1/live/sessions</code>, with client delegation enabled. Use the gateway Realtime endpoint (S1) as a comparison for exact speech and native function events. Tag is the model build. The Live gateway is the protocol endpoint. Record the listening process and port alongside the URL because the underlying engine also exposes <code>/v1/realtime</code>. Use a deterministic stand-in that returns known text so the transport test measures no Mario planning or retrieval behavior.</p>
+<div aria-label="Phase 1 · Choose the Sophon connection" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Candidate</th>
+<th>Why it fits</th>
+<th>Deciding evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>S1 · Live gateway Realtime on a 32B Tag engine</strong></td>
+<td>Has direct function events, ASR, native audio, mid-call configuration and <code>response.say</code> in one session. Use this interface for a controlled exact-speech comparison. Run the stock BackOffice disabled for Mario-managed tasks.</td>
+<td>Its adapter starts with native auto-response enabled. Explicit cancel is a no-op on this face. Demonstrate suppression or pre-playback ownership of ordinary replies and history reconciliation. An exact sentence queued after a competing reply fails A.</td>
+</tr>
+<tr class="even">
+<td><strong>S2 · GPT-Live client delegation</strong></td>
+<td>Selected entry for Path B. It supports B’s task/progress model. The client receives <code>session.delegation.created</code> and answers under that delegation ID.</td>
+<td>The commentary acknowledgment can precede ID validation. Demonstrate stale-result rejection and any required exact fallback on this same selected session before relying on this facade.</td>
+</tr>
+<tr class="odd">
+<td><strong>S3 · narrow BackOffice integration</strong></td>
+<td>Candidate when the required evidence is available within the gateway but cannot reach an external client reliably. Reuse the existing delegation boundary.</td>
+<td>Replace the business-planning step with the Mario backend for those tasks. Keep the native audio loop responsive. Verify from actual call traces that the stock text planner and Mario are never both planning the same task.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Direct engine camera support is a separate choice.</strong> Audio and delegation proceed on S2. The current Live adapter drops frame metadata. Native audio-plus-frame support in the dependency and plugin gives the camera pilot a reference endpoint. If an enabled Live route needs camera input, the smallest candidate is same-session forwarding of an eligible frame on the existing append, plus revocation and correlation. A second microphone connection would change turn timing and defeat the comparison. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L284-L348">Live gateway</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py#L39-L84">Adapter configuration and audio send</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L1082-L1141">Native tool bridge</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/v0.30.0/vllm_omni/protocol/realtime/audio_input.py#L180-L220">Framework append</a></p>
+<p>The native engine WebSocket is a useful baseline for sampled camera frames and audio scheduling. The native HTTP chat endpoint is useful for replaying a completed question. A passing HTTP test supplies no evidence about barge-in or who controls the speaker across turns. S3 is an internal backend extension point rather than a third public wire protocol.</p>
+<p><strong>Wire sequence for S1.</strong> On the gateway connection, send <code>session.update</code> with instructions and one function schema, then stream <code>input_audio_buffer.append</code>. Receive <code>response.function_call_arguments.done</code> and save the call ID. Return a <code>conversation.item.create</code> item of type <code>function_call_output</code> with that ID, then send <code>response.create</code> to flush it. Observe the resulting transcript and audio on the same connection. Test <code>response.create</code> with <code>response.say</code> on a separate exact-speech turn, including the case where ordinary generation has already started. For S2 the corresponding handoff is <code>session.delegation.created</code> followed by <code>session.commentary.append</code> with its delegation ID.</p>
+<p><strong>Run a delegation fixture and an exact-speech control.</strong> On S2 start with <code>session.delegation.type = client</code> inside the <code>session.start</code> event (<code>session</code> is its configuration object). Stream <code>session.input_audio.append</code>. Speak a product question and have an isolated Mario stub handle the delegated task. Capture the finalized user transcript separately from the proposed function arguments. Record the emitted <code>delegation.id</code>, validated stub result, returned <code>session.commentary.append</code> with that <code>delegation_id</code>, engine attachment and first factual audio. Separately queue a known exact sentence on the Path A control, interrupt it, and check the next turn’s history against device playback. S2 commentary can be rephrased or held. Qualify any exact-speech extension separately before assigning S2 to an exact read-back. Repeat with a fast first-turn result and a deliberately late one.</p>
+<p class="evidence"><strong>Exit decision.</strong> Qualify S2 for delegated business replies by tracing one audible owner and correct result-to-turn binding. Keep Path A available through its verified exact-speech route. A deployment that requires both on one connection must demonstrate an exact-output and suppression mechanism on that connection before enabling it. A first audio chunk, <code>session.updated</code>, or an HTTP 200 alone cannot qualify an interface. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L284-L348">Gateway events</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/client_example.py">Native client examples</a></p>
+<p><strong>v15 protocol decision:</strong> start with S2 as already selected. Do not connect a second audio WebSocket to combine S1 and S2. First evaluate whether S2 can safely dispatch a resolved, allowlisted read without invoking the Mario planner; ambiguous task text must route to B. A later candidate is one S1 direct-mode session with ordinary read-only functions plus a custom <code>delegate_to_mario</code> function. That is a C-style logical delegation carried over A-style events, not native GPT-Live and Realtime simultaneously. The <a href="#protocol-mechanisms">mechanism map</a> explains the alternatives.</p></section><section class="level2" id="protocol-mechanisms"><h2>Protocol mechanisms and the single-session hybrid</h2><p>The earlier tool-calling study labeled three mechanisms A/B/C. They are not three independent voice engines. In this plan the letters <strong>Path A/B/C/D</strong> still refer to the existing business/speech routes, <strong>S1/S2/S3</strong> refer to connection candidates, and <strong>M-A/M-B/M-C</strong> below identify the tool transport or task abstraction. Do not confuse these names with the previously approved ECC <strong>Option C</strong>.</p><div aria-label="Protocol mechanism comparison" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Mechanism</th><th>Interface / producer</th><th>Consumer and outcome</th></tr></thead><tbody><tr><td>M-A · specific functions</td><td>S1 gateway <code>/v1/realtime</code>. Thinker selects a named function; gateway emits <code>response.function_call_arguments.done</code>.</td><td>Client validates and runs the function; <code>function_call_output</code> + <code>response.create</code> return results. Optional D may avoid Mario LLM. S1 can also carry a custom delegation function.</td></tr><tr><td>M-B · engine transport</td><td>Native vLLM plugin <code>bridge.py</code>; engine emits parsed tool calls; <code>adapters.py</code> polls events and posts results.</td><td>Shared local transport under S1/S2 in the inspected adapter; not a public business protocol or another reasoning step. A direct consumer is an audit seam, not the default integration.</td></tr><tr><td>M-C · high-level task</td><td>S2 <code>/v1/live/sessions</code>; Thinker calls <code>delegate(task)</code>; gateway emits <code>session.delegation.created</code>.</td><td>Client maps task and transcript to Mario; validated text returns through <code>session.commentary.append</code> using the original delegation ID. Model/rule handling and result-to-speech timing are build-dependent.</td></tr><tr><td>S3 / stock BackOffice</td><td>Optional Realtime backend mode, not a required stage of S2. Stock configuration may substitute <code>delegate</code> for actual front-model tools.</td><td>Reference or narrow adaptation only if evidence requires it. Do not run the stock BackOffice LLM and Mario LLM sequentially for the same task.</td></tr></tbody></table></div><figure class="v15-figure"><div class="v15-diagram"><svg aria-label="One audio session with S2 or S1 gateway interface and shared native engine and Mario state" role="img" viewbox="0 0 940 590" xmlns="http://www.w3.org/2000/svg"><title>One audio session with S2 or S1 gateway interface and shared native engine and Mario state</title><defs><marker id="v15arch-arr" markerheight="7" markerwidth="7" orient="auto-start-reverse" refx="9" refy="5" viewbox="0 0 10 10"><path d="M0 0L10 5L0 10Z" fill="#6d848a"></path></marker><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#20383e}.lab{font-size:12px;letter-spacing:1px;font-weight:700;fill:#60777a}.small{font-size:12px;fill:#526970}.head{font-size:16px;font-weight:700}.sub{font-size:13px}</style></defs><rect fill="#fff" height="590" width="940"></rect><rect fill="#f2f5f3" height="45" rx="8" stroke="#9aada8" stroke-width="1.4" width="360" x="40" y="15"></rect><text class="head" text-anchor="middle" x="220.0" y="41.5">Customer microphone + player</text><path d="M220 60V99" fill="none" marker-end="url(#v15arch-arr)" marker-start="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="small" text-anchor="start" x="230" y="85">audio</text><rect fill="#e7f3ef" fill-opacity=".30" height="482" rx="12" stroke="#6c9c92" stroke-dasharray="6 4" width="430" x="12" y="91"></rect><text class="lab" text-anchor="start" x="26" y="112">SOPHON LIVE GATEWAY + ENGINE</text><rect fill="#e7f3ef" height="115" rx="8" stroke="#6c9c92" stroke-width="1.4" width="398" x="28" y="124"></rect><text class="head" text-anchor="middle" x="227.0" y="160.0">Live gateway · one public protocol</text><text class="sub" text-anchor="middle" x="227.0" y="179.0">S2 GPT-Live: delegate / commentary</text><text class="sub" text-anchor="middle" x="227.0" y="196.0">OR S1 Realtime: functions + delegate_to_mario</text><text class="sub" text-anchor="middle" x="227.0" y="213.0">S2 first; S1 optional candidate</text><path d="M220 239V281" fill="none" marker-end="url(#v15arch-arr)" marker-start="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="small" text-anchor="start" x="232" y="263">engine WS + tool bridge HTTP</text><rect fill="#e7f3ef" height="81" rx="8" stroke="#6c9c92" stroke-width="1.4" width="398" x="28" y="281"></rect><text class="head" text-anchor="middle" x="227.0" y="308.5">Native transport</text><text class="sub" text-anchor="middle" x="227.0" y="327.5">adapters.py ↔ bridge.py</text><text class="sub" text-anchor="middle" x="227.0" y="344.5">Correlate call / result / attachment</text><path d="M220 362V394" fill="none" marker-end="url(#v15arch-arr)" marker-start="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#e7f3ef" height="142" rx="8" stroke="#6c9c92" stroke-width="1.4" width="398" x="28" y="394"></rect><text class="head" text-anchor="middle" x="227.0" y="435.0">Sophon engine</text><text class="sub" text-anchor="middle" x="227.0" y="454.0">duplex.py / tools.py</text><text class="sub" text-anchor="middle" x="227.0" y="471.0">Native turn scheduling + Thinker</text><text class="sub" text-anchor="middle" x="227.0" y="488.0">Speech stages + audio history</text><text class="sub" text-anchor="middle" x="227.0" y="505.0">Keep acoustic loop responsive</text><rect fill="#eaf0f7" fill-opacity=".30" height="482" rx="12" stroke="#7a95b6" stroke-dasharray="6 4" width="448" x="480" y="91"></rect><text class="lab" text-anchor="start" x="494" y="112">MARIO BUSINESS APPLICATION · PROPOSED EXTENSION</text><rect fill="#faf0df" height="115" rx="8" stroke="#ba955f" stroke-width="1.4" width="416" x="496" y="124"></rect><text class="head" text-anchor="middle" x="704.0" y="160.0">Session coordinator + task registry</text><text class="sub" text-anchor="middle" x="704.0" y="179.0">Observation channel and authorization</text><text class="sub" text-anchor="middle" x="704.0" y="196.0">Result acceptance + speech lease</text><text class="sub" text-anchor="middle" x="704.0" y="213.0">Preserve original query / task provenance</text><path d="M426 181H496" fill="none" marker-end="url(#v15arch-arr)" marker-start="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="small" text-anchor="middle" x="461" y="168">WS</text><path d="M704 239V269H596V284" fill="none" marker-end="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><path d="M704 269H812V284" fill="none" marker-end="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#eaf0f7" height="82" rx="8" stroke="#7a95b6" stroke-width="1.4" width="200" x="496" y="284"></rect><text class="head" text-anchor="middle" x="596.0" y="312.0">Direct read (D)</text><text class="sub" text-anchor="middle" x="596.0" y="331.0">Allowlisted reads</text><text class="sub" text-anchor="middle" x="596.0" y="348.0">No planner inference</text><rect fill="#eaf0f7" height="82" rx="8" stroke="#7a95b6" stroke-width="1.4" width="200" x="712" y="284"></rect><text class="head" text-anchor="middle" x="812.0" y="312.0">Mario planner (B/A)</text><text class="sub" text-anchor="middle" x="812.0" y="331.0">Complex tasks</text><text class="sub" text-anchor="middle" x="812.0" y="348.0">Existing scripts</text><path d="M596 366V387H704V401" fill="none" marker-end="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><path d="M812 366V387H704" fill="none" marker-end="url(#v15arch-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#eaf0f7" height="135" rx="8" stroke="#7a95b6" stroke-width="1.4" width="416" x="496" y="401"></rect><text class="head" text-anchor="middle" x="704.0" y="438.5">Shared business authority</text><text class="sub" text-anchor="middle" x="704.0" y="457.5">SessionState · Skill Engine</text><text class="sub" text-anchor="middle" x="704.0" y="474.5">Catalog / RAG · business APIs</text><text class="sub" text-anchor="middle" x="704.0" y="491.5">Validation + receipt ledger</text><text class="sub" text-anchor="middle" x="704.0" y="508.5">One planner per business task</text></svg></div><figcaption>Proposed logical topology, not a deployed connection diagram. S1 and S2 are alternatives at the public gateway; M-B native transport is below that boundary. The coordinator is a narrow extension of existing state/control code, not a new agent framework.</figcaption></figure><h3>Selection order and authority</h3><div aria-label="Implementation selection" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Candidate</th><th>How to implement</th><th>Qualification</th></tr></thead><tbody><tr><td>Selected · S2 only</td><td>Use existing client-delegation event. Separate original ASR from the Thinker task. Invoke Mario’s existing query path by default; direct read only when a deterministic mapping resolves every required parameter from trusted state and utterance.</td><td>G0-M, G0, G0-H, GS, G2-B; D separately requires GD. No invented native tool schema on S2.</td></tr><tr><td>Optional · S1 mixed registry</td><td>In stock direct mode, disable the stock BackOffice planner. Register narrowly scoped reads and one custom <code>delegate_to_mario</code>. Route both through the same validation/executor and return via native function-call IDs.</td><td>Verify schema compatibility, missed/extra calls, single session, exact speech and result-group binding. Re-run G0/G0-H/GS/GD before enabling.</td></tr><tr><td>Last resort · narrow extension</td><td>If an existing interface cannot carry proven origin or attachment acknowledgment, extend the existing native gateway/bridge at that precise seam.</td><td>No new general framework. Record code gap, minimal diff, feature flag, parity tests and rollback.</td></tr></tbody></table></div><p>For example, “这款车的后备厢有多大？” may become a direct catalog read if identity and authorization are resolved. “我预算二十万，给家里人推荐一款” remains Mario planning. A booking or price commitment uses the existing validated business workflow and an exact response where the selected protocol supports it. A casual turn uses native C only when the guard can act before audible release; synchronize relevant observations without launching another planner.</p><p class="evidence">Source baseline retained from v14; the mechanism refinement uses the later public-source tool-calling study. Recheck current checkout semantics rather than treat <code>main</code> as the pinned release.</p><p class="evidence"><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py">Realtime gateway</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py">Live delegation</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py">Engine adapter</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/bridge.py">Tool bridge</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/backend.py">Optional BackOffice</a></p></section>
+<section class="level2" id="phase-2--design-and-test-the-sophon-prompt">
+<h2>Phase 2 · Design and test the Sophon prompt</h2>
+<p><strong>Decision.</strong> Customize the application instructions on the stock Thinker. Keep Mario’s script reasoning in Mario. Begin with the Live delegation schema and a fixed fixture response so the prompt experiment can run before the full harness is connected.</p>
+<div aria-label="Phase 2 · Design and test the Sophon prompt" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Prompt layer</th>
+<th>Where it comes from</th>
+<th>What to change</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Stock voice behavior</td>
+<td>Tag’s native reply builder chooses configured instructions when present and otherwise uses the language default. Live Realtime’s <code>_sys()</code> also adds speech guidance, and can add tool-use rules. The plugin adds its own tool instructions when schemas are supplied.</td>
+<td>Capture the effective baseline for the chosen endpoint, including language, tool schemas and flags. A nonempty override replaces the native fallback. Carry forward short spoken replies, pronunciation of numbers and suitable expressive tags.</td>
+</tr>
+<tr class="even">
+<td>Showroom role and delegation</td>
+<td>Proposed static Chinese instructions plus the registered function description.</td>
+<td>Define which utterances can get a casual answer, which need business handling, what to ask when identity is ambiguous, and when a brief neutral lead-in is allowed. The default tool guidance encourages a lead-in, so exact-only turns still require a code-level speech release control.</td>
+</tr>
+<tr class="odd">
+<td>Current scene</td>
+<td>Mario owns the selected vehicle, active script and confirmed facts.</td>
+<td>In Phase 2 use a fixed scene stub. In Phase 3 derive a compact scene from Mario, update at a turn boundary and record which revision was accepted. Send only the scene facts that can change the next voice decision.</td>
+</tr>
+<tr class="even">
+<td>Tool outcome or exact reply</td>
+<td>Returned on the turn’s tool-result path, or sent as approved exact text.</td>
+<td>Keep ephemeral facts tied to the call and turn. Do not turn a single answer or price into a persistent instruction.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Candidate Chinese prompt fragment.</strong> Use this as the showroom layer in the experiment. <code>mario_request</code> below is a proposed application-registered function that sends a task to Mario. Its technical identifiers are assigned by the bridge.</p>
+<blockquote>
+<p>你是展厅的语音接待助手。用自然、简短的口语，一次说一件事；数字按听得清楚的方式读。闲聊可以直接回应。客户询问车辆配置、报价、库存或预约时，用 mario_request 转交业务请求。车型或版本指代不清时，先问一个能区分它们的问题。等待查询时可以说“我帮您查一下”。拿到与当前车辆相符的结果后再回答；资料没有说明时，直接告诉客户还需要核实。客户换车或改口时，以新的请求为准。</p>
+</blockquote>
+<p>For “这款车后排能通风吗？”, with no vehicle resolved, the expected response can be “您指的是哪款车、哪个配置版本？” With a resolved trim the expected next step is a business call. For “我想约明天下午试驾”, pass the request to Mario. A booking confirmation requires its actual outcome. A short “嗯” during playback tests native turn-taking separately.</p>
+<p><strong>Compare three prompt variants.</strong> P0 uses the stock effective instructions. P1 adds the showroom layer. P2 adds the minimal confirmed scene and refines the tool description. Keep model, build, utterances, available tools and fixture results fixed. Score missed and spurious delegations, argument accuracy, clarifications, unsupported claims, duplicate or premature speech and human-rated spoken naturalness. Include informal pronunciations, corrections and casual chat. Choose the smallest prompt that passes the labeled cases. On S2, set <code>session.instructions</code> at connection and pin that version for the run. Use <code>session.update.instructions</code> only on the separate Realtime comparison. Prompt compliance alone cannot grant execution rights. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L218-L280">Gateway prompt composition</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L848-L865">Thinker reply construction</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/tools.py#L17-L25">Stock tool guidance</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/config/system_prompt.json">Tag voice prompt</a></p>
+</section>
+<section class="level2" id="phase-3--connect-mario-as-the-business-harness">
+<h2>Phase 3 · Connect Mario as the business harness</h2>
+<p><strong>Decision.</strong> Connect business turns through Mario’s existing session and planner. Replace the Phase 1 stand-in with one adapter that accepts validated work, returns approved speech or facts, and preserves Mario’s other skill outputs. Run the existing Mario exact route first, then the stock Sophon delegation route.</p>
+<div aria-label="Phase 3 · Connect Mario as the business harness" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Crossing</th>
+<th>Application contract to implement</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Sophon → Mario</td>
+<td>Join the accepted user turn, original transcript, native proposal and trusted session identifiers. Invoke the isolated Mario business library once with the original query, using the same meaning as its existing <code>chat</code> payload’s <code>query</code> field. Carry the proposal separately. The adapter can reuse the library in process without opening another Mario WebSocket. The bridge supplies correlation and ownership from runtime events.</td>
+</tr>
+<tr class="even">
+<td>Mario → tools</td>
+<td>Mario selects scripts/skills and owns state changes. Enforce the allowed skill, resolved identity, arguments and script transition at the execution boundary. Run existing preprocessors and record executor receipts.</td>
+</tr>
+<tr class="odd">
+<td>Mario → Sophon</td>
+<td>Capture approved output at Mario’s output boundary. Return a validated, turn-bound fact for grounded speech or exact text for controlled read-back. Integrated mode gives the speaker to Sophon. The legacy speech sink remains available on rollback.</td>
+</tr>
+<tr class="even">
+<td>Interruption or correction → both</td>
+<td>Advance the generation, reconcile the played prefix, retain any actual skill outcome, and prevent an old result or speech fragment from reaching the new turn.</td>
+</tr>
+</tbody>
+</table>
+</div><section class="level3" id="mario-source-and-adapter-points">
+<h3>Mario source and adapter points</h3>
+<p>Paths in this table are relative to the archive’s <code>Mario/</code> directory. They identify existing behavior and candidate change points. A live checkout should be compared with this snapshot before implementation.</p>
+<div aria-label="Phase 3 · Connect Mario as the business harness" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Existing seam</th>
+<th>What the archive actually does</th>
+<th>Integration consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Gateway input · <code>src/app.py:86</code>; <code>src/mario_session.py:704</code></td>
+<td><code>/ws/mario</code> receives multiplexed JSON and enqueues by session. Chat/audio extracts <code>payload.query</code> or <code>msg</code>. Wakeup uses “你好”. Action/expression can go directly to a skill. Outputs normally travel to Skill Engine on another connection.</td>
+<td>Posting a chat and waiting on the same WS for an assistant reply will miss the output. Feed the original transcript through the normal query contract and introduce a narrow output adapter. Treat external robot events separately from spoken turns.</td>
+</tr>
+<tr class="even">
+<td>State and concurrency · <code>mario_session.py:33,737,761,852</code>; <code>src/state/session_state.py:224,275</code></td>
+<td>Same-user session replacement cancels the prior worker and retains business state. Chat interrupts running work, opens a global round and writes user text into the current script. A queued real <code>try_sit</code> can enter <code>Script_6</code>.</td>
+<td>Bind a voice-session epoch to the active Mario session. Late ASR, a retry or a native task proposal must not create a second user round. Preserve externally triggered transitions.</td>
+</tr>
+<tr class="odd">
+<td>Script coverage · <code>script-system/scripts_overview.md</code>; <code>src/scripts/loader.py</code></td>
+<td>The loader returned ten scripts: 0, 1, 2, 3, 4, 6, 7, 8, 9 and 10. The overview mentions <code>Script_SR</code>, but no such script was loaded. The archive has no <code>Script_5.md</code>. Test drive is <code>Script_7</code>; model explanation is <code>Script_6</code>.</td>
+<td>Build parity fixtures from the loaded inventory. Validate target membership and the allowed transition before accepting a native proposal. Preserve the archive’s policy and catalog its actual exceptions.</td>
+</tr>
+<tr class="even">
+<td>Mario planner · <code>src/prompts.py:115</code>; <code>src/observer.py:29,36,99,246,923</code></td>
+<td>The planner builds a prompt from script and state, streams the JSON <code>response</code> field before it parses the final <code>actions</code>, and can run up to three iterations. A <code>script_jump</code> is handled inline and can trigger a new-script opening. The state setter assigns the supplied target.</td>
+<td>Exact or fact-bearing speech needs a release point after relevant validation. Preserve intermediate skill history. The existing state setter alone does not validate a transition proposed by an external model.</td>
+</tr>
+<tr class="odd">
+<td>Skill dispatch · <code>src/skills/pre_processor.py:188,226,244</code>; <code>src/skills/post_processor.py</code>; <code>src/mario_session.py:412,527</code></td>
+<td>Registered preprocessors select cloud/HTTP or Skill Engine WS. Unregistered names fall through to a default WS preprocessor. Some WS calls wait for task/skill status, others are fire-and-forget. <code>skill_query_vehicle</code> has a vehicle-service path.</td>
+<td>Advertise a closed set of integrated tools. Check name, arguments, script, identity and policy <strong>before</strong> dispatch. Reuse the selected pre/postprocessors afterwards. Substitute a fixture vehicle service for the first pilot.</td>
+</tr>
+<tr class="even">
+<td>Voice and history · <code>src/mario_session.py:860–1019</code></td>
+<td>Legacy mode sends generated text to Volc TTS and audio through the forwarder. The code also accumulates <code>delivered_text</code> when TTS is absent. Final and interrupted suffixes can enter history. Intermediate planner rounds also write text.</td>
+<td>Turning off Volc TTS alone neither returns text to Sophon nor proves playback. In integrated mode route approved content to the Sophon speaker and reconcile intermediate, final and cut speech separately from skill receipts. Preserve the legacy sink for rollback.</td>
+</tr>
+<tr class="odd">
+<td>Luigi · <code>src/app.py:63</code>; <code>src/mario_session.py:974</code>; <code>src/observer.py:386,477</code></td>
+<td>Its worker starts. Persistence and conditional compression are submitted. Normal chat completion has <code>submit_observe</code> commented out. The observation handler, if invoked, can call skills, update stage information and notify staff.</td>
+<td>Preserve actual invocation behavior. A lightweight record of a casual turn must not accidentally enable another planner, customer-profile write or notification. Count compression calls separately when measuring inference.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Practical consequence.</strong> Mario already has the showroom scripts, scenario transitions, prompts and skill routing. The new work sits at three boundaries: deciding when a Sophon turn may enter Mario, validating a proposal before it reaches a skill, and returning approved content to the one audible speaker. <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Archive source and script catalog</a></p>
+</section>
+<section class="level3" id="per-turn-routes-and-speech-ownership">
+<h3>Per-turn routes and speech ownership</h3>
+<div aria-label="Phase 3 · Connect Mario as the business harness" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Route</th>
+<th>Eligibility and example</th>
+<th>Mario work</th>
+<th>Speech and fallback</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>A · exact baseline</strong></td>
+<td>A critical statement, a commitment, a clarification requiring approved wording, or fallback from B. Example: read back a proposed booking time.</td>
+<td>Existing query → script/planner → validated result and approved text.</td>
+<td>Sophon speaks exact wording under exclusive release control. If exact ownership fails, use the established legacy route at a clean session boundary.</td>
+</tr>
+<tr class="even">
+<td><strong>B · native delegation, product target</strong></td>
+<td>Sophon recognizes business work. Example: “这款车的后排座椅能通风吗？”</td>
+<td>Mario receives the original transcript plus the separately attributed native task, resolves model/year/trim and executes a verified lookup or asks for clarification.</td>
+<td>Sophon may phrase approved, low-risk facts when the output guard can act before release. Select exact A wording for critical content. A missed delegation must be caught before a business claim becomes audible.</td>
+</tr>
+<tr class="odd">
+<td><strong>C · guarded native chat</strong></td>
+<td>An unambiguously casual exchange. A short “嗯” can instead be an acoustic backchannel requiring no new business turn.</td>
+<td>No Mario planner. Record only a relevant observation for a later business turn. Escalate uncertain or business content to B/A.</td>
+<td>Sophon may reply natively. Test that chatter neither advances the script nor triggers Luigi observation or customer actions.</td>
+</tr>
+<tr class="even">
+<td><strong>D · optional validated read</strong></td>
+<td>An allowlisted read with all required identifiers resolved, e.g. a versioned catalog lookup for a known trim.</td>
+<td>Deterministic policy → existing read executor; no Mario LLM for this attempt. Any ambiguity, stale context or unsupported name returns to B.</td>
+<td>Answer from verified fields through the same grounded/exact policies. D has its own gate. No booking, notification, write, script jump or physical action on D.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The three content policies are Mario exact wording, Mario-verified facts phrased by Sophon, and native chat. A–D select <strong>who does the work</strong>. Critical words can therefore return through exact speech even when the request originally used B. Allow at most one foreground business planner per task, one authoritative Mario state and one audible owner per reply. Record backend retries and background Luigi work separately.</p>
+</section>
+<section class="level3" id="end-to-end-acceptance-fixture">
+<h3>End-to-end acceptance fixture</h3>
+<p><strong>Customer says “这款车后排能通风吗？” and then corrects “我说的是另一款。”</strong> Start with a fixed showroom script/state and known vehicle catalog fixtures. The first lookup is intentionally slow. This single exchange reveals whether the system associates the speech, tool and business state with the right turn.</p>
+<ol type="1">
+<li><strong>Accept the original utterance once.</strong> Give the microphone exclusively to Sophon. Capture the ASR transcript with its source, time and finality, alongside the native proposal if present. Preserve the original wording as Mario’s query. If a required transcript is late, correlate and wait within the turn budget or clarify. A paraphrased task cannot silently stand in for the baseline query.</li>
+<li><strong>Admit business work after turn commitment.</strong> Retain session epoch, turn/generation, response or delegation ID, call ID, script and catalog revision. Treat native tool publication as a proposal. Capture the engine release signal or instrument the smallest missing hook. Recheck the current session and permitted skill before dispatch. Deduplicate repeated publications against a stored execution outcome.</li>
+<li><strong>Use Mario’s existing path.</strong> Resolve variant identity in state or ask the customer before lookup. Send the fixture read through the existing task/skill boundary. Keep the execution result linked to its original request. Distinguish a forwarded command, terminal receipt and unknown outcome.</li>
+<li><strong>Bind the answer before speaking it.</strong> On the direct Realtime path, the client returns <code>conversation.item.create</code> with <code>type=function_call_output</code> and the original <code>call_id</code>, then uses <code>response.create</code> to flush. Tag currently attaches the result to the latest history entry; the gateway can overlook a false acceptance result. Check both the return and the destination entry. If necessary, extend the existing result handler to look up the intended entry and acknowledge that binding.</li>
+<li><strong>Honor the correction.</strong> Supersede the old generation when the customer changes vehicles. Keep a completed read as a receipt for the old request. Suppress old facts and stale speech, and start the new lookup only after current context is resolved. For any write of unknown outcome, reconcile with the executor before considering a retry.</li>
+<li><strong>Commit what happened.</strong> Compare approved text, generated audio, player receipt or estimated prefix, and next-turn history. Keep the action outcome even when the user interrupts its announcement. Keep the speech-history update distinct from the business-state transition.</li>
+</ol>
+<p><strong>Proposed integration record.</strong> These names describe application data to correlate across the bridge. Populate fields only when their source exists. A small per-session record is sufficient for this fixture.</p>
+<div aria-label="Phase 3 · Connect Mario as the business harness" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Record group</th>
+<th>Minimum information</th>
+<th>Decision it supports</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Turn</td>
+<td><code>session_epoch, turn_id, generation, original_query, query_source, script_at_dispatch</code></td>
+<td>Deduplicate input and reject obsolete proposals after session replacement or correction.</td>
+</tr>
+<tr class="even">
+<td>Tool</td>
+<td><code>call_id, engine_response_id, mario_task_id, skill_id, normalized_args, execution_status, receipt_id</code></td>
+<td>Bind the native call to actual execution, validate a terminal result, reconcile an unknown outcome.</td>
+</tr>
+<tr class="odd">
+<td>Speech</td>
+<td><code>policy, approved_text, result_bound_turn, release_time, played_prefix, playback_evidence</code></td>
+<td>Release one reply, then distinguish device-confirmed from estimated history.</td>
+</tr>
+<tr class="even">
+<td>Optional vision</td>
+<td><code>frame_ref, capture_clock, arrival_clock, consent_epoch, bound_request_id</code></td>
+<td>Permit a short-lived reference hypothesis only when a valid frame was bound to this generation.</td>
+</tr>
+</tbody>
+</table>
+</div><p class="evidence"><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py#L1082-L1141">Sophon call publication and history attachment</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L284-L348">Realtime flush and acknowledgments</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Mario session and skill code</a></p>
+</section>
+<p><strong>v15 extension boundary:</strong> the recovered Mario archive already contains per-session queues, a session lock, running-task cancellation and asynchronous HTTP/WebSocket clients. Reuse those primitives; do not replace the existing Skill Engine or introduce a second business state machine. Audit whether the existing interrupt/cancel path can safely detach a still-running business execution from a canceled speech task. The new task/revision metadata is an additive lifecycle contract. See <a href="#request-response-sync">GS</a> and <a href="#python-dependencies">the recovered dependency evidence</a>.</p></section><section class="level2" id="request-response-sync"><h2>Shared request/response synchronization</h2><p><strong>One audio session, one business-state authority, multiple asynchronous tasks, one synchronized response-release mechanism.</strong> A late tool result can match a real call ID yet be obsolete for the current request. Session epoch, task revision and a speech generation lease solve different problems. The following contract is proposed application logic, not new fields known to exist on Sophon’s wire protocol.</p><figure class="v15-figure"><div class="v15-diagram"><svg aria-label="Out-of-order read results and a correction while requests are active" role="img" viewbox="0 0 940 520" xmlns="http://www.w3.org/2000/svg"><title>Out-of-order read results and a correction while requests are active</title><defs><marker id="v15race-arr" markerheight="7" markerwidth="7" orient="auto-start-reverse" refx="9" refy="5" viewbox="0 0 10 10"><path d="M0 0L10 5L0 10Z" fill="#6d848a"></path></marker><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#20383e}.lab{font-size:12px;letter-spacing:1px;font-weight:700;fill:#60777a}.small{font-size:12px;fill:#526970}.head{font-size:16px;font-weight:700}.sub{font-size:13px}</style></defs><rect fill="#fff" height="520" width="940"></rect><rect fill="#f2f5f3" height="40" rx="8" stroke="#9aada8" stroke-width="1.4" width="184" x="6" y="16"></rect><text class="head" text-anchor="middle" x="98.0" y="40.0">Customer</text><path d="M98 56V495" stroke="#a3b5b1" stroke-dasharray="5 5"></path><rect fill="#e7f3ef" height="40" rx="8" stroke="#6c9c92" stroke-width="1.4" width="184" x="237" y="16"></rect><text class="head" text-anchor="middle" x="329.0" y="40.0">Sophon + gate</text><path d="M329 56V495" stroke="#a3b5b1" stroke-dasharray="5 5"></path><rect fill="#faf0df" height="40" rx="8" stroke="#ba955f" stroke-width="1.4" width="184" x="482" y="16"></rect><text class="head" text-anchor="middle" x="574.0" y="40.0">Mario coordinator</text><path d="M574 56V495" stroke="#a3b5b1" stroke-dasharray="5 5"></path><rect fill="#eaf0f7" height="40" rx="8" stroke="#7a95b6" stroke-width="1.4" width="184" x="741" y="16"></rect><text class="head" text-anchor="middle" x="833.0" y="40.0">Executor</text><path d="M833 56V495" stroke="#a3b5b1" stroke-dasharray="5 5"></path><path d="M98 91H329" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="213.5" y="83">T1 · 白色有现车吗？</text><path d="M329 140H574" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="451.5" y="132">R1 · white lookup</text><path d="M574 183H833" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="703.5" y="175">Execute R1 (read)</text><path d="M98 228H329" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="213.5" y="220">T2 · 不要白色，要黑色</text><path d="M329 272H574" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="451.5" y="264">Correction: task rev 2</text><path d="M574 314H833" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="703.5" y="306">R2 · black lookup</text><path d="M833 361H574" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="703.5" y="353">R2 result (rev 2)</text><path d="M574 397H329" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="451.5" y="389">Accept + release lease</text><path d="M329 430H98" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="213.5" y="422">黑色库存 verified</text><path d="M833 470H574" fill="none" marker-end="url(#v15race-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="sub" text-anchor="middle" x="703.5" y="462">R1 late result (rev 1)</text><text class="small" style="fill:#a35239" text-anchor="middle" x="574" y="498">R1 receipt retained; no result injection / stale speech</text></svg></div><figcaption>Illustrative event order; no timing is implied. A valid native call ID is not permission to speak. The old read can be recorded, but the newer confirmed task revision controls which result can enter the active reply.</figcaption></figure><h3>Source-derived reasons to extend the boundary</h3><div aria-label="Source gaps" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Observed behavior</th><th>Risk / required evidence</th></tr></thead><tbody><tr><td>Tag result history</td><td>The reviewed source attaches results to history and may move a pending result to the newest entry for follow-up. Trace the actual originating call and target entry; do not trust newest-entry attachment as proof of relevance.</td></tr><tr><td>Realtime direct mode</td><td>The handler collects <code>pending_outputs</code> and flushes them on <code>response.create</code>. BackOffice futures are a different result path. Group unrelated tasks independently; workers may not write these public events directly.</td></tr><tr><td>GPT-Live commentary</td><td>The acknowledgment can precede delegation-ID validation. The gateway may batch updates/timers; record application acceptance, engine attachment and speech as distinct outcomes.</td></tr><tr><td>Native publication</td><td>The inspected engine event has call ID, name and arguments; it does not establish original semantic-turn commitment. Prove release/commit metadata or add the smallest read-only hook before execution.</td></tr><tr><td>Cancellation</td><td>Public Realtime <code>response.cancel</code> is a no-op in the reviewed handler. Verify native release/drop and actual device stop. Client-only packet suppression is insufficient if stale content was already attached to history.</td></tr></tbody></table></div><p class="evidence"><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py">Pinned duplex controller</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py">Pinned Realtime handler</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py">Pinned Live gateway</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/adapters.py">Pinned adapter</a></p><h3>1 · Canonical identities and ownership</h3><div aria-label="Canonical identifiers" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Identifier</th><th>Owner / purpose</th></tr></thead><tbody><tr><td><code>session_id + session_epoch</code></td><td>Authenticated voice-to-Mario mapping and reconnect incarnation; reject old conversational emissions after epoch changes.</td></tr><tr><td><code>turn_id + turn_revision</code></td><td>Committed customer utterance and continuation/correction version. Original ASR remains separate from inferred task. Backchannels alone do not create a business turn.</td></tr><tr><td><code>task_id + task_revision</code></td><td>Logical objective independent of turn. A task may survive multiple turns; a correction supersedes only the affected requirement.</td></tr><tr><td><code>request_id / attempt_id</code></td><td>Server-assigned execution attempt; map native <code>call_id</code>, <code>delegation_id</code> and origin response ID without guessing.</td></tr><tr><td><code>operation_id / idempotency_key</code></td><td>Stable identifier for an authorized mutation across retries. Persist and reconcile through Mario/external service; new user authorization is needed for changed writes.</td></tr><tr><td><code>result_seq / terminal / receipt_id</code></td><td>Deduplicate progress and terminal events. Terminal result cannot be replaced by older progress. A result receipt is not a playback receipt.</td></tr><tr><td><code>generation_id / response_id / release lease</code></td><td>Bind speech to a specific valid response owner; invalidate on actual interruption/correction. Recheck before attachment, generation release and queued playback.</td></tr></tbody></table></div><p>Use authoritative adapter-generated IDs, not model-written IDs. Record observed provenance and monotonic times; compare clocks only through a measured mapping. Unknown IDs/finality remain unknown; do not reconstruct original turn identity from the arrival order. A small typed record in existing session/execution management is the first candidate, not a new service.</p><h3>Example application-level request and terminal result</h3><p>All values below are fictional fixtures. The native event retains its original wire IDs. For S2 set <code>protocol=live</code> and record its real delegation ID, with call ID present only if actually observable. Replace the operation payload with a separately attributed task string for B; do not parse arbitrary natural language into an authorized mutation.</p><pre class="v15-code"><code>{
+  "schema_version": "1.0",
+  "session_id": "customer_demo",
+  "session_epoch": 2,
+  "origin": {
+    "turn_id": "u008",
+    "turn_revision": 1,
+    "generation_id": "g021",
+    "query": "不，我要黑色的",
+    "query_source": "verified_final_asr"
+  },
+  "task_id": "inventory_demo",
+  "task_revision": 2,
+  "request_id": "r102",
+  "route": "direct_read",
+  "source": {
+    "protocol": "realtime",
+    "call_id": "call_demo2",
+    "delegation_id": null
+  },
+  "operation": {
+    "name": "lookup_inventory",
+    "arguments": {
+      "vehicle_ref": "resolved_demo_trim",
+      "color": "black"
+    },
+    "class": "read_only"
+  },
+  "deadline": {
+    "budget_ms": 2500
+  },
+  "state_version": 14
+}</code></pre><pre class="v15-code"><code>{
+  "schema_version": "1.0",
+  "session_id": "customer_demo",
+  "session_epoch": 2,
+  "task_id": "inventory_demo",
+  "task_revision": 2,
+  "request_id": "r102",
+  "result_seq": 1,
+  "terminal": true,
+  "status": "succeeded",
+  "receipt_id": "mock_inventory_receipt_102",
+  "facts": {
+    "available": 3,
+    "color": "black",
+    "vehicle_ref": "resolved_demo_trim"
+  },
+  "freshness": {
+    "source": "mock_catalog_fixture_v1",
+    "as_of": "fixture_time",
+    "validity": "test_only"
+  }
+}</code></pre><h3>2 · Separate business execution from speech delivery</h3><figure class="v15-figure"><div class="v15-diagram"><svg aria-label="Two independent business and speech lifecycle tracks with acceptance fences" role="img" viewbox="0 0 940 430" xmlns="http://www.w3.org/2000/svg"><title>Two independent business and speech lifecycle tracks with acceptance fences</title><defs><marker id="v15life-arr" markerheight="7" markerwidth="7" orient="auto-start-reverse" refx="9" refy="5" viewbox="0 0 10 10"><path d="M0 0L10 5L0 10Z" fill="#6d848a"></path></marker><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#20383e}.lab{font-size:12px;letter-spacing:1px;font-weight:700;fill:#60777a}.small{font-size:12px;fill:#526970}.head{font-size:16px;font-weight:700}.sub{font-size:13px}</style></defs><rect fill="#fff" height="430" width="940"></rect><rect fill="#eaf0f7" fill-opacity=".30" height="184" rx="12" stroke="#7a95b6" stroke-dasharray="6 4" width="916" x="12" y="12"></rect><text class="lab" text-anchor="start" x="26" y="33">BUSINESS EXECUTION · MARIO AUTHORITY</text><rect fill="#eaf0f7" height="60" rx="8" stroke="#7a95b6" stroke-width="1.4" width="196" x="28" y="49"></rect><text class="head" text-anchor="middle" x="126.0" y="74.5">Proposed</text><text class="sub" text-anchor="middle" x="126.0" y="93.5">native task/call</text><path d="M224 79H257" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#eaf0f7" height="60" rx="8" stroke="#7a95b6" stroke-width="1.4" width="196" x="257" y="49"></rect><text class="head" text-anchor="middle" x="355.0" y="74.5">Authorized</text><text class="sub" text-anchor="middle" x="355.0" y="93.5">committed turn</text><path d="M453 79H486" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#eaf0f7" height="60" rx="8" stroke="#7a95b6" stroke-width="1.4" width="196" x="486" y="49"></rect><text class="head" text-anchor="middle" x="584.0" y="74.5">Running</text><text class="sub" text-anchor="middle" x="584.0" y="93.5">bounded worker</text><path d="M682 79H715" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#eaf0f7" height="60" rx="8" stroke="#7a95b6" stroke-width="1.4" width="196" x="715" y="49"></rect><text class="head" text-anchor="middle" x="813.0" y="74.5">Terminal</text><text class="sub" text-anchor="middle" x="813.0" y="93.5">receipt / unknown</text><rect fill="#faf0df" height="48" rx="8" stroke="#ba955f" stroke-width="1.4" width="884" x="28" y="131"></rect><text class="head" text-anchor="middle" x="470.0" y="150.5">Reconcile committed effects independently of speech</text><text class="sub" text-anchor="middle" x="470.0" y="169.5">Failure, cancellation confirmed, or unknown outcome remain explicit.</text><path d="M813 109V131" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#e7f3ef" fill-opacity=".30" height="198" rx="12" stroke="#6c9c92" stroke-dasharray="6 4" width="916" x="12" y="218"></rect><text class="lab" text-anchor="start" x="26" y="239">CONVERSATIONAL DELIVERY · SOPHON AUDIO OWNER</text><rect fill="#e7f3ef" height="60" rx="8" stroke="#6c9c92" stroke-width="1.4" width="196" x="28" y="253"></rect><text class="head" text-anchor="middle" x="126.0" y="278.5">Result ready</text><text class="sub" text-anchor="middle" x="126.0" y="297.5">match task + rev</text><path d="M224 283H257" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#e7f3ef" height="60" rx="8" stroke="#6c9c92" stroke-width="1.4" width="196" x="257" y="253"></rect><text class="head" text-anchor="middle" x="355.0" y="278.5">Attach gate</text><text class="sub" text-anchor="middle" x="355.0" y="297.5">validate live context</text><path d="M453 283H486" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#e7f3ef" height="60" rx="8" stroke="#6c9c92" stroke-width="1.4" width="196" x="486" y="253"></rect><text class="head" text-anchor="middle" x="584.0" y="278.5">Speech lease</text><text class="sub" text-anchor="middle" x="584.0" y="297.5">recheck before audio</text><path d="M682 283H715" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#e7f3ef" height="60" rx="8" stroke="#6c9c92" stroke-width="1.4" width="196" x="715" y="253"></rect><text class="head" text-anchor="middle" x="813.0" y="278.5">Playback</text><text class="sub" text-anchor="middle" x="813.0" y="297.5">receipt / interrupted</text><path d="M584 179V211H126V253" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-dasharray="6 4" stroke-width="1.6"></path><text class="small" text-anchor="start" x="594" y="209">valid outcome → candidate response</text><rect fill="#faece7" height="55" rx="8" stroke="#c08069" stroke-width="1.4" width="884" x="28" y="342"></rect><text class="head" text-anchor="middle" x="470.0" y="365.0">Defer / store only / reject stale</text><text class="sub" text-anchor="middle" x="470.0" y="384.0">Revalidate before attachment and playback; never turn a dropped reply into a canceled booking.</text><path d="M355 313V342" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-dasharray="6 4" stroke-width="1.6"></path><path d="M584 313V342" fill="none" marker-end="url(#v15life-arr)" stroke="#6d848a" stroke-dasharray="6 4" stroke-width="1.6"></path></svg></div><figcaption>Separate execution state from response state. The task’s execution receipt and the response’s played-prefix receipt are different records.</figcaption></figure><p>Use one serialized control-event reducer per active business session. Read-only workers may execute concurrently within bounded limits, but state updates and conflicting mutations commit serially after checking the current state version. Never hold the session lock across network I/O or playback. Workers post completion events back to the coordinator instead of mutating session state or the gateway’s output queue directly. The coordinator uses the existing Mario worker/session design where compatible. The current legacy chat cancellation behavior is not yet proof of safe independent business-job continuation.</p><p>When speech is detected, temporarily hold new result release until the interaction decision is known. Do not invalidate every business task on raw VAD onset. On uncertain semantic commitment, hold or ask for clarification. Record relevant native-chat observations into Mario history without triggering the planner; preserve explicit customer preferences and actual/estimated heard prefix separately.</p><div aria-label="Speech and task policy" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>New speech</th><th>Task decision</th></tr></thead><tbody><tr><td>Backchannel</td><td>Continue current task; no extra business round.</td></tr><tr><td>Continuation</td><td>Add or revise required fields. Preserve still-valid results and dependent task group.</td></tr><tr><td>Correction</td><td>Increment affected task revision; reject stale result injection, cancel uncommitted work if supported.</td></tr><tr><td>Unrelated request</td><td>Keep still-relevant independent task pending; defer speech until the appropriate floor. Do not inject an old result into a newer question silently.</td></tr><tr><td>Cancellation</td><td>Stop further dispatch; cancellation is only confirmed by executor. Reconcile committed or unknown effects; a compensation is a separate authorized action.</td></tr><tr><td>Reconnect</td><td>Advance epoch; rehydrate only from authenticated checkpoint and receipts. Do not replay an unknown mutation automatically.</td></tr></tbody></table></div><h3>3 · Three checkpoints, independent of development gate numbers</h3><div aria-label="Synchronization checkpoints" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Checkpoint</th><th>Checks and outcome</th></tr></thead><tbody><tr><td>SYNC-P1 · before dispatch</td><td>Session/epoch, semantic commitment, route/tool authorization, task revision, arguments, idempotency, state version and current permission. No speculative side effect.</td></tr><tr><td>SYNC-P2 · before result injection</td><td>Match original request and intended result group, authenticate executor, reject duplicate/invalid terminal or outdated progress; validate freshness, revision and dependencies. Reconcile authoritative writes separately. If relevant but the customer owns the floor, defer. Obtain a positive binding receipt for the intended context, not merely a transport acknowledgment.</td></tr><tr><td>SYNC-P3 · before audible release</td><td>Revalidate result/response lease and turn revision at engine release and client playback. Stop stale chunks and reconcile spoken history from a player receipt or explicitly labeled estimate. If the seam cannot be proven, fail closed and retain the last qualified route.</td></tr></tbody></table></div><p><strong>Disposition:</strong> <code>ACCEPT_AND_REPLY</code> (validated and current), <code>DEFER</code> (still relevant, floor unavailable), <code>STORE_ONLY</code> (retain evidence without speech), <code>REJECT_STALE</code> (no active-context injection). Revalidation after deferral is mandatory. If an engine requires an originating call to be closed, test a non-speaking terminal closure targeted to that origin; do not post a stale result just to unblock the queue. If unsupported, fence and reset/reconcile at a safe boundary.</p><h3>4 · Serialize result submission per protocol</h3><div aria-label="Wire adapters" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Selected wire interface</th><th>Submission rule</th></tr></thead><tbody><tr><td>S2 / GPT-Live</td><td>Map each live delegation ID to a registered task/revision. Only the coordinator posts validated commentary for that ID. Treat progress and terminal results separately internally; native append acknowledgment is not proof of model attachment or speech. Suppress expired/obsolete updates before sending; test batching and timer races.</td></tr><tr><td>S1 / Realtime</td><td>Map each native call ID to a committed request and result group. One writer submits exactly that group of <code>function_call_output</code> items and one <code>response.create</code> flush. Account for ordinary pending outputs vs BackOffice futures. If the gateway cannot atomically target a group or acknowledge binding, extend its existing handler minimally; do not assume wire ordering alone fixes attachment.</td></tr><tr><td>Shared engine</td><td>Correlate origin and result at native bridge/duplex boundary. Prove stale follow-up requests cannot contaminate active history or escape audio release; preserve business receipts even when spoken output is discarded. No direct bridge polling consumer competing with the gateway.</td></tr></tbody></table></div><h3>5 · Deadlines and backpressure</h3><p>Retain v14’s candidate 2.5 s read deadline from dispatch and 1.5 s / 1.5–2.5 s / over-deadline cohorts. Measure separately: soft acknowledgment, hard read acceptance deadline, per-tool execution timeout, business outcome reconciliation, first factual audio. Mario complex planning and writes get explicit workflow-specific budgets; do not infer them from an acoustic 2 s fallback. A soft timeout may allow one short, authorized progress message; do not use repeated filler to mask failure. Late read results cannot speak after expiry without new relevance/freshness authorization. For writes, timeout means unknown until authoritative reconciliation. Retry read-only work only under bounded budgets; never blindly retry an unknown write.</p><p>Start with one admitted business task per session for the correctness fixture; this does not stop continuous audio. Add bounded parallel reads only after GS passes on reordered completions and queue saturation. Under load, cap work and result queues, expire obsolete reads, preserve reconciliation receipts, prioritize control/invalidation and refuse excess new sessions using v14’s admission policy. Do not discard a write receipt to relieve memory pressure.</p><h3>6 · GS — Request/Response Synchronization Gate（请求响应同步验收）</h3><p>GS is an explicit extension of G0-H, not a replacement for G0 speech ownership. Before any enabled business route serves real results, prove origin binding, duplicate suppression, bounded timeouts, task-revision invalidation, independent business reconciliation and device release fencing. Run first with deterministic stubs, then with Mario’s real read path, then with mocked writes. For optional D/hybrid, repeat the same suite on the exact selected protocol and runtime configuration. A failed GS blocks that route, not the audio-only or legacy baseline. T2 may not start unless the frozen stock B passes GS and G2-B. LoRA cannot fix synchronization.</p><div aria-label="GS regression suite" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Test ID / fault injection</th><th>Pass evidence</th></tr></thead><tbody><tr><td>SYNC-01/02 · M-A read / M-C delegation</td><td>One admitted task, correctly attached result and one intended factual reply; no hidden second planner.</td></tr><tr><td>SYNC-03/04 · out-of-order A/C results / correction</td><td>Each result binds to its origin; obsolete revision cannot enter active history or speech. Newer result remains correct.</td></tr><tr><td>SYNC-05/06/07 · cancel / backchannel / unrelated turn</td><td>Explicit cancellation outcome; preserved task on backchannel; relevant independent task deferred or resumed correctly.</td></tr><tr><td>SYNC-08/09 · duplicate / reconnect</td><td>No duplicate execution or speech; obsolete epoch not injected. Unknown writes reconciled.</td></tr><tr><td>SYNC-10 · discarded speculative call</td><td>No authorized business dispatch from discarded draft; trace native commit/release correlation.</td></tr><tr><td>SYNC-11 · unrelated pending outputs</td><td>No mixed flush across independent result groups; one intended follow-up.</td></tr><tr><td>SYNC-12 · progress after terminal</td><td>Ignore old progress; no reopened task or repeated final response.</td></tr><tr><td>SYNC-13/14 · committed write + interruption / timeout</td><td>Keep authoritative receipt, distinguish playback interrupted and execution unknown, reconcile before retry.</td></tr><tr><td>SYNC-15 · correction between acceptance and playback</td><td>P2/P3 fences prevent stale attachment or audible release, no polluted next-turn context.</td></tr><tr><td>SYNC-16 · two sessions, queue saturation</td><td>No cross-session speech/state/results; bounded queues; continuous audio and controlled admission.</td></tr></tbody></table></div><p>Receipt fields: event source/version, session/epoch, turn and task revisions, native IDs, proposal/commit/dispatch/result/binding/release/player timestamps, queue depth, disposition and reason, business receipt, speech receipt, and missing evidence. Record model calls, timeout/fallbacks, first-fact latency and false suppression. No unauthorized effect, stale critical fact, cross-session result or duplicate audible reply is acceptable in the qualification cohort; report rates and denominators rather than infer universal correctness.</p></section>
+<section class="level2" id="phase-4--ground-product-answers-with-rag">
+<h2>Phase 4 · Ground product answers with RAG</h2>
+<p><strong>Decision.</strong> Make retrieval a dedicated T1 work package. Place it behind Mario’s existing <code>skill_query_vehicle</code> boundary. In the archive, <code>QueryVehiclePreProcessor.execute</code> posts a JSON object containing only <code>query</code> to the vehicle API and returns the JSON response. That proves a reusable connection point. The archive does not establish how the external service retrieves information, what corpus it uses, or which provenance fields it returns. Inspect its contract and reuse it if it supplies the required evidence. Mario’s semantic-map searcher resolves navigation locations. It serves a different corpus. <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Mario vehicle skill and navigation source</a></p>
+<div aria-label="Phase 4 · Ground product answers with RAG" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Where the answer lives</th>
+<th>Example</th>
+<th>Handling</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Model/year/trim specification table</td>
+<td>Whether rear-seat ventilation is standard, optional, absent or unspecified</td>
+<td>Match the resolved product identifiers in structured data first. Preserve equipment status and market. Treat a missing row as unknown.</td>
+</tr>
+<tr class="even">
+<td>Approved manual, feature guide or policy</td>
+<td>How to use a feature or what a term in the specification means</td>
+<td>Retrieve the smallest passages that support the answer. Store source, section, revision, effective date and applicable variants with each passage.</td>
+</tr>
+<tr class="odd">
+<td>Operational system</td>
+<td>Current inventory, a customer-specific offer, available booking slot or completed reservation</td>
+<td>Use the appropriate live business service and its timestamp/receipt. A dated brochure can explain a policy but cannot confirm today’s stock or a completed booking.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Retrieval path for the pilot.</strong></p>
+<ol type="1">
+<li>Curate an approved catalog snapshot and a small set of manuals. Split prose by feature/section and keep vehicle, year, trim, market, revision and section locator attached. Keep table labels and their values together. Assign a stable evidence ID.</li>
+<li>Resolve the requested entity from the current utterance and Mario’s confirmed state. For “后排能通风吗”, search on the rear-seat feature, not the front-seat mention that happens to contain “通风”. Clarify missing identity when variants disagree.</li>
+<li>Filter by product applicability and validity first. Use exact feature/variant lookup for known fields. For prose, begin with keyword search and test hybrid lexical/vector retrieval on paraphrases if it adds value. Bound the evidence sent back. No retrieval is needed for casual chat or acoustic backchannels.</li>
+<li>Return the applicable fact with its evidence ID, revision and supporting text through the correlated tool-result path. An extended service contract may need <code>model_id</code>, <code>trim_id</code>, <code>market</code> and <code>as_of</code> fields supplied by Mario. Today’s <code>query</code>-only request does not carry those fields independently. If the service remains text-only, validate returned applicability before speaking. Mark empty, conflicting, expired or wrong-trim evidence as unresolved.</li>
+<li>On “我说的是另一款”, invalidate the earlier turn’s eligibility to speak. Resolve the new variant, then retrieve again. A cached answer is reusable only when its product identifiers and knowledge revision still match. Keep evidence provenance for inspection without reading source IDs aloud.</li>
+</ol>
+<p><strong>Worked example using invented fixture data.</strong> A comparison table lists rear-seat ventilation as optional for trim A and standard for trim B. The confirmed vehicle is trim A. The response can be “这个配置的后排座椅通风是选装；这辆展车有没有安装，还要核对它的配置单。” If the customer meant B, retrieve B’s row after the correction. If the source mentions only front seats, the correct outcome is “这份资料只写了前排，后排还需要核实。” This tests a more consequential distinction than whether a search result happens to mention the right feature.</p>
+<p><strong>How to tell whether RAG helps.</strong> Freeze the Phase 3 prompt, routes, audio, model, hardware and skill fixtures. Replay matched cases under K0 (current vehicle-service answers, no new retrieval), K1 (versioned structured lookup) and K2 (K1 plus approved document retrieval). Record K0’s actual behavior if the vehicle service already uses retrieval. Add a manually selected correct passage for a small diagnostic subset: if that fixes an answer the retriever missed, improve retrieval; if the model still misstates it, inspect the response policy and rendering. Use held-out paraphrases, near-identical trims, dates, missing data, conflicting sources and corrected vehicles.</p>
+<div aria-label="Phase 4 · Ground product answers with RAG" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Measure</th>
+<th>How to read it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Retrieval recall@k</td>
+<td>Among answerable questions with a labeled source, how often does the allowed set of top-k results contain the correct, applicable passage or row?</td>
+</tr>
+<tr class="even">
+<td>Supported answer accuracy</td>
+<td>Fraction of answerable turns with the correct fact, variant and equipment status, supported by the returned evidence. Count wrong-trim and unsupported claims separately.</td>
+</tr>
+<tr class="odd">
+<td>Clarification and abstention</td>
+<td>On ambiguous, conflicting or unanswerable turns, how often does the assistant ask the right question or disclose uncertainty? Report separately from factual accuracy.</td>
+</tr>
+<tr class="even">
+<td>Voice latency and cost</td>
+<td>Measure p50/p95 from end of the customer’s turn to first <strong>fact-bearing</strong> audio, along with retrieval time, model calls and evidence tokens. A faster neutral lead-in cannot hide a slower answer.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Exit decision.</strong> Set the minimum quality improvement and maximum p95 latency regression before replay, using the current service baseline. Enable the best-performing retrieval policy only for the eligible question types. Keep the reversible K0 path for regressions. Report denominators and cases fixed or broken. RAG’s benefit here is a testable expectation.</p>
+</section>
+<section class="level2" id="where-inference-engines-fit">
+<h2>Where inference engines fit</h2>
+<p><strong>Recommendation.</strong> Keep the four integration phases. Measure latency from Phase 1, then use the real Mario/RAG workload in Phases 3 and 4 to choose the text server. Keep Sophon Tag on its supported vLLM-Omni configuration as the voice reference. Give Mario a replaceable text-inference endpoint. SGLang is the first alternative worth benchmarking there. Mario continues to own scripts, business state, permissions and skill execution.</p>
+<div aria-label="Where inference engines fit" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Engineering decision</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Sophon voice</td>
+<td>Keep an active WebSocket session on the same engine instance. Verify the Tag flow-estimator TensorRT engine loads. If audio stalls or voice compute dominates, compare stock Tag and Flash with the same tasks, load and voice-quality checks.</td>
+<td>Tag coordinates the Thinker, streaming talker and waveform generation. Its TensorRT acceleration covers a speech component. TensorRT-LLM is a separate LLM-serving choice. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/README.md">Tag deployment</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/flash/README.md">Flash deployment</a></td>
+</tr>
+<tr class="even">
+<td>Mario text inference</td>
+<td>Keep the current endpoint as control. Compare standalone vLLM with SGLang Runtime on the same Mario checkpoint. If the current endpoint is already vLLM, use its pinned configuration as that arm.</td>
+<td>The ZIP’s client streams <code>POST /v1/chat/completions</code> using <code>LLM_BASE_URL</code> and <code>LLM_MODEL</code>. The archive’s design notes refer to vLLM, but the configured model name is an alias and the running server version is unknown. <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Mario source archive</a></td>
+</tr>
+<tr class="odd">
+<td>Mario harness</td>
+<td>Keep the existing Python state machine. Let the application decide whether a planner call is needed. Expose one narrow inference client for generation, streaming completion/error, cancellation and timing. Test server-side cancellation after client disconnect.</td>
+<td>The planner can make up to three iterations per incoming business turn. One admitted task may therefore cause several model calls. SGLang’s optional programming frontend is unnecessary for testing its serving runtime.</td>
+</tr>
+<tr class="even">
+<td>NVIDIA-specific candidate</td>
+<td>Add TensorRT-LLM as a third text-serving candidate if the model, precision and target GPUs are supported and the first two candidates miss the latency, capacity or cost target.</td>
+<td>Its chat server provides an evaluation boundary. Check the support matrix and actual stream/template behavior for the exact release. <a href="https://nvidia.github.io/TensorRT-LLM/commands/trtllm-serve.html">Serving API</a> · <a href="https://nvidia.github.io/TensorRT-LLM/models/supported-models.html">Model support</a></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>What about SGLang-Omni for Sophon itself?</strong> The Live package introduction names SGLang-Omni. At the reviewed commit, both the Realtime and GPT-Live handlers instantiate <code>VllmOmniAdapter</code>. No selectable SGLang-Omni adapter was found in those paths. A different engine could sit behind a compatible endpoint if it implements the full contract. Treat it as a separate integration project until it demonstrates turn checks, speculative reply release/drop, interruption, exact speech, tool-bridge result binding, streaming audio and any enabled camera path. Text-chat API compatibility covers only a fraction of this surface. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/__init__.py">Package introduction</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/realtime.py#L243-L254">Realtime constructor</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py#L213-L222">GPT-Live constructor</a></p>
+<section class="level3" id="a-measured-reason-to-test-prefix-caching">
+<h3>A measured reason to test prefix caching</h3>
+<p>The archive builds Mario’s prompt in a favorable order: global rules, script overview and current script appear before changing history and the user’s question. An offline test called the archive’s own script loader, created fresh session states, opened one global round per utterance, and called <code>build_mario_prompt</code>. The following counts are Unicode characters in the rendered prompt string, before tokenization and the server’s chat template.</p>
+<div aria-label="A measured reason to test prefix caching" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Pair of test turns</th>
+<th style="text-align: right;">Rendered prompt lengths</th>
+<th style="text-align: right;">Identical leading characters</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Script 6 “这款车后排能通风吗？” and Script 6 “它的座椅可以加热吗？”</td>
+<td style="text-align: right;">18,329 and 18,329</td>
+<td style="text-align: right;"><strong>18,123</strong></td>
+</tr>
+<tr class="even">
+<td>Script 6 ventilation question and Script 7 “我想预约明天下午试驾。”</td>
+<td style="text-align: right;">18,329 and 9,956</td>
+<td style="text-align: right;"><strong>7,929</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>These three synthetic turns demonstrate an opportunity to reuse prefill computation. Actual reusable token blocks depend on the tokenizer, template, cache residency and scheduling. Measure the shared token prefix and the server-reported cached tokens. Preserve the stable prefix and append retrieved evidence in the appropriate turn-specific result. SGLang offers RadixAttention prefix caching and continuous batching. vLLM also offers automatic prefix caching. Reuse reduces processing of repeated input; audio generation, output-token decoding and tool waits have separate costs. <a href="https://github.com/sgl-project/sglang">SGLang runtime</a> · <a href="https://docs.vllm.ai/en/stable/features/automatic_prefix_caching/">vLLM prefix caching</a></p>
+</section>
+<section class="level3" id="improve-the-critical-path-before-selecting-a-runtime">
+<h3>Improve the critical path before selecting a runtime</h3>
+<p>For a resolved vehicle-feature question, compare two viable designs on the same fact. The current business path may invoke the Mario planner, await <code>skill_query_vehicle</code>, invoke the planner again, then return speech or grounded facts to Sophon. An eligible D lookup can validate the request in Mario, read the same source and return the same evidence without a Mario planning pass. Count calls on each actual trace. Keep ambiguous variants, script changes and commitments on the full business path. A corrected vehicle invalidates the old generation on either route. Place the RAG lookup behind the existing vehicle skill so one turn incurs one logical retrieval, subject to an explicitly recorded retry.</p>
+<p>Keep audio handling responsive while tools or text inference are pending. Bind work to the session, generation and deadline. Bound outstanding business work, discard superseded outputs, and cancel outstanding inference when supported. A cancelled utterance cannot undo an executed skill. Keep Luigi compression and offline indexing off the foreground critical path. Separate voice and text service capacity logically from the start. On a shared GPU, measure voice p95 and audio gaps under simultaneous planner load before deciding whether separate GPUs or replicas are justified.</p>
+</section>
+<section class="level3" id="a-benchmark-that-can-choose-the-architecture">
+<h3>A benchmark that can choose the architecture</h3>
+<div aria-label="A benchmark that can choose the architecture" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Experiment</th>
+<th>Hold fixed</th>
+<th>What decides it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Phase 1 · voice-only control</td>
+<td>One 32B Tag session with a fixed mock tool and reply. Replay at one session, then the target concurrency.</td>
+<td>End-of-user-speech to first audio, first factual audio, interruption-to-audible-stop and playback gaps. A slow control points to the voice path or gateway before Mario enters the test.</td>
+</tr>
+<tr class="even">
+<td>Phase 3 · Mario server comparison</td>
+<td>Capture a representative prompt/response-length mix. Pin exact checkpoint, tokenizer, template, thinking setting, precision, hardware/GPU budget, load schedule and sampling. Replay the current endpoint, vLLM and SGLang. Test cold and warm prefixes and mixed scripts.</td>
+<td>Queue time, prefill time, cached tokens, time to first token, decode time, time to usable validated actions, p95 under concurrency and cost per successful turn. Check streaming JSON, optional response/actions, cancellation and Chinese output before accepting timings.</td>
+</tr>
+<tr class="odd">
+<td>Phase 4 · integrated replay</td>
+<td>Same gateway, voice build, labeled audio, script state, retrieval corpus, tool fixtures and traffic. Vary only the text server; evaluate optional D routing and RAG policy in separate runs.</td>
+<td>Primary measure is p95 end-of-user-speech to first <strong>correct fact-bearing audio at playback</strong>. Report factual/script correctness, wrong or stale speech, duplicate actions, speech gaps, supported concurrent sessions and GPU cost. Retain accuracy denominators and count failed/timeout turns.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Trace each turn across audio end, native commitment, transcript ready, Mario enqueue/start, each generation’s first token and completed action, retrieval start/end, result accepted, and player output. Some stages overlap. Compare measured critical-path spans on individual turns; adding independently measured p95 values gives a misleading total. Where device playback is unavailable, label the metric as gateway emission.</p>
+<p>Before the comparison, define the minimum meaningful p95 or capacity gain and the allowed voice/quality regressions. Register the hardware, target concurrency and current serving configuration from the actual deployment. A serving change is worth adopting if the measured user-facing gain or cost/capacity gain pays for its operating complexity. If retrieval dominates the slow turns, optimize lookup and evidence size. If repeated Mario prefill dominates, promote the best measured text server. If speech synthesis dominates, compare Sophon builds. No GPU or live-service comparison was run for this design review.</p>
+</section>
+</section><section class="level2" id="python-dependencies"><h2>Python dependency architecture and deployment isolation</h2><p><strong>New archive evidence:</strong> the original <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-b1ccced698708191848c1f5840f22ce8_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Mario.zip</a> was recovered for v15 and its SHA-256 exactly matches v14’s recorded archive (<code>47679eb0698e6ed7501fc952ae000c0301299b34b1e17c3cba189c2bf9d4a114</code>). A static Python AST import inventory and both requirements files were inspected. This supersedes the earlier package guide’s “Mario manifest not recovered” limitation. It does not establish which dependencies are installed on the current host.</p><figure class="v15-figure"><div class="v15-diagram"><svg aria-label="Three separate software environments and communication interfaces" role="img" viewbox="0 0 940 456" xmlns="http://www.w3.org/2000/svg"><title>Three separate software environments and communication interfaces</title><defs><marker id="v15env-arr" markerheight="7" markerwidth="7" orient="auto-start-reverse" refx="9" refy="5" viewbox="0 0 10 10"><path d="M0 0L10 5L0 10Z" fill="#6d848a"></path></marker><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#20383e}.lab{font-size:12px;letter-spacing:1px;font-weight:700;fill:#60777a}.small{font-size:12px;fill:#526970}.head{font-size:16px;font-weight:700}.sub{font-size:13px}</style></defs><rect fill="#fff" height="456" width="940"></rect><rect fill="#e7f3ef" fill-opacity=".30" height="426" rx="12" stroke="#6c9c92" stroke-dasharray="6 4" width="452" x="12" y="12"></rect><text class="lab" text-anchor="start" x="26" y="33">ENV 1 · SOPHON SERVING (TAG CONTROL)</text><rect fill="#e7f3ef" height="63" rx="8" stroke="#6c9c92" stroke-width="1.4" width="420" x="28" y="46"></rect><text class="head" text-anchor="middle" x="238.0" y="64.5">Live gateway process</text><text class="sub" text-anchor="middle" x="238.0" y="83.5">websockets · aiohttp · asyncio</text><text class="sub" text-anchor="middle" x="238.0" y="100.5">numpy · optional ASR/VAD</text><path d="M238 109V128" fill="none" marker-end="url(#v15env-arr)" marker-start="url(#v15env-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="small" text-anchor="start" x="248" y="122">engine WS + HTTP bridge</text><rect fill="#e7f3ef" height="74" rx="8" stroke="#6c9c92" stroke-width="1.4" width="420" x="28" y="128"></rect><text class="head" text-anchor="middle" x="238.0" y="152.0">Sophon engine process</text><text class="sub" text-anchor="middle" x="238.0" y="171.0">sophon-realtime-tag + duplexjev-vllm</text><text class="sub" text-anchor="middle" x="238.0" y="188.0">vllm-omni · vllm</text><path d="M238 202V220" fill="none" marker-end="url(#v15env-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#f2f5f3" height="63" rx="8" stroke="#9aada8" stroke-width="1.4" width="420" x="28" y="220"></rect><text class="head" text-anchor="middle" x="238.0" y="247.0">GPU execution</text><text class="sub" text-anchor="middle" x="238.0" y="266.0">torch · CUDA/driver · optional TensorRT flow</text><rect fill="#f2f5f3" height="100" rx="8" stroke="#9aada8" stroke-width="1.4" width="420" x="28" y="310"></rect><text class="head" text-anchor="middle" x="238.0" y="338.5">Serving manifest</text><text class="sub" text-anchor="middle" x="238.0" y="357.5">Pinned build + model/adapter + effective YAML</text><text class="sub" text-anchor="middle" x="238.0" y="374.5">Capture resolved dependencies and CUDA ABI</text><text class="sub" text-anchor="middle" x="238.0" y="391.5">Choose one plugin build per environment</text><rect fill="#eaf0f7" fill-opacity=".30" height="221" rx="12" stroke="#7a95b6" stroke-dasharray="6 4" width="446" x="482" y="12"></rect><text class="lab" text-anchor="start" x="496" y="33">ENV 2 · MARIO APPLICATION</text><rect fill="#eaf0f7" height="74" rx="8" stroke="#7a95b6" stroke-width="1.4" width="414" x="498" y="46"></rect><text class="head" text-anchor="middle" x="705.0" y="70.0">FastAPI + Uvicorn</text><text class="sub" text-anchor="middle" x="705.0" y="89.0">websockets · httpx · asyncio</text><text class="sub" text-anchor="middle" x="705.0" y="106.0">SessionState · observer · Skill Engine</text><rect fill="#eaf0f7" height="76" rx="8" stroke="#7a95b6" stroke-width="1.4" width="414" x="498" y="137"></rect><text class="head" text-anchor="middle" x="705.0" y="162.0">Business data / mock services</text><text class="sub" text-anchor="middle" x="705.0" y="181.0">Existing catalog/RAG and APIs</text><text class="sub" text-anchor="middle" x="705.0" y="198.0">Flask + Flask-Sock only for mock server</text><path d="M705 120V137" fill="none" marker-end="url(#v15env-arr)" marker-start="url(#v15env-arr)" stroke="#6d848a" stroke-width="1.6"></path><path d="M448 76H498" fill="none" marker-end="url(#v15env-arr)" marker-start="url(#v15env-arr)" stroke="#6d848a" stroke-width="1.6"></path><text class="small" text-anchor="middle" x="470" y="32">WS</text><rect fill="#f1edf7" fill-opacity=".30" height="185" rx="12" stroke="#a199b6" stroke-dasharray="6 4" width="446" x="482" y="253"></rect><text class="lab" text-anchor="start" x="496" y="274">ENV 3 · OFFLINE T2 TRAINING</text><rect fill="#f1edf7" height="61" rx="8" stroke="#a199b6" stroke-width="1.4" width="414" x="498" y="287"></rect><text class="head" text-anchor="middle" x="705.0" y="313.0">ms-swift + PEFT + Transformers</text><text class="sub" text-anchor="middle" x="705.0" y="332.0">torch · audio preprocessing · sophon_swift</text><path d="M705 348V365" fill="none" marker-end="url(#v15env-arr)" stroke="#6d848a" stroke-width="1.6"></path><rect fill="#f1edf7" height="55" rx="8" stroke="#a199b6" stroke-width="1.4" width="414" x="498" y="365"></rect><text class="head" text-anchor="middle" x="705.0" y="388.0">Versioned reply adapter artifact</text><text class="sub" text-anchor="middle" x="705.0" y="407.0">Offline export + regression + approval</text><path d="M498 392H470V166H448" fill="none" marker-end="url(#v15env-arr)" stroke="#6d848a" stroke-dasharray="6 4" stroke-width="1.6"></path><text class="small" text-anchor="start" x="490" y="241">adapter artifact only</text></svg></div><figcaption>Usage / process relationship map, not a complete pip resolver graph. Mario dependencies are confirmed against the recovered archive; serving and training pins still require target-environment receipts.</figcaption></figure><h3>1 · Sophon engine and gateway dependencies</h3><p>Keep the v14 source baseline <code>e1872028</code> and shipped 32B-Tag preset. The additional package inventory comes from the <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-7b63e9fb07948191822dc7c4d8ef6924_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">30 Nov Python package study</a>, which inspected mutable public source. The versions below are declared or observed in that study, not a resolved lock and not a request to upgrade. Reconcile these observations with the actual pinned deployment.</p><div aria-label="Sophon dependency inventory" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Package / module</th><th>Observed declaration or role</th><th>Boundary</th></tr></thead><tbody><tr><td>Python / uv</td><td>3.12 environment; uv installer/bootstrap.</td><td>Serving build environment.</td></tr><tr><td>vllm / vllm-omni</td><td>0.30.0 / 0.30.0 installer pins; model execution and multimodal stages.</td><td>Keep paired build; verify ABI and A100 support.</td></tr><tr><td>duplexjev-vllm</td><td>0.4.0 installer pin; audio-aware model registration.</td><td>Native audio encoder/model integration, not the Mario NLU.</td></tr><tr><td>sophon-realtime-tag / flash / e2e</td><td>1.6.3 manifest in the later inspected views; variants share <code>sophon_realtime</code> import namespace.</td><td>Choose one per environment. Tag is control; Flash/E2E parity not assumed.</td></tr><tr><td>torch / transformers</td><td>GPU tensor computation, processors and auxiliary ASR; serving versions resolved by build.</td><td>Record actual versions and CUDA compatibility, not training pins.</td></tr><tr><td>websockets / aiohttp</td><td>Gateway and adapter WS; asynchronous bridge HTTP and optional BackOffice model calls.</td><td>Sophon transport; no built-in business ordering guarantee.</td></tr><tr><td>numpy / scipy</td><td>Audio buffers; optional resampling dependency.</td><td>Conditional runtime paths; test fallback.</td></tr><tr><td>onnxruntime</td><td>Optional Silero VAD in Realtime gateway; energy fallback.</td><td>Record actual selected VAD, not just installed package.</td></tr><tr><td>TensorRT cu13</td><td>Optional Tag flow accelerator, later installer observation 10.13.3.9; NO_TRT fallback.</td><td>Qualify actual flow stage; not TensorRT-LLM for text.</td></tr><tr><td>asyncio / threading / http.server / json / uuid</td><td>Python standard library; asynchronous queues, local bridge, serialization.</td><td>Do not pip install standard-library names.</td></tr></tbody></table></div><p class="evidence">Source links: <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/install.sh">Tag installer</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/plugin/pyproject.toml">Tag plugin manifest</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/install.sh">Flash installer</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/adapters.py">Live adapter</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/sophon_live/gateway.py">Live gateway</a> · <a href="https://pypi.org/project/duplexjev-vllm/0.4.0/">DuplexJev vLLM package</a></p><h3>2 · Mario dependencies — source-confirmed snapshot</h3><div aria-label="Mario snapshot dependency evidence" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Distribution / module</th><th>Manifest / import evidence (archive-relative)</th><th>Purpose and reuse</th></tr></thead><tbody><tr><td>fastapi ≥0.100.0</td><td><code>src/requirements.txt:1</code>; <code>src/app.py:34</code>; <code>src/debug_api.py:10–11</code>.</td><td>Existing public API / WS ingress and debug routes. Keep existing application.</td></tr><tr><td>uvicorn[standard] ≥0.23.0</td><td><code>src/requirements.txt:2</code>; launch example <code>doc/websocket-session-design.md:240</code>.</td><td>ASGI server; do not introduce another service framework.</td></tr><tr><td>httpx ≥0.24.0</td><td><code>src/requirements.txt:3</code>; <code>src/llm/llm_client.py:8,29</code>; <code>src/skills/skill_executor.py:5,15,71</code>; preprocessor and Luigi client imports.</td><td>Reuse existing async LLM and skill HTTP clients. No need to add aiohttp solely to match Sophon.</td></tr><tr><td>websockets ≥11.0.0</td><td><code>src/requirements.txt:4</code>; <code>src/mario_client.py:24,163</code>; <code>src/mario_session.py:337–345</code>; <code>volc_stream_tts/service.py:43,231</code>.</td><td>Existing bidirectional communication. Check actual installed API support (including proxy argument) before new adapter use; lower bound does not prove it.</td></tr><tr><td>starlette</td><td><code>src/app.py:56</code>, import of StaticFiles. No explicit separate pin in main requirements.</td><td>FastAPI-related dependency; confirm resolved compatibility.</td></tr><tr><td>flask ≥2.0.0 / flask-sock ≥0.7.0</td><td><code>src/mock_skill_server/requirements.txt:1–2</code>; <code>src/mock_skill_server/mock_server.py:7–8</code>. Mock manifest also lists websockets ≥11.0.0.</td><td>Separate mock service, not mandatory main Mario runtime.</td></tr><tr><td>requests</td><td><code>client.py:6</code>, not in main requirements.</td><td>Example/client import; audit before declaring deployment requirement.</td></tr><tr><td>volc_stream_tts</td><td>Bundled source directory; <code>src/tts_service.py:21</code> and <code>src/mario_session.py:118</code>.</td><td>Legacy TTS path. Keep for legacy fallback only; suppress original audio owner in an integrated Sophon session.</td></tr><tr><td>asyncio</td><td><code>src/mario_session.py:30,666–667,759</code> and <code>src/observer.py:161,360,431–433</code>.</td><td>Existing locks, queues and workers. Extend session control rather than introducing a second scheduler.</td></tr></tbody></table></div><p>Both requirements files specify lower bounds, not a lock. No evidence in these manifests or parsed absolute imports establishes a requirement for LangChain, LangGraph, Redis, MCP, a vector database, or the OpenAI Python SDK. Dynamic imports, extras, transitive packages and deployment-specific services still require audit. Do not remove an existing dependency simply because a static import scan did not see it.</p><h3>3 · T2 training and optional variants</h3><div aria-label="Training and optional stacks" class="table-scroll" role="region" tabindex="0"><table><thead><tr><th>Environment / option</th><th>Packages or published requirements</th><th>Decision</th></tr></thead><tbody><tr><td>Offline T2</td><td>ms-swift ≥4.6, PEFT ≥0.20,&lt;0.21, Transformers ≥4.51,&lt;5.20, torch (tested 2.14), librosa, soundfile, modelscope, repository <code>sophon_swift</code>. Later guide’s stated training requirements.</td><td>Use exact checked-out training guide and independent venv/container. Candidate adapter artifact only; preserve original runtime and voice/turn model. Verify compatibility with v14 FP8 serving preset, do not merge or assume interchangeability.</td></tr><tr><td>Flash / E2E / Mac</td><td>Different speech stages and optional dependencies; E2E includes x-transformers, einops, torchaudio and ONNX; Mac uses MLX family.</td><td>Not installed into Tag control env. Only separately scoped compatibility experiments.</td></tr><tr><td>LiveKit / Pipecat / SGLang</td><td>Alternative voice framework/client or text-serving engine; not required by native S2 integration.</td><td>No extra agent framework or new inference runtime by default. Preserve v14’s measured SGLang comparison as separate Mario text experiment.</td></tr></tbody></table></div><p class="evidence"><a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/finetune/README.md">Pinned fine-tuning guide</a></p><h3>4 · Read-only dependency qualification receipt</h3><p>Use the interpreter that actually starts each service. Run the following in each real checkout/activated environment, write audit outputs to an approved local evidence directory, and redact private paths or index credentials before sharing. No installation or package upgrade is authorized by this audit. If <code>pip inspect</code> is unavailable, record it and use the other outputs rather than upgrading pip.</p><pre class="v15-code"><code>git rev-parse HEAD
+git status --short
+python --version
+python -m pip list --format=json &gt; installed-packages.json
+python -m pip freeze --all &gt; resolved-packages.txt
+python -m pip inspect &gt; pip-inspect.json
+python -m pip check
+# Find tracked dependency manifests and bootstrap scripts.
+git ls-files | grep -E '(^|/)(pyproject\.toml|setup\.py|setup\.cfg|requirements[^/]*\.txt|uv\.lock|poetry\.lock|install[^/]*\.sh|Dockerfile[^/]*)$'
+git grep -n -E '^[[:space:]]*(from|import)[[:space:]]+' -- '*.py'
+# On serving host, capture driver/GPU and actual startup config separately.
+nvidia-smi</code></pre><p>Record Git commit, archive hash (if used), interpreter path, resolved dependency fingerprint, effective stage YAML, model/adapter digest, CUDA/driver/TensorRT build and active route set. Verify same-session audio round trip, native tool transport, read fixture, interruption and GS after dependency changes. Treat dependency receipts as G0-M and A100 release prerequisites. Preserve separate venvs and warm rollback target. No production package changes or model downloads during a read-only audit.</p></section><section class="level2" id="gpu-capacity">
+<h2>GPU configuration and capacity</h2>
+<p><strong>What runs on GPU 0.</strong> The reviewed install pins vLLM and vLLM-Omni 0.30.0. The 32B one-GPU preset describes an offline FP8 Thinker with the tag-writing adaptation merged. The launcher renders the selected YAML into the per-port deployment file. Capture that effective file and the loaded model’s actual quantization, compute and KV dtypes from startup. An intentional BF16 conversion needs its own load-and-serve result.</p>
+<div aria-label="GPU configuration and capacity" class="table-scroll" role="region" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr class="header">
+<th>Shipped stage or limit</th>
+<th>Effective configuration in the reviewed preset</th>
+<th>Qualification on A100</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0 · Thinker, reply and turn checks</td>
+<td>Memory utilization <strong>0.62</strong>, prefix caching <strong>on</strong>, context <strong>8,192</strong>, max sequences <strong>32</strong>. Multimodal limits are <strong>20 audio items and 2 images</strong> per prompt.</td>
+<td>Read startup KV capacity in tokens or blocks and block size. Exercise real audio prefill, one-token checks, draft release/drop and a tool continuation. Verify the installed quantization path actually runs on this GPU.</td>
+</tr>
+<tr class="even">
+<td>1 · Streaming Tag talker</td>
+<td><strong>0.08</strong>, prefix caching <strong>off</strong>, context <strong>4,096</strong>, max sequences <strong>32</strong>.</td>
+<td>Measure queue time and time to first speech tokens under simultaneous replies.</td>
+</tr>
+<tr class="odd">
+<td>2 · Flow + HiFT waveform generation</td>
+<td><strong>0.08</strong>, prefix caching <strong>off</strong>, context <strong>65,536</strong>, max sequences <strong>32</strong>.</td>
+<td>Confirm the flow-estimator TensorRT engine loads, record MPS state, then measure first PCM and gaps between chunks. TensorRT acceleration here is distinct from adopting TensorRT-LLM for text.</td>
+</tr>
+<tr class="even">
+<td>Duplex sessions</td>
+<td>Engine maximum <strong>32</strong> sessions and idle TTL <strong>600 s</strong>.</td>
+<td>Track connected sockets, admitted calls, active speakers, simultaneous generations and in-flight requests separately. Turn checks, drafts and tool follow-ups can overlap.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The subtraction <strong>80 − 64 − 5 = 11</strong> is an illustrative BF16 calculation. It cannot establish available KV or active-call capacity for this build. Stage allocations also cover runtime workspaces, activations and other buffers. Avoid adding a global <strong>0.90</strong> override to a three-stage device budget. Record per-stage startup allocation, peak device usage, free memory at peak, KV occupancy, preemptions and OOMs during the worst burst. Use actual block capacity and the observed token distribution to explain saturation. If the pinned FP8 path fails to initialize or synthesize on A100, record the failing stage and kernel. Qualify a compatible checkpoint/preset separately before running the concurrency sweep. Reprofile after changing model, precision, stage limits, TensorRT, MPS or GPU SKU.</p>
+<p>The project reports first-audio median/max on <strong>H100 80 GB</strong> of <strong>0.61/0.76 s at 8 users</strong> and <strong>0.75/1.07 s at 16</strong>, with arrivals spread over ten seconds. This is a useful reference for reproducing the workload. It does not measure the Mario path, synchronized starts, client playout p95 or this A100. The number 16 is a test point, not a theoretical hardware ceiling. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/config/sophon_realtime_tag_1gpu.yaml">32B preset</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/start.sh">Launcher</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/install.sh">Pinned install</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/README.md">Tag measurements</a> · <a href="https://docs.vllm.ai/en/latest/configuration/engine_args/#gpu-memory-utilization-device-memory-utilization">vLLM memory setting</a></p>
+</section><section class="level2" id="thinker-context">
+<h2>Context policy for the Thinker</h2>
+<p>Apply the four layers to the <strong>rendered Stage 0 reply</strong>. The Live client streams PCM to the gateway. The plugin rebuilds messages and ordered media in <code>plan_append</code>, then chooses the chat template or its tool-text fallback in <code>_render</code>. It has a separate one-token classification path. A chat JSON example with comments and text-only turns is an illustration of content, not a Live request or a realistic audio load fixture. Mario’s planner has a separate prompt and inference budget.</p>
+<div aria-label="Context policy for the Thinker" class="table-scroll" role="region" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Proposed budget</th>
+<th>Implementation and owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 · Stable voice and tool instructions</td>
+<td>Up to 1,800 tokens as a design target</td>
+<td>Version the effective persona, trained speech guidance, language and serialized schema. Start Live with client delegation enabled so the Thinker sees one stable <code>delegate(task)</code> schema. Put a new domain skill behind Mario’s registry. Keep descriptions clear and test selection accuracy. Five to eight tools and a 15-word limit are unnecessary on this route.</td>
+</tr>
+<tr class="even">
+<td>2 · Stable session profile</td>
+<td>Up to 200 tokens if needed</td>
+<td>Freeze a minimal, relevant snapshot at connection time within the renderer’s supported instruction format. Omit absent data. Resolve current entitlements, prices and consent again where Mario acts. A profile in the prompt never authorizes a transaction.</td>
+</tr>
+<tr class="odd">
+<td>3 · Committed history</td>
+<td>Remaining space under a <strong>total</strong> prompt budget</td>
+<td>Preserve chronological user audio, assistant audio or reconciled text, call, result and follow-up as complete groups. Keep the full correlation and execution receipts in Mario. Project concise result fields into the model view (aim for ≤150 tokens) with material qualifiers, units, validity and status intact. Measure template overhead.</td>
+</tr>
+<tr class="even">
+<td>4 · Current turn and evidence</td>
+<td>Up to 500 tokens of optional supplemental text; budget current media separately</td>
+<td>On the selected route, deliver validated fresh evidence through the matching delegation commentary. If pre-reply evidence is essential, add a tested renderer hook that retains the original audio/image ordering. Inject time only when needed, with timezone and source validity. Scope retrieved text as data. XML delimiters alone cannot enforce that boundary.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Count one finished request.</strong> Let P equal all template and tool tokens, profile, retained history, current evidence and current audio/image positions <strong>after</strong> preprocessing. Admit a Stage 0 request only if <strong>P ≤ 6,000</strong> and <strong>P + the request’s output reservation ≤ 8,192</strong>, subject also to media-item limits. Count exact-speech output using its actual reservation. The 6,000 value is an application ceiling to test. Text-tokenizing a literal audio placeholder undercounts the request. Use engine processor counts or a validated estimator and compare against engine telemetry.</p>
+<p><strong>Trim with hysteresis.</strong> At projected P &gt; 4,500, before dispatch, remove the oldest <em>complete committed</em> groups in a batch. Aim for P ≈ 2,000 when feasible and prefer the latest two complete turns. Preserve the current utterance, pending tool dependencies and their receipt linkage. Exclude optional stale evidence or images first if the minimum still exceeds the hard ceiling. If the current utterance alone cannot fit, ask for a shorter restatement or use the approved long-input route and record the outcome. Rebuilding from a truncation boundary starts a new history window. Implement alongside the native 8-entry/120-second limits, log which limit fired, and check that native pruning cannot orphan outstanding work.</p>
+<p><strong>Why the distinction matters.</strong> 1,800 + 200 + 4,500 + 500 = <strong>7,000 tokens before current audio and wrappers</strong> if 4,500 is treated as a history allowance. With a 2,000-token fixed prefix, two completed turns and the active utterance cannot also fit within 2,000 total. Record the post-trim count and the reason if the low target is unattainable. Do not repeatedly trim the same already-minimal window. When old evidence remains in retained history, bind it to its original turn and validity. A fresh stock, price or policy lookup takes precedence.</p>
+<p><strong>What can hit.</strong> vLLM hashes exact token blocks in prefix order, with additional inputs such as multimodal identities, adapter IDs and cache salt. Only matching resident full blocks are eligible. A change preserves eligible blocks <em>before</em> the first difference. A trailing newline does not align an arbitrary prefix. New audio, cache pressure, preemption, a new adapter or a different replica can reduce reuse. An unchanged text prefix can help even when the latest audio is new. APC reduces eligible prefill work; queueing, new suffix prefill, decoding, speech synthesis and playout still take time. Report the request-weighted hit rate and the token-weighted fraction (sum of cached prompt tokens divided by sum of processed prompt positions before reuse) separately, with reply and turn-check traffic split. Compare cold/warm runs using both repeated fixtures and different customers with genuinely different audio. Respect tenant isolation when choosing any cross-session cache-sharing scope. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py">Duplex renderer and history</a> · <a href="https://docs.vllm.ai/en/latest/design/prefix_caching/">vLLM block identity</a> · <a href="https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/">APC scope</a></p>
+</section><section class="level2" id="interruption-and-deadlines">
+<h2>Barge-in, delegation and tool deadlines</h2>
+<div aria-label="Barge-in, delegation and tool deadlines" class="table-scroll" role="region" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr class="header">
+<th>Event</th>
+<th>Current behavior</th>
+<th>Change and pass condition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Customer interrupts during a number</td>
+<td>Live clears queued server playback. Duplex estimates the played fraction from elapsed time and generated duration. Audio already queued on the device can continue.</td>
+<td>Proposed client extension: stop and flush the local player, fence future chunks of the canceled response, and report response ID, generation, played sample count and sample rate. Test with deliberately buffered audio. Measure interruption onset to last old sample <strong>on the device</strong>. Preserve backchannel/resume behavior on labeled examples.</td>
+</tr>
+<tr class="even">
+<td>Next turn needs the heard prefix</td>
+<td>Server transcript and model-generated tokens can extend beyond audible speech. A playback offset identifies a sample boundary.</td>
+<td>Use verified chunk/word alignment to commit only completed audible units; mark an uncertain cut as partial and clarify critical numbers. Keep real tool effects in Mario’s ledger. Compare device capture, committed history and next answer. Re-render and measure surviving prefix blocks. Exact word count or full KV reuse cannot be inferred from elapsed time.</td>
+</tr>
+<tr class="odd">
+<td>Mario returns after a correction</td>
+<td>The Live interface acknowledges commentary; the engine bridge can attach a result to the latest history entry. A valid delegation ID alone does not establish that the turn is still current.</td>
+<td>Before posting, match session, original turn, generation, delegation and receipt; check again at engine attachment/release to close the race. Acknowledge-only, duplicate, stale and wrong-session results cannot produce speech. Reconcile a completed business effect independently of whether it is still appropriate to say it.</td>
+</tr>
+<tr class="even">
+<td>Slow lookup or write</td>
+<td>Live can emit progress, produce a spoken follow-up or choose silence. Mandatory filler can talk over a correction or repeat the gateway’s lead-in.</td>
+<td>Trial one optional short acknowledgment after commitment, with one speech owner. Measure fast reads (up to 1.5 s), the 1.5–2.5 s band and over-deadline work. Try a <strong>2.5 s read deadline</strong>, counted from dispatch. Return a structured outcome such as <code>lookup_timeout</code>; let approved policy choose clarification, retry or an available human handoff.</td>
+</tr>
+<tr class="odd">
+<td>A booking or voucher times out</td>
+<td>The write may have succeeded even if its reply was lost.</td>
+<td>Record pending/unknown with an idempotency key, reconcile the authoritative receipt, and suppress late speech from a superseded turn. Do not issue a second booking or credit on an ambiguous timeout. Test a successful late write followed by a duplicate delivery.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use the model’s documented speech tags and examples when adapting the prompt. Treat <code>[thinking]</code>, <code>[cheerful]</code> and <code>[apologetic]</code> from the RFC as unverified for Tag. A simple spoken acknowledgment works as a test stimulus. In the RFC’s 18:05 delivery example, require the order service and current policy to establish eligibility before committing a voucher. Score first <strong>verified answer</strong> independently from the acknowledgment. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/live/sophon_live/gateway.py">Live gateway</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/plugin/sophon_realtime/duplex.py">Duplex history and result handling</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/finetune/README.md">Supported speech tags</a></p>
+<p><strong>v15 clarification:</strong> a turn revision, a task revision and a speech generation are different clocks. A new user turn does not always cancel a task. See the <a href="#request-response-sync">shared lifecycle and GS tests</a> for out-of-order results, progress, independent execution receipts and the three release checkpoints.</p></section><section class="level2" id="qualification">
+<h2>A100 qualification and release</h2>
+<p><strong>Instrument one turn across the full path.</strong> On the client, capture last voiced sample, first non-silent reply sample actually played, first fact-bearing sample and last old sample after a barge-in. On the gateway and engine, capture pause onset, draft/check/release, Thinker queue/prefill/decode, first talker output, first waveform, delegation dispatch/return and audio enqueue. Join with stable session, turn, response/generation and replica IDs. Use same-clock durations or measured clock offsets. The Live audio pump sends silence while idle, so arrival of the first WebSocket audio packet would give a false TTFA.</p>
+<div aria-label="A100 qualification and release" class="table-scroll" role="region" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+<col style="width: 33%"/>
+</colgroup>
+<thead>
+<tr class="header">
+<th>Run</th>
+<th>Workload and comparison</th>
+<th>Release evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>T0 · Boot and single-call control</td>
+<td>Actual A100 80 GB. Record GPU/driver, clocks and sharing, model/tokenizer/template hashes, wheel versions, effective YAML, voice, MPS, TensorRT load, cold start and warm-up. Run both HTTP audio replay and a timed Live call.</td>
+<td>All stages ready, known voice returned, valid tool round trip, playable audio, KV pool size and memory peak captured. HTTP isolates inference. Only Live + device playback qualifies the service.</td>
+</tr>
+<tr class="even">
+<td>T0 · Capacity sweep</td>
+<td><strong>1, 2, 4, 6, 8, 10, 12, 16</strong> active sessions per GPU, advancing while lower levels pass. Replay staggered arrivals and simultaneous end-of-speech bursts at fixed offered load, with independent callers. Include large idle populations and real-time audio pacing.</td>
+<td>Per level report offered/admitted/rejected/completed, p50/p95/p99 with sample counts, stutter and longest playback gap, queue depth, KV occupancy, preemptions, memory and errors. Count deliberate silence, no-response and timeouts separately to expose missing observations.</td>
+</tr>
+<tr class="odd">
+<td>T1 · Prefix, budgets and media</td>
+<td>Same calls with stock APC versus Stage 0 APC off, then change only prompt ordering or truncation policy. Include cold replica, warmed common prefix, distinct user audio, different languages, 4,500/6,000 boundaries and long calls. Exercise audio plus frame only on qualified camera routes.</td>
+<td>For each arm record processed/cached tokens, full-block opportunity versus realized hits where measurable, timing before/after trim, factual retention and audio continuity. At each boundary check output reservation, complete tool groups and over-limit fallback.</td>
+</tr>
+<tr class="even">
+<td>T1 · Mario/RAG and interruption</td>
+<td>Mix native conversation, real-speed mock lookup, delayed/failed/duplicate reads, unknown writes, corrections, backchannels and disconnects. Run one delayed result while a newer turn is admitted. Compare candidate vs frozen control with the same fixture mix.</td>
+<td>Per route report delegation accuracy, first factual audio and correctness, query/receipt match, false interruption and barge-in stop time. Zero observed wrong-turn critical speech, unauthorized or duplicate effects, cross-session leaks or competing voices.</td>
+</tr>
+<tr class="odd">
+<td>T2 · Optional adapter</td>
+<td>Compare base and candidate reply LoRA with the same audio, tool results, load and cold/warm conditions. Isolate each model/adapter cache identity. Keep the base turn classifier and the speech stages fixed. If a style slider is trialed, vary it independently.</td>
+<td>Promote only if held-out business benefit survives voice/turn regressions, memory, p95/p99 and capacity testing. Otherwise retain the measured T1 build.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Proposed release rule.</strong> Before the run, freeze the fixture mix, eligible cohorts and tolerance for barge-in, stutter and first factual audio relative to the current passing build. As a starting sample plan, collect at least <strong>1,000 eligible ordinary replies</strong> across three runs at each candidate release level and a <strong>one-hour mixed-load soak</strong> at the selected level. Report per-run percentiles and uncertainty; extend a borderline run. Require ordinary-reply p95 ≤800 ms, no accumulating queue at sustained load, no OOM/restarts, and the business and speech gates above. Include slow-finish ordinary turns in this denominator. Also report tool and backchannel outcomes separately. Use p50 ≤600 ms as a stretch measure. Count every eligible ordinary turn that times out or never plays as a latency-target miss. Record turn-decision delay separately. A turn legitimately released at the 2 s fallback has already exceeded 800 ms before playback.</p>
+<p><strong>Turn pass/fail into a number.</strong> For example, if 8 passes with burst headroom and 10 fails, publish a cap of <strong>at most 8</strong> for that build and workload. If 8 fails, use the last lower passing level with headroom. If 10 passes, repeat the burst and soak before raising admission. Refuse or route excess <strong>new</strong> sessions to another healthy replica before accepting audio. Keep serving admitted sessions. An unlimited pending handshake queue would simply move latency out of the reported metric.</p>
+<p><strong>If the limit is lower than expected, use the trace to choose the change.</strong> If the pause-to-release segment dominates, inspect labeled turn decisions and speculative misses before changing any threshold. If Thinker prefill dominates, test template stability, retained audio length and KV pressure. If first text is fast but PCM is late or choppy, inspect talker/flow queues and TensorRT. If only first factual audio is late, split Mario planner time, retrieval, execution, gateway batching and spoken follow-up. Repeat the same failing load point after changing one component.</p>
+<p><strong>Deployment and rollback.</strong></p>
+<ol type="1">
+<li><strong>Preflight.</strong> Package model, prompt/schema, Mario/RAG versions and effective stage config as one release manifest. Rehearse a cold start and a drain. Mark a replica ready only after a turn check, synthesized non-silent audio, and a read-only delegation round trip succeed.</li>
+<li><strong>Affinity and failover.</strong> Bind the Live WebSocket, engine session and tool bridge to the same replica for the call. Hash or map a stable conversation/session ID at admission; a function <code>call_id</code> identifies one invocation. On reconnect, resume only from an authenticated committed checkpoint and Mario receipts, or begin a clean session. Rebuilt context pays cold prefill. Reconcile pending actions before any re-execution.</li>
+<li><strong>Canary.</strong> First replay recorded turns with mocked writes; shadow execution must never create a real booking. Then admit a small fraction of <strong>new</strong> calls, compare against a matched stable pool, and expand in steps only after the per-route and capacity gates pass. Track replica, adapter, route, prompt length and cold/warm cohort on dashboards. Retain a warm fallback pool.</li>
+<li><strong>Rollback.</strong> Stop admission to the candidate for an OOM, sustained queue growth or TTFA breach; immediately disable the affected business route on a wrong-customer/turn result or duplicate effect. Route new calls to the last qualified build. Drain healthy in-flight calls, checkpoint interrupted ones and reconcile outstanding receipts. Re-test the failing fixture before reopening.</li>
+</ol>
+<p>The release record should name the build, A100 model and memory, tested/approved active calls, customer-visible p95, first-fact p95, barge-in stop p95, peak VRAM, error and stutter counts, test date, rollback target and owner. Leave unmeasured fields explicitly pending until the A100 run.</p>
+<p><strong>v15 stress extension:</strong> at each admitted concurrency level, include overlapped read/delegation completions, slow or expired results, corrections while a lookup runs, backchannels, and mocked uncertain writes. Record event-queue depth, pending tasks, worker count, disposition, dependency fingerprint, retries/fallbacks and late result rate per route. Require GS on every enabled business route before increasing load or canary admission. On a critical wrong-turn/duplicate effect, disable the route immediately and reconcile writes; a passing aggregate p95 does not override a safety failure.</p></section><section class="level2" id="t0t2-delivery-and-exit-decisions">
+<h2>T0–T2 delivery and exit decisions</h2>
+<p>Phase 1 and the exact-reply portion of Phase 3 establish T0. Phase 2 may use a fixture as soon as a transport works. Stock delegation through the real harness and the Phase 4 knowledge evaluations complete T1. Freeze the best measured T1 configuration before deciding on T2.</p>
+<div aria-label="T0–T2 delivery and exit decisions" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Work and deliverable</th>
+<th>Pass condition and fallback</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>T0 · establish Path A</strong></td>
+<td>Pin installed model/adapter/dependency versions and ports. Capture an unmodified Mario baseline on the ten loaded scripts and transitions. Map S2 delegation events, prove exclusive audible ownership and interruption, and use the Path A control to verify script parity and exact read-back. Add a reversible ingress/output adapter only once the required seam is understood.<p>Recover actual dependency/manifest evidence; trace native origin IDs, semantic commitment and both response acknowledgments. Run the GS stub fixture before real business execution.</p></td>
+<td><strong>G0-M</strong> identifies required messages and their timing. <strong>G0</strong> proves speech ownership. <strong>G0-H</strong> proves commitment, authorization and result acceptance for each tool route enabled. <strong>G1</strong> demonstrates A parity and rollback. A failure leaves the legacy route active.<p>GS evidence for the enabled baseline route; missing binding or execution status is a blocker, not a model-training issue.</p></td>
+</tr>
+<tr class="even">
+<td><strong>T1 · stock Path B</strong></td>
+<td>Use reviewed showroom prompts, the existing scripts, a versioned catalog and mock skill results. Compare B with A using the same domain pack. Exercise missing, invalid and spurious proposals. Measure the value of original query only (C0), verified runtime context (C1), and an available native task (C2). A separately validated acoustic cue (C3) is optional.<p>Implement synchronized task/result handling using S2 and existing Mario state/executor. Compare only qualified paths; test out-of-order results and missing delegation.</p></td>
+<td><strong>G2-B</strong> requires safe delegated business work, a predeclared gain over matched A, and acceptable voice/latency regressions. Hold the best stock B fixed as the training reference. Gains exclusive to chat or A do not qualify B.<p>GS + G2-B required before freezing stock B. T1-P/RAG improvements alone are not enough.</p></td>
+</tr>
+<tr class="odd">
+<td><strong>T1 · optional D and camera</strong></td>
+<td>Evaluate D only for resolved read-only requests against B. Evaluate camera only on deictic queries with the same audio and correct, irrelevant, expired or revoked frames. Keep the spoken query; treat visual interpretation as a tentative referent. Look up catalog facts independently.<p>Try S2 deterministic read routing first; S1 mixed registry is optional. Reuse the same task registry and executor.</p></td>
+<td><strong>GD</strong> requires the same facts and business state with fewer measured Mario calls, including fallback costs. <strong>GV</strong> requires capture-to-model binding, consent/expiry/isolation, correct ambiguity handling and measured benefit. A failure disables only that optional route.<p>GS repeated for D/hybrid, plus GD. No second audio session or stock BackOffice + Mario LLM chain.</p></td>
+</tr>
+<tr class="even">
+<td><strong>T2 · continued Tag reply LoRA</strong></td>
+<td>Use the frozen stock B traces to find residual errors in delegation, argument selection, use of results, or phrasing. Train only if T1 established benefit and the rights, reviewed audio, compute and replay set are available. Labels can include original utterance, route, intent/slots, tool/result, approved speech and expressive tags. Compile only model-compatible messages, tools and ordered audio into the training records. Split by session and speaker.<p>Include reviewed accepted/rejected proposals, corrected trajectories, timeout/unknown outcomes and tag replay; compile only supported training fields. Keep raw runtime control metadata in the canonical dataset/evaluation, not arbitrary assistant target tokens.</p></td>
+<td><strong>G3</strong> compares the candidate side by side against frozen stock B with identical tools, routes, fixtures and guards. Require improvement in the targeted behavior with acceptable voice, interruption and business regressions. Keep the original adapter selectable. Mario SFT is unnecessary for this plan.<p>Keep GS and dependency/build compatibility fixed; rerun all enabled route, audio/turn and A100 qualification regressions. Do not train transport races.</p></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Prompt and retrieval order.</strong> First test the stock prompt. Then add the current scene and delegation rules. Add versioned product retrieval only where a verified fact is needed, with model/year/trim, source and validity. Compare each change on the same cases. Sensitive prices, bookings and commitments stay on an exact, receipt-backed policy. T2 is justified only by errors that remain after these changes. The documented tuning recipe continues the Tag reply LoRA and preserves the base turn model and speech stages. Visual SFT, additional encoders and T3/T4 are outside this delivery. <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/finetune/README.md">Tuning format</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/finetune/examples/data_example.jsonl">Training examples</a> · <a href="https://www.modelscope.cn/datasets/AdventistsAI/Sophon-Realtime-tag-replay">Replay data</a></p>
+</section>
+<section class="level2" id="acceptance-tests-and-measurements">
+<h2>Acceptance tests and measurements</h2>
+<div aria-label="Acceptance tests and measurements" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr class="header">
+<th>Fixture</th>
+<th>Expected result</th>
+<th>Measurement or receipt</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>New visitor, greeting, script jump, external <code>try_sit</code>, stop</td>
+<td>Same transitions and authorized skill behavior as baseline. One user round per real utterance, including across a reconnect.</td>
+<td>Original query, loaded script, previous/next state, identity and task/response counts.</td>
+</tr>
+<tr class="even">
+<td>Pause, backchannel, interruption during a critical number</td>
+<td>No premature business call or competing speaker. Resume/clarify with a history consistent with what was played.</td>
+<td>Native release/drop, two independently counted speech paths, device playback or explicitly labeled estimate.</td>
+</tr>
+<tr class="odd">
+<td>First-turn fast lookup, delayed correction, duplicate result, wrong session</td>
+<td>One execution per admitted call. The valid result binds only to its originating turn. Late results cannot generate stale factual speech.</td>
+<td>Correlated call/turn/receipt IDs and outcome, including explicit rejection or unresolved status.</td>
+</tr>
+<tr class="even">
+<td>Unknown skill, missing trim, repeated invalid arguments, lookup timeout</td>
+<td>Deterministic rejection, clarification or B fallback. No direct pass-through to robot or write path.</td>
+<td>Proposed vs permitted name, normalized arguments, observed dispatch count, reconciliation outcome.</td>
+</tr>
+<tr class="odd">
+<td>Customer asks a business question while C is available</td>
+<td>Guard catches missed delegation <strong>before</strong> release. A canned lead-in never counts as a fact-bearing answer.</td>
+<td>Delegation precision/recall on labeled turns, critical audible errors, first factual audio.</td>
+</tr>
+<tr class="even">
+<td>C → B and D → B</td>
+<td>A relevant customer preference survives. Optional fast paths preserve business outcomes and reduce actual foreground planner use on eligible turns.</td>
+<td>Foreground Mario calls per eligible and total turn, retries/fallbacks, Luigi work, number of Sophon requests.</td>
+</tr>
+<tr class="odd">
+<td>Camera on/off, wrong or stale frame, two simultaneous sessions</td>
+<td>A request either uses the correct authorized frame or falls back to clarification/audio. One session’s image cannot inform another.</td>
+<td>Capture/arrival age, request ID, matched reference-resolution accuracy, false visual claims, GPU overhead.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reporting rule.</strong> Freeze hardware, build, prompts, tool fixtures and case mix before comparing variants. Report cohort sizes, missing receipts, p50/p95 end-of-speech to first audio and to first <strong>fact-bearing</strong> audio, barge-in-to-stop, tool completion, and failure counts. Set benefit and latency thresholds before replay. Any observed duplicate action, unauthorized effect, cross-session disclosure, stale critical claim or double speech fails the relevant route in that cohort. No numerical gain is assumed.</p>
+<p><strong>First implementation decision.</strong> On 32B Tag through S2, demonstrate the stub delegation round trip and exclusive audible ownership. Qualify exact speech separately on Path A and baseline device TTFA on the target A100. Use that same fixture to compare showroom prompts, substitute the real Mario harness, then add retrieval behind the verified vehicle skill. The results at each step identify which change helped the user hear a correct answer.</p>
+<p><strong>Additional acceptance evidence:</strong> the <a href="#request-response-sync">16 synchronization fixtures</a> and <a href="#python-dependencies">dependency qualification receipt</a> are mandatory where the corresponding route is enabled. Measure old result acceptance, erroneous suppression of still-relevant work, attachment failure, playback/history mismatch, actual foreground planner calls (including retries and fallback), and queue pressure. Report p95 on meaningful/factual audio separately from lead-in and retain all v14 capacity and release measurements.</p></section>
+<section class="level2" id="v15-execution"><h2>Implementation handoff and revision evidence</h2><p>The implementation handoff below consolidates v14’s decisions and the v15 synchronization/dependency work. It is an execution specification, not a report of completed integration. The first task is read-only source and environment audit.</p><button aria-describedby="copy-v15-status" class="v15-copy" id="copy-v15" type="button">Copy CLI prompt</button> <span class="v15-meta" id="copy-v15-status" role="status"></span><pre class="v15-code" id="v15-cli"><code>Read Sophon_Mario_Integration_Plan_v15_T0-T2.html completely; it supersedes v14 without expanding the active T0–T2 scope. Preserve the approved Option C: Mario scripts, SessionState, Skill Engine, executor and guarded transitions remain authoritative. Reuse Sophon’s native audio scheduling, tool transport and speech stages. Do not add an extra agent framework, proprietary NLU11/0.6B, mandatory Mario SFT, physical vehicle control, T3/T4, or automatic production promotion.
+
+T0: read-only audit the actual checkouts and activated interpreters. Use v14’s pinned reference e1872028 and its shipped 32B-Tag A100 preset as comparison, not proof of installed state. Compare the recovered Mario.zip hash/requirements and source with current checkout. Record declared/resolved deps, Python path, model/adapter identity, stage YAML, hardware and route flags. Trace native event producers and consumers (ASR vs semantic commitment, generation, tool IDs, output binding, player receipts). Start S2 Live client delegation with deterministic stubs; S1 Realtime exact-speech is a separate controlled comparison. Prove G0-M, G0, G0-H, GS and G1 on enabled routes. If S2 cannot provide exact fallback, do not claim it can; use qualified exact route at safe boundary. Do not create a second live audio session. No real writes in replay.
+
+T1: retain Mario’s existing query path with source-proven context. Use the shared task registry and event reducer; serialize state commits and result submission, never block audio on network I/O. Enforce SYNC-P1 (dispatch), P2 (attachment), P3 (audio release) and reconcile committed writes separately. Complete SYNC-01–16 on applicable routes, including late and duplicated events, speculative calls, correction, reconnect, unknown writes and saturation. Reuse existing queues/locks/clients; any engine hook must address a verified missing seam. Use reviewed prompt and RAG experiments; compare C0/C1/C2, optional C3. Qualify stock native Path B on S2 (GS + G2-B), freeze best measured B. Evaluate D only for resolved allowlisted read-only operations, first via deterministic S2 task routing, or separately qualified S1 registry with direct reads and delegate_to_mario. Do not combine the public WS protocols in two live sessions or enable a second planner. GD and GS required on D. Vision remains optional GV; preserve native camera capability audit and fallback.
+
+T2: only after frozen stock B passes GS and G2-B and data/license/compute/authorization readiness. Use reviewed audio-backed trajectories, tool proposals/results, corrected behavior and approved Tag replay. Continue compatible Tag reply adapter using upstream documented ms-swift/PEFT recipe in a separate environment. Keep turn model, audio encoder/projector and speech stages unchanged, no merge or overwrite of baseline; verify serving adapter compatibility. Evaluate same held-out speaker/session cohorts and same guards against T1; G3 plus GS and build/voice/A100 regression. If no gains or readiness fails retain T1. No additional training to fix deterministic races.
+
+A100: retain v14 context and capacity hypotheses, 8 and 10 as separate test points, ordinary reply p95 &lt;=800 ms and p50 &lt;=600 ms stretch; measure first fact, device playout, interruption, queue, memory and per-route error separately. Publish measured safe cap and fallback only after qualification. The proposed 2.5 s read deadline is a trial; unknown writes reconcile before retry. Protect source and worktrees; keep development, review and test duties separated under the authorized scope. Report source SHA, files changed, evidence status (code-observed vs runtime verified vs proposed), exact gate receipts, failures, rollback and next bounded step. Do not install/upgrade dependencies or train/deploy without the required approvals.</code></pre><h3>Revision provenance and open blockers</h3><p>This revision edits the exact <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-59368489d61081918f400229e0491b13_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">v14 HTML (27 Nov 2026)</a>, retaining its four phases, measured-capacity methodology, context/KV policy, prompt and RAG plan, existing script/skill analysis, audio-first scope, and T0–T2 gates. The recovered archive provides new static Mario dependency/import evidence; the later tool-flow and package studies supply the proposed protocol and environment refinements. The baseline commit is unchanged. No source changes, dependency installations, GPU tests, model downloads, training, live service access or runtime race reproduction occurred during this document revision.</p><p><strong>Open:</strong> actual installed packages/ABI and Mario checkout, native semantic-turn and generation correlation at all relevant seams, same-session exact fallback on S2, model result-binding receipt, write cancellation/reconciliation, mixed-tool registry compatibility, camera transport, adapter compatibility, and real A100 capacity remain unverified. The synchronization protocol, task records, tests, route restrictions and environment layout are engineering recommendations to validate, not implemented features.</p></section></main></div><script>document.getElementById('copy-v15').addEventListener('click', async function(){const t=document.getElementById('v15-cli').textContent;const status=document.getElementById('copy-v15-status');try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);}else{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.left='-9999px';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw new Error('copy');}status.textContent='Copied.';}catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById('v15-cli'));window.getSelection().removeAllRanges();window.getSelection().addRange(r);status.textContent='Prompt selected; press Ctrl+C / Cmd+C.';}});</script></body></html>
