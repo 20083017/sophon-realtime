@@ -648,3 +648,156 @@ observational only: build, BackOffice, internal requests/planner counts remain
 UNKNOWN; no native causality, G0/H, exact-speech or playback proof. No call or
 clarification is a legitimate outcome, not model unavailability or permission
 to retry. Qualified fixture receipt validation and ASR-only safety are unchanged.
+
+## Windows model-wiring diagnostic process (v30)
+
+`mario_model_process.py` is a **model-API diagnostic**, not the external Mario
+business library, local model inference, or production business admission. It
+uses Realtime `/v1/realtime`, not Live `/v1/live/sessions`; it neither invents
+`query_evidence_v1` nor changes the existing STANDIN probe. Its own prompt/tool
+explicitly disclaims business execution. No script, booking or device operation
+is implemented. A completed original ASR and one stopped, unambiguous user
+candidate are required; multiple input candidates fail closed rather than picking
+the latest ASR. A generated `task` never replaces the original ASR.
+
+Use the installed **windows-test / Windows / Python3.12.16** venv. Import,
+`--help`, and the no-argument default are offline and start no listener:
+
+```powershell
+$testSession = Get-Content (Join-Path $env:LOCALAPPDATA 'Sophon/python-test-session.json') -Raw | ConvertFrom-Json
+$testPython = $testSession.venv_python
+$entry = Join-Path (Resolve-Path .).Path 'live/mario_model_process.py'
+& $testPython -I $entry --help
+& $testPython -I $entry
+```
+
+### Private configuration and explicit execution
+
+Only `--serve --config PRIVATE_JSON --out NEW_PRIVATE_DIRECTORY` starts a
+listener. Both config and output must resolve outside the checkout, without
+symlink/junction ancestors; output must not already exist. Read-only audio may
+be in the checkout or its existing private fixture owner directory. Config
+rejects unknown/duplicate keys. Required fields:
+
+| Key | Contract |
+| --- | --- |
+| `realtime_url` | Selected private `sophon-deployment` Realtime URL; credential-free WSS, exact `/v1/realtime`, no query/fragment |
+| `mario_base_url` | Explicit credential-free HTTPS OpenAI base ending `/v1`; Mario certificate verification remains strict |
+| `mario_model` | Explicit model ID, not inferred from Sophon or a historical command |
+| `fixture_wav` | Existing pinned nonsensitive <=15s, 24kHz mono PCM16 WAV; no conversion or generation |
+
+Optional fields: `mario_mode` (`auto` default, `real`, or `mock`),
+`fixture_receipt` (existing pinned external receipt for replay's short fixtures),
+`case_id` (`resolved_rear` for the existing fictional showroom WAV/PCM binding,
+otherwise null), `nonsensitive_test` (must be true, default true), and
+`insecure_test_tls` (default false). Explicit true permits only connection-local
+Sophon development-fixture TLS bypass, reported **UNVERIFIED**. It does not
+weaken Mario TLS or global trust. Endpoints/paths come from caller-selected
+private bindings; none is baked into this tool. A selected endpoint/config is
+not execution authority.
+
+The separate Mario binding may explicitly select a credential-free HTTP API.
+That is rejected by default. For an approved nonsensitive diagnostic against
+that exact binding only, set `allow_nonsensitive_model_http=true`; the receipt
+labels cleartext HTTP (no encryption/server authentication). This does not
+rewrite the endpoint scheme, bypass HTTPS certificate checks, accept URL
+credentials, or change global trust. Do not use it with private/customer data.
+
+Time bounds/defaults in seconds: `lease_s=180` (max180), `session_s=120`
+(max120, plus >5s lease margin), `tail_s=5` (0..10), `post_wait_s=35`
+(.05..40 after fixture+tail), `model_timeout_s=30` (.01..30), and
+`availability_timeout_s=5` (.01..5). Sophon open/close are15s/5s; one connection,
+no redirects/reconnect. Messages are <=1MiB and aggregate inbound wire/output
+is <=32MiB. There is one diagnostic turn/reserved call, concurrency1, no retry
+or autonomous delegation loop; a second conflicting call fails, while an exact
+duplicate is counted without re-execution. These are diagnostic lifetime bounds,
+not a new provider request budget; historical ledgers are never read/reset.
+
+After the parent/caller has separately authorized that execution, start in one
+terminal (variables designate the private files chosen by that caller):
+
+```powershell
+& $testPython -I $entry --serve --config $privateConfig --out $newPrivateOutput
+```
+
+Startup validates the fixture, allocates only `127.0.0.1` on an OS-selected port,
+and exclusively writes `ready.json` with PID, parent PID, port and lease. It
+makes **zero upstream requests** until the single control request. Windows venv
+launchers may own a child Python PID; readiness identifies the actual resource
+owner, not necessarily the launcher's PID. In another terminal, after readiness
+JSON is complete, use the following control API:
+
+```powershell
+$ready = Get-Content (Join-Path $newPrivateOutput 'ready.json') -Raw | ConvertFrom-Json
+$result = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($ready.port)/run" `
+    -ContentType 'application/json' -Body '{"type":"run"}' -TimeoutSec 150
+$result
+```
+
+`POST /run`, body exactly `{"type":"run"}`, triggers the fixture once and
+returns a sanitized JSON result (also exclusive `result.json`). Invalid bodies
+return400; browser Origin headers return403; a concurrently repeated valid run
+returns409. No other control route is implemented. Control-client disconnect
+cancels owned work. Idle lease expiry or completion closes listeners and owned
+HTTP/WebSocket tasks, removes `ready.json`, and retains `claim.json` (if run),
+`result.json` (if run) and `closed.json`. These are evidence, **not grants**.
+Do not overwrite/reuse the directory to obtain another live attempt.
+
+### Model mode, results and offline tests
+
+- `auto`: exactly one credential-free `GET /models` (<=5s, no redirect).
+  A matching model ID selects real HTTP completion. DNS/refusal/availability
+  timeout before the completion POST selects **labelled mock**, with reason.
+  Auth/HTTP/TLS/schema/model-ID failures remain failures, not fallback success.
+  Do not add a separate availability probe before an auto run if only one was
+  authorized; `real`/`mock` perform no availability GET.
+- `real`: one aiohttp `POST /chat/completions` for the reserved call, timeout
+  <=30s, `max_tokens=1536`, no stream/retry. Original ASR and generated task are
+  distinct user-JSON fields. The existing strict Mario parser uses the explicit
+  `diagnostic` script context, requires `finish_reason=stop` and `actions=[]`.
+  No action metadata is executed. Auth, invalid JSON/finish/actions, POST timeout
+  or uncertain send never turn into mock success.
+- `mock`: zero requests to the configured Mario destination. A task-owned
+  **real loopback HTTP listener** serves the same OpenAI envelope; the actual
+  HTTP client, strict parser and coordinator still run. The tool output includes
+  `mode=mock`/`mock=true` and explicitly mock speech. Forced mock does not fake
+  Sophon: a non-test execution still needs its authorized real Realtime call.
+
+An original genuine call ID is reserved once, then receives
+`conversation.item.create(function_call_output)` followed by `response.create`.
+New ASR, cancellation, conflicts and disconnect fence stale model completions
+while Sophon events continue draining. Success requires a subsequent distinct
+response's creation with the exact diagnostic metadata echo and matching completed event.
+Unrelated automatic responses cannot satisfy this correlation. `completed-mock` and
+`completed-real-model-api` describe separate Mario modes; `test_loopback=true`
+means **synthetic local peers, never real inference**, even for a mode labelled
+real HTTP adapter. `no-call`, `missing-original-asr`, `ambiguous-original-asr`, `incomplete-roundtrip`,
+`failed` and `cancelled` are not successful roundtrips or permission to retry.
+The receipt includes counts (POST attempts, not provider execution receipts),
+separate ASR/task/ID hashes, TLS identity labels, resource closure and cleanup.
+It does not retain raw audio, transcripts, model speech, URLs or credentials.
+Exit0 means the listener lifecycle ended normally, **not** that model wiring
+succeeded; inspect `result.json`. Startup/config errors exit1, argparse errors
+exit2, and keyboard interruption exits130.
+
+`test_loopback=true` is an explicit offline-only switch: the upstream must be
+literal `ws://127.0.0.1` or `ws://[::1]` at `/v1/realtime`, and the configured
+model must be literal loopback HTTP at `/v1`. Only this switch also accepts the
+fixed SHA256-bound100ms silent WAV used by the tests; that exception can never
+send silence to a real upstream. Otherwise the existing showroom binding or
+replay fixture+receipt validators apply, including with strict TLS.
+
+```powershell
+& $testPython -m py_compile live/mario_model_process.py live/tests/test_mario_model_process.py
+& $testPython -m unittest discover -s live/tests -p test_mario_model_process.py -v
+```
+
+Tests use actual local HTTP/WebSocket peers, include the real coordinator,
+strict parser, private files and Windows subprocess lifecycle, and run the
+owned-process mock smoke twice. They do not load an external Mario package,
+probe real endpoints, infer models, or replace the parent's separately authorized
+real diagnostic. Optional `SOPHON_MODEL_TEST_EVIDENCE` names an existing private
+output directory for retaining sanitized subprocess readiness/result/closure
+receipts; default tests clean their own temporary fixtures. This diagnostic
+neither proves deployment model/build identity, native semantic commit,
+production business authorization nor audible playback.

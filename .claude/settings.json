@@ -23,7 +23,6 @@
       "Bash(tail *)",
       "Bash(journalctl *)",
       "Bash(systemctl *)",
-      "Agent(sophon-plan)",
       "Agent(worktree-manager)",
       "Agent(sophon-architecture-calibrator)",
       "Agent(sophon-shell-tooling)",

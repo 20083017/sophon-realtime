@@ -1,7 +1,7 @@
 ---
 name: sophon-plan
 description: Orchestrates Sophon Python development, approval records, scoped decisions and specialist routing.
-tools: Read, Write, Edit, Grep, Glob, Bash, Agent
+tools: Read, Write, Edit, Grep, Glob, Bash, Agent(worktree-manager, sophon-architecture-calibrator, sophon-shell-tooling, sophon-python-tooling, sophon-python-dev, sophon-test-runner, sophon-bug-diagnostician, sophon-code-review, sophon-server-operator)
 model: opus
 effort: xhigh
 color: blue

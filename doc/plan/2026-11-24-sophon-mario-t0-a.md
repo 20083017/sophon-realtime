@@ -6,7 +6,7 @@
 | State | `DONE` |
 | Planner / records owner | `sophon-plan` in the primary planning context |
 | Requested milestone | T0-A feasibility/design only; not runtime implementation or the complete T0–T2 proposal |
-| Specification | `../todo/Sophon_Mario_Harness_Integration_Plan_v5_T0-T2.md`; prior full read retained, narrowed by actual interview decisions below |
+| Specification | `../todo/Sophon_Mario_Integration_Plan_v5_T0-T2.md`; prior full read retained, narrowed by actual interview decisions below |
 | Canonical execution ledger | `../check/2026-11-24-sophon-mario-t0-a-CHECK.md` |
 | Prior independent plan | `2026-11-24-claude-python-workflow-upgrade` / `v2`, already `DONE`; retained unchanged |
 

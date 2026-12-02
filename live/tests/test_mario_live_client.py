@@ -393,9 +393,10 @@ class PublicSourceTests(unittest.IsolatedAsyncioTestCase):
         method, _ = self.producer()
         events = []
         async def send(event): events.append(event)
-        owner = SimpleNamespace(id='offline-source', asr_lock=asyncio.Lock(), asr=lambda _: '甲乙丙丁戊己庚辛壬癸子丑。', send=send)
+        owner = SimpleNamespace(id='offline-source', asr_lock=asyncio.Lock(), asr=lambda _: '甲乙丙丁戊己庚辛壬癸子丑。', send=send,
+                                closed=False, _diag=SimpleNamespace(event=lambda *args, **kwargs: None))
         async with asyncio.timeout(3):
-            await method(owner, object(), 3240, 5820)
+            await method(owner, SimpleNamespace(size=1), 3240, 5820)
         self.assertEqual(len(events), 7)
         self.assertEqual([(e['start_ms'], e['end_ms']) for e in events],
                          [(3240 + 368*i, 3240 + 368*(i+1)) for i in range(7)])

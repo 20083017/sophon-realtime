@@ -691,7 +691,7 @@ Next bounded action inside T0–T2:
 Attach this Markdown and the Sophon HTML/Mario snapshot to the CLI. **Start at T0-A source audit. Continue only after each gate is proven. T2 model download/training has a separate readiness and authorization check.**
 
 ```text
-Read Sophon_Mario_Harness_Integration_Plan_v5_T0-T2.md completely, plus our Sophon-Realtime technical HTML and Mario.zip source snapshot. Use current authoritative Git checkouts as the implementation source of truth. This assignment is to DEVELOP only T0 → T1 → T2 in that order, subject to the explicit gate and resource/permission constraints in the plan. Do not implement T3 RSI or T4 GRPO/MOPD.
+Read Sophon_Mario_Integration_Plan_v5_T0-T2.md completely, plus our Sophon-Realtime technical HTML and Mario.zip source snapshot. Use current authoritative Git checkouts as the implementation source of truth. This assignment is to DEVELOP only T0 → T1 → T2 in that order, subject to the explicit gate and resource/permission constraints in the plan. Do not implement T3 RSI or T4 GRPO/MOPD.
 
 Goal: Sophon-Realtime is the continuous audio-native full-duplex interaction runtime (native ASR, DuplexJev turn/backchannel decisions, stage-0 Thinker, speech models, barge-in, playback); Mario is the authoritative scenario planning and state Harness (Script_0...Script_10, prompts, script_jump, SessionState and skills). Do not treat Sophon as a TTS-only service, and do not try to import Mario's executable Harness into LoRA weights. Luigi stays advisory and disabled unless a separately validated requirement exists.
 

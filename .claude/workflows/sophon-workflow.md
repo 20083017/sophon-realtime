@@ -14,7 +14,7 @@ This is the canonical Claude workflow. Follow root `AGENTS.md`, explicit user sc
 | Scope, decisions, records, acceptance | `sophon-plan` |
 | Scoped architecture or compatibility question | `sophon-architecture-calibrator` (read-only) |
 | Product Python, configuration and relevant tests | `sophon-python-dev` |
-| Test-only requests and independent local verification | `sophon-test-runner` |
+| Requested runs of existing local tests and independent local verification | `sophon-test-runner` |
 | Unclear failures and diagnosis from existing logs or source | `sophon-bug-diagnostician` (read-only) |
 | Scoped semantic/async/configuration review | `sophon-code-review` (read-only) |
 | SSH, source sync, authorized remote validation/operation | `sophon-server-operator` |
@@ -52,7 +52,7 @@ Direct work that becomes consequential stops further edits without reverting. Ca
 
 ## Automatic transitions
 
-`sophon-plan` selects the entry step and owns cross-agent handoffs and phase decisions. A test-only request starts at **Test**, a log question at **Inspect logs**, and an unexplained bug report at **Diagnose**. Report the finding when it fulfills the request. For an authorized fix, continue through correction and retest without waiting for another prompt.
+`sophon-plan` selects the entry step and owns cross-agent handoffs and phase decisions. A request to add or change tests starts at **Develop** with the implementation owner of the behavior under test. A request to run existing local tests starts at **Test**, a log question at **Inspect logs**, and an unexplained bug report at **Diagnose**. An explicit standalone test/log/analysis request may finish with the requested finding. During ongoing authorized development, completing one diagnostic, test, review or delegated step is a handoff, not completion of the user's goal. The existing planner must select and start the next authorized action without waiting for another user prompt. For an authorized fix, continue through correction and retest; a passing diagnostic witness is not proof that the original runtime failure is fixed.
 
 | Step | Owner | When this rule applies | Action and next step |
 | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Direct work that becomes consequential stops further edits without reverting. Ca
 | Develop | `sophon-python-dev` | Product Python or configuration | Implement the change and proceed to local **Test**. |
 | Develop | `sophon-python-tooling` | Python diagnostics, reporting or automation | Implement the tool change and proceed to local **Test**. |
 | Develop | `sophon-shell-tooling` | Shell helpers | Implement the script change and proceed to local **Test**. |
-| Test / Retest locally | `sophon-test-runner` | A test-only request or independent local verification is needed | Run the focused check. After a fix, rerun the original failing check first. Return the result to the planner. For an authorized fix, the planner routes a known cause to **Correct** and an unclear failure to **Diagnose**. |
+| Test / Retest locally | `sophon-test-runner` | An existing local test run is requested or independent local verification is needed | Run the focused check. After a fix, rerun the original failing check first. Return the result to the planner. For an authorized fix, the planner routes a known cause to **Correct** and an unclear failure to **Diagnose**. |
 | Test / Retest during development | `sophon-python-dev` (product/config), `sophon-python-tooling` (Python tools), or `sophon-shell-tooling` (shell) | A routine change has a focused local check | Run it directly. Correct a failure in the assigned scope and rerun the failing check. Return an unexplained result to the planner for **Diagnose**. Reuse passing evidence for the same version and acceptance. |
 | Test / Retest remotely | `sophon-server-operator` | The check requires an authorized remote run | Verify the target and version, then run the check within its budget. Return passing evidence to `sophon-plan`. On failure or inconclusive output, capture the assertion or **Inspect logs** from that run. |
 | Inspect logs locally / Diagnose | `sophon-bug-diagnostician` | A log question, unclear failure or conflicting evidence needs investigation | Apply **Log filtering** below. Trace the observed symptom to source. Return the supported cause for **Correct**, or identify the smallest check that distinguishes the remaining explanations. The planner assigns that check to the local test runner or remote operator. |
@@ -70,6 +70,10 @@ Direct work that becomes consequential stops further edits without reverting. Ca
 | Review | `sophon-code-review` | The request or approved phase calls for a scoped review | Return findings and existing check evidence to the planner. The planner routes an in-scope defect to **Correct** or a missing required check to **Test**. |
 | Git / worktree operation | `worktree-manager` | The user requested a Git or worktree action | Follow the worktree policy for that action and return its outcome to the planner. |
 | Advance or stop | `sophon-plan` | Phase evidence is ready or the next required action crosses a material boundary | Record the outcome and next action for planned work. Start the next approved phase when acceptance is met, mark `DONE` when all completion criteria hold, or record the material blocker and request the specific decision needed. |
+
+After each result, apply the existing transition table: a supported cause with an authorized fix goes to **Correct**; an unclear cause with an available distinguishing check goes to **Test** or **Inspect logs**; fulfilled phase acceptance goes to **Advance**. A child finishing, an interim report, passing hypothesis checks, or saying "unresolved/next step" does not by itself justify ending an ongoing task. Reuse the current owner and passing evidence; do not create a mandatory agent chain or repeat discovery merely to show activity.
+
+If the required distinguishing evidence or operation is unavailable within the authorized resources, confirm an existing material category, record the direct evidence, consequence, smallest missing input/decision, owner and next transition, and stop only the affected work. An unavailable historical trace is not permission to invent a cause, patch a hypothesis, switch hosts or start a new live attempt. Honor explicit pause/cancellation. Update existing planned records where applicable; direct work still needs no saved approval lifecycle.
 
 At a handoff, give `sophon-plan` the observed result, command and exit status if run, relevant redacted evidence, and the outstanding question. For example, a remote traceback in product code goes from `sophon-server-operator` through `sophon-plan` to `sophon-python-dev` for correction. The planner assigns the remote retest to `sophon-server-operator` when the approval and remaining run budget cover it. Honor an explicit pause or cancellation at every step.
 
