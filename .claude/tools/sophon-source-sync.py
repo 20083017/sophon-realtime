@@ -20,7 +20,7 @@ import zlib
 
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_FILES = 10000
-EXCLUDED_ROOTS = {".claude", ".worktree-policy.yaml", "agents.md", "claude.md", ".git"}
+EXCLUDED_ROOTS = {".claude", ".worktree-policy.yaml", "agents.md", "claude.md", ".git", "doc", "book"}
 EXCLUDED_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
                  ".ruff_cache", "node_modules", "logs", "log", "out", "outputs",
                  "model", "models", "checkpoints", ".sophon-sync-lock"}

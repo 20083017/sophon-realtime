@@ -11,6 +11,6 @@ Follow the canonical workflow and `sophon-server-session`. Use `.claude/tools/so
 2. Review the concrete selected changes under the existing task authorization. A known replacement must be explicitly selected with `--replace` in preview. Unexpected remote conflicts require reconciliation, not --force.
 3. `upload` consumes that manifest, rechecks source and remote identity, transfers selected files and verifies them. `verify` checks the manifest against the remote tree.
 
-Always exclude repository-root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`, and `CLAUDE.md`, including explicit selections. The helper also filters private/local/generated/model content and preserves required checked-in fixtures. Never bypass it using a whole-directory scp/rsync/archive or delete remote files to mirror a checkout.
+Always exclude repository-root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`, `CLAUDE.md`, `doc/`, and `book/`, including explicit selections. The helper also filters private/local/generated/model content and preserves required checked-in fixtures. Never bypass it using a whole-directory scp/rsync/archive or delete remote files to mirror a checkout.
 
 Use the dedicated Sophon target, separate from Mario. Source upload does not install dependencies, fetch models, run inference or start/restart services. Report partial transfer/failure and any retained recovery staging honestly. No live upload is needed to test the helper.

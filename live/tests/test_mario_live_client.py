@@ -494,9 +494,37 @@ class OfflineOwnershipTests(unittest.IsolatedAsyncioTestCase):
             release.set()
             if attempt is not None:
                 await asyncio.gather(attempt, return_exceptions=True)
+            # The 30 ms budget above tests the stalled-owner fence, not the
+            # scheduler-dependent final teardown after releasing that owner.
+            client.close_timeout_s = MarioLiveClient.close_timeout_s
             async with asyncio.timeout(3): await client.close()
         self.assertFalse(factory.bridges)
         self.assertFalse(client.snapshot()['cleanup_pending'])
+
+    async def test_early_wait_wakeup_does_not_expire_cleanup_budget(self):
+        from unittest.mock import patch
+        factory = OfflineFactory()
+        async def send(*args, **kwargs): raise AssertionError('No commentary allowed.')
+        client = await MarioLiveClient.open(factory, 'offline_early_timer', send, input_duration_ms=1000)
+        original_wait = asyncio.wait
+        calls = 0
+        async def early_wait(tasks, *, timeout):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return set(), set(tasks)
+            return await original_wait(tasks, timeout=timeout)
+        try:
+            with patch('live.sophon_live.mario_live_client.asyncio.wait', side_effect=early_wait):
+                await client.close()
+            self.assertGreaterEqual(calls, 2)
+            self.assertFalse(client.snapshot()['cleanup_pending'])
+            self.assertFalse(factory.bridges)
+            factory.library.run.assert_not_called()
+        finally:
+            if client._close_task is not None:
+                async with asyncio.timeout(3):
+                    await asyncio.shield(client._close_task)
 
     async def test_missing_query_and_ambiguous_revision_never_enter_business_two_sessions(self):
         factory = OfflineFactory()

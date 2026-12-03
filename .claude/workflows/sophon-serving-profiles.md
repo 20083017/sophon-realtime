@@ -22,14 +22,23 @@ alias, automatic environment switch, or proof that a pending environment exists.
 | --- | --- | --- | --- | --- |
 | `windows-control` | Windows x64 | 3.14.x (observed3.14.7) | SSH/source-sync drivers, standard-library diagnostics, maintenance and compatible preliminary checks | Installed; preserve it and existing launcher/PATH defaults |
 | `windows-test` | Windows x64 | 3.12.16 | Shared Tag/Live CPU offline regression tests | Installed/verified2026-12-01; logging33PASS/query29PASS/compile13PASS |
-| `ubuntu-test` | User-selected Ubuntu/Linux server | 3.12.16 | Required selected-profile server offline regressions | Verified2026-12-01 on isolated source: logging33PASS/query29PASS/compile13PASS; not service activation |
+| `ubuntu-test` | Previous Ubuntu/Linux test server | 3.12.16 | Historical regression evidence; not the current default | Preserve2026-12-01 results without attributing them to the new server |
+| `linux-test` | Newly selected Linux server | CPython3.12.16; exact venv verified2026-12-03 | Default Tag/Live regressions and subsequent authorized integration tests | Interpreter verified2026-12-03;110focused offline tests passed with observed dependencies, not exact shared pins; native/runtime acceptance pending |
 
 Select `windows-control` explicitly with `py -3.14` after verifying the
 registration. Resolve the installed `windows-test` from user-local
 `%LOCALAPPDATA%/Sophon/python-test-session.json` and use its exact venv executable;
 do not assume `py -3.12` is registered or let plain `python` choose a runtime.
-Resolve `ubuntu-test` through the existing private server/integration binding.
-Connection values and machine-specific executable paths stay outside the repo.
+Resolve `linux-test` from user-local `%LOCALAPPDATA%/Sophon/linux-test-session.json`;
+its SSH alias, dedicated `remote_source_root` and
+`development_integration.python_interpreter` select the Linux environment.
+The same record supplies the actual `mario_reference_root` and mandatory
+`remote_artifact_root`; apply the canonical artifact-containment rule to every
+new Linux test run, including its logs, temporary files and library caches.
+Reuse the supplied external venv read-only; test-generated files stay inside the
+artifact root. Machine-specific roots remain in private configuration only.
+Keep the old `ubuntu-test` binding for historical evidence only; never fall back
+to it on failure. Connection values and executable paths stay outside the repo.
 
 For a validation session, record the role, actual OS/platform, `sys.version`,
 `sys.executable` and relevant dependency versions once in its private evidence;
@@ -39,9 +48,16 @@ proof. Match shared test dependencies where approved, not Linux-only serving
 packages. Keep planned targets separate from observed installations; update a
 role's status only after real provisioning/check evidence.
 
-## Current Sophon deployment target (separate from test environments)
+## Current Sophon deployment target (separate runtime/test bindings)
 
-The user-selected runtime role is **`sophon-deployment`**. Resolve its current
+The newly selected model-port candidate is recorded in `model_endpoint` in the
+private `linux-test` binding above. It is user-supplied, not runtime-confirmed.
+Establish its transport, native routes and tool bridge before selecting client
+URLs; a model port is not automatically a public S1/S2 gateway. Do not reuse the
+previous public gateway merely because the new model port is unverified.
+
+The runtime URL role remains **`sophon-deployment`**. After protocol discovery,
+reconcile its private binding before a new runtime test. Resolve client
 base URL and `live_ws_url` / `realtime_ws_url` from user-local
 `%LOCALAPPDATA%/Sophon/sophon-deployment-session.json`, outside the checkout.
 Do not embed connection values in source/rules, reuse superseded endpoints from
@@ -51,9 +67,10 @@ The Live path is `/v1/live/sessions` (plural): GPT-Live events such as
 `session.start` and `session.input_audio.append`. The Realtime path is
 `/v1/realtime`: OpenAI Realtime `session.update` and
 `input_audio_buffer.append`. Use the endpoint for the actual client protocol;
-changing a URL does not translate events. This selected gateway uses TLS/WSS.
+changing a URL does not translate events. The previous public gateway used
+TLS/WSS; do not infer the new native-port transport or TLS policy from it.
 
-Current evidence: Sophon Live page/health HTTP200 and both WebSocket paths
+Historical public-gateway evidence: Sophon Live page/health HTTP200 and both WebSocket paths
 HTTP426/Upgrade:websocket. Those metadata checks used connection-local certificate bypass;
 server identity was UNVERIFIED. The user subsequently made bypass the standing
 policy for this selected **development** endpoint, restricted to nonsensitive,
@@ -65,16 +82,49 @@ verified/strict. TLS policy is not unlimited session or business authorization.
 
 Gateway responsiveness/registered routes do not prove a loaded model, backend
 readiness, current build/logging activation or production qualification. HTTP
-headers report Python3.12, not an independently verified deployment patch/build.
-The public gateway's SSH/process/forwarding owner is not established: do not
-equate it with `ubuntu-test` or infer install/restart rights. The configured
-Ubuntu3.12.16 environment is for development/offline tests; Windows3.14 controls
-and Windows3.12 tests keep their existing roles.
+Historical gateway headers report Python3.12, not a verified new-server patch/build.
+The previous public gateway process/forwarding owner was not established.
+The new Linux SSH selection does not verify that process, model identity or
+service-control authority. Historical Ubuntu3.12.16 evidence does not qualify
+the new Linux environment; Windows control/test roles remain available.
 
 A new target does not renew exhausted session budgets or override prior stops.
 Live attempts still require bounded applicable authorization, preserving
 historical counters/evidence. This binding selects a destination; it does not
 activate code, alter caller configuration automatically, or grant service access.
+
+## Selected Linux model and deployment resource inventory
+
+Evidence snapshot2026-12-03, not a desired-state declaration or permission to
+provision. Agents use this inventory with the private selected-session bindings;
+update it only from actual evidence. Detailed receipts and outcomes remain in
+sections43-44 of the existing native-harness plan/CHECK, not duplicated here.
+Machine paths, hosts, ports and device selections stay outside repository rules.
+
+| Resource | Observed state | Remaining boundary |
+| --- | --- | --- |
+| Main Sophon voice model | Endpoint advertised Sophon-Realtime-32B-Tag; v44/v44R exercised3native sessions and3accepted bridge results. S1 and corrected S2 mock roundtrips with separate answers observed | Checkpoint/in-memory source identity, native attachment/semantic commitment and playback remain unattested. Original S2 failure preserved; corrected S2 passed one authorized live retest |
+| Native Tag plugin | Editable metadata1.5.0 versus uploaded1.6.2; authorized bounded external source/process/route/bridge mapping inspected | Loaded in-memory implementation remains unverified; no native edit/reinstall/restart performed or implied |
+| Live protocol gateway | Actual uploaded sophon_live.gateway exercised both paths; startup12.012s(v44)/11.266s(v44R), health200; corrected S2 passed | Task-owned gateway/test processes subsequently stopped, listener absent. Private binding marks stopped, not an active public deployment; old diagnostic relay was not used |
+| Auxiliary gateway ASR | Existing Qwen3-ASR-0.6B-hf loaded/warmed once per authorized v44/v44R run and produced genuine query evidence; exact directory/device private | No download/install was needed. Capacity was run-specific; another load requires applicable runtime authority. Separate1.7B candidate was not selected |
+| Test fixtures | Exact approved S1/S2 synthetic WAV/provenance pairs transferred unchanged, hash-verified and admitted by existing consumers under artifact-root task storage | Source-only payload still does not imply arbitrary binary/model deployment; no new speech generation or private-audio substitution |
+| Selected Python/dependencies | CPython3.12.16; original110offline passes, then S2 correction28/query29PASS and compile2PASS; numpy2.3.5/aiohttp3.14.5/websockets17.4, torch2.13.0/transformers5.14.1; actual ASR/runtime exercised | NumPy differs from shared2.5.5 pin. Corrected S2 also passed scoped v44R live retest; not full serving/production qualification. All granted runtime allowances consumed |
+
+Sophon-Realtime-32B-Tag is the main full-duplex voice/tool model;
+Qwen/Qwen3-ASR-0.6B-hf is a separate auxiliary dependency of the existing Live
+gateway for original-user transcripts/query evidence. Native listening ability
+or a transformers/models/qwen3_asr directory does not establish downloaded ASR
+weights. Check an actual model directory or resolved cache snapshot for model
+configuration and weight/index files before claiming availability; file presence
+alone still does not prove a complete, compatible model or successful load.
+
+Locate/reuse authorized existing weights first. If provisioning is needed,
+obtain actual download authorization and an explicit task-owned destination
+under the configured artifact root; contain downloader temp/cache/output there
+and verify the resulting resource before loading. A model ID, this inventory,
+a source upload or a successful directory search does not authorize download,
+package installation, GPU model load, service startup/restart or inference.
+Do not silently provision an alternate ASR model or weaken query-evidence gates.
 
 ## Shared Windows/Ubuntu CPU test contract
 
@@ -96,25 +146,41 @@ connection values, install reports and environment receipts outside checkout.
 
 ## Selected Tag/Live server test environment
 
-For the current Tag/Live product work, the user-selected **Linux server's
-existing Python3.12 environment** is the default for required product regression
-checks. Read-only discovery on **2026-12-01** confirmed **CPython3.12.16** and
-discoverable numpy2.5.5, aiohttp3.14.5 and websockets17.4 distribution metadata.
-Subsequent approved validation confirmed imports and passed logging33/query29
-offline tests plus compile13 on an isolated current-source snapshot. This is not
-production qualification, GPU/model evidence or deployment activation.
+For the current Tag/Live work, **`linux-test` is the default server**. Use the
+existing interpreter specified by its private binding, not the previous Ubuntu
+server or plain PATH Python. Strict SSH inspection on2026-12-03 confirmed
+Linux and CPython3.12.16 in the supplied venv; dependency compatibility and model
+identity remain **unverified**. The 2026-12-01
+Python3.12.16/logging33/query29/compile13 results belong to the previous server,
+not this selection.
 
-Resolve server identity and the existing interpreter through the user-local
-session configuration (for the selected development integration,
-`development_integration.python_interpreter`); never commit connection values
-or hardcode a user-specific executable path. Verify the selected environment
-before use, and reuse it rather than installing/upgrading Python or packages
-without a demonstrated need and task authorization. Do not assume the system
-`python3` or a different profile's environment is interchangeable.
+Invoke the configured venv executable explicitly for Linux tests and use that
+same executable with `-m pip` for authorized package operations. Merely changing
+into `.venv/bin` does not activate it: plain `python3` can still resolve to the
+system interpreter. Check `sys.version`, `sys.executable` and `sys.prefix` on the
+configured executable; a system Python3.10 result is not evidence that the venv
+needs downgrading or repair. Keep the verified3.12 venv and system Python separate.
+
+Tag selects **Python3.12** in `tag/install.sh`; package metadata's >=3.10 does not
+replace that serving contract. Verify the supplied executable first. The user
+permits repair if its Python version is incompatible: provision a separate
+project-local 3.12 environment without replacing system Python, changing global
+defaults or mutating an environment used by a running service. Reuse a compatible
+environment; a missing import alone is not a version mismatch. Dependency
+installation and service actions remain separately scoped.
+
+Source upload targets the binding's dedicated `sophon-realtime` directory beneath
+the user-selected parent, never the parent tree itself. Use existing
+`sophon-source-sync` preview/upload/verify and all mandatory exclusions; reconcile
+remote conflicts first. Verify the helper's same-server reference-root prerequisite
+without borrowing another host's path or bypassing safeguards. Upload does not
+activate source or start services. Later tests select each feature's actual
+profile and run offline checks before authorized integration; selecting this
+server does not prove all features or authorize an unbounded run.
 
 Windows Python below remains appropriate for SSH/source-sync control,
 standard-library maintenance/diagnostic tools, and compatible preliminary
-syntax/unit checks. Such Windows checks do not replace required Linux3.12
+syntax/unit checks. Such Windows checks do not replace required selected Linux3.12
 Tag/Live regression evidence. This does not require a server/GPU check for an
 independent local helper change, change other profiles' contracts, authorize
 source upload/activation, or imply GPU/model/service execution for offline tests.

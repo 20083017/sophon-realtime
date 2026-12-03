@@ -15,7 +15,8 @@ generators, maintenance scripts, and Claude helper tools.
   selected-profile product regressions use the server/interpreter contract in
   the profile map, not whichever Python happens to be on the local PATH.
 - Keep `windows-control` (installed3.14) distinct from installed `windows-test`
-  (3.12.16) and existing `ubuntu-test` (3.12.16), as defined in the profile map.
+  (3.12.16), current `linux-test` (venv3.12.16 verified; dependencies unverified),
+  and historical `ubuntu-test` evidence, as defined in the profile map.
   Preserve3.14 and existing control tools; labels do not install/select runtimes.
   Use explicit executables and label verification evidence with its actual role,
   OS and Python version rather than relying on plain PATH `python`.

@@ -115,6 +115,16 @@ Use the smallest check matching acceptance. Python syntax checks must not import
 
 Read `sophon-server-session` for remote work and `sophon-source-sync` for transfer. Connection settings are user-local JSON outside the checkout. Use the configured SSH alias, verified destination identity, dedicated source root and Mario reference root. Never fall back to another host/project on failure. Keep host-key checking, noninteractive authentication, no forwarding/multiplexing, explicit target and bounded commands.
 
+For the selected Linux test role, resolve `remote_artifact_root` from the private
+session binding. Keep all new test outputs, logs, reports, recordings, temporary
+files and caches beneath that resolved root in task-owned directories. Before
+running, route temporary/cache/output settings there (including subprocesses),
+prevent bytecode writes to an external venv, and reject linked-path escapes.
+Do not use default home/system scratch locations or mutate an existing external
+interpreter environment. If a tool cannot honor containment, stop that operation;
+do not relocate or delete historical data or change global settings to enforce it.
+This artifact policy grants no additional upload, install, model or service authority.
+
 The local checkout is the source for requested uploads. Preview, upload, verify, environment install, model download, service start/restart, inference and benchmarking are distinct actions. Perform only actions in the current request/approved phase; upload does not activate code. Remote source edits must be reconciled before replacement. Never mirror/delete the remote parent tree or operate on Mario as part of Sophon source sync.
 
 Source sync always excludes repository-root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md` and `CLAUDE.md`, even if explicitly selected. The helper applies the same filter to preview, payload and verification; preserve unrelated/excluded remote files. Git metadata, local planning records, secrets, environments, model weights, caches and generated outputs are not source-transfer payloads. Keep needed checked-in fixtures.

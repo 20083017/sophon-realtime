@@ -321,7 +321,12 @@ async def read_json(response):
 class ModelClient:
     """OpenAI HTTP boundary. Fallback is only a pre-POST auto-mode decision."""
 
-    def __init__(self, config):
+    def __init__(self, config, *, mock_content=None):
+        if mock_content is not None:
+            if config.mario_mode != "mock":
+                raise DiagnosticError("custom-mock-requires-forced-mock")
+            parse_completion(mock_envelope(content=mock_content))
+        self.mock_content = mock_content
         self.config = config
         self.session = None
         self.runner = None
@@ -373,7 +378,7 @@ class ModelClient:
                 if (obj.get('model') != self.config.mario_model or obj.get('max_tokens') != 1536
                         or obj.get('stream') is not False or len(obj.get('messages', [])) != 2):
                     return web.Response(status=400)
-                return web.json_response(mock_envelope())
+                return web.json_response(mock_envelope(content=self.mock_content))
             app = web.Application(client_max_size=65536)
             app.router.add_post('/v1/chat/completions', complete)
             self.runner = web.AppRunner(app, access_log=None, shutdown_timeout=5)
@@ -421,7 +426,32 @@ async def connect_upstream(url, **options):
     return await ExactTargetConnect(url, logger=logger, **options)
 
 
-async def run_diagnostic(config, audio):
+def fixture_chunks(audio, tail_s):
+    """Exact diagnostic PCM contract, including bounded100ms zero tail chunks."""
+    for i in range(0, len(audio.pcm), 4800):
+        yield audio.pcm[i:i + 4800], False
+    for _ in range(int(tail_s * 10)):
+        yield bytes(4800), True
+
+
+async def input_chunks(audio, tail_s, source=None):
+    """Optional frontend source cannot change, omit or extend approved PCM."""
+    if source is None:
+        for pair in fixture_chunks(audio, tail_s):
+            yield pair
+        return
+    expected = iter(fixture_chunks(audio, tail_s))
+    async for pair in source:
+        wanted = next(expected, None)
+        if (wanted is None or type(pair) is not tuple or len(pair) != 2
+                or type(pair[0]) is not bytes or type(pair[1]) is not bool or pair != wanted):
+            raise DiagnosticError('frontend-pcm-contract-mismatch')
+        yield pair
+    if next(expected, None) is not None:
+        raise DiagnosticError('frontend-pcm-incomplete')
+
+
+async def run_diagnostic(config, audio, *, input_source=None, event_observer=None):
     """One fixture turn, one reserved call, no retries or autonomous follow-up."""
     config.validate()
     coord = Coordinator()
@@ -444,15 +474,22 @@ async def run_diagnostic(config, audio):
                   else 'loopback-test' if config.test_loopback else 'strict-TLS')}
     lock = asyncio.Lock()
 
+    def observe(direction, ev):
+        # Synchronous/nonblocking observer; never grants dispatch authority.
+        if event_observer is not None:
+            event_observer(direction, ev)
+
     async def send(value, *, owner=None):
         async with lock:
             if owner is not None and not coord.valid(owner):
                 raise DiagnosticError('stale-model-completion')
+            observe('outgoing', value)
             await asyncio.wait_for(ws.send(json.dumps(value, ensure_ascii=False)), 15)
 
     async def receive():
         raw = await ws.recv()
         ev = probe.decode_event(raw)
+        observe('incoming', ev)
         result['events_received'] += 1
         result['wire_received_bytes'] += len(raw.encode('utf-8'))
         if result['events_received'] > 4096 or result['wire_received_bytes'] > MAX_OUTPUT:
@@ -469,9 +506,7 @@ async def run_diagnostic(config, audio):
 
     async def sender():
         due = time.monotonic()
-        chunks = [(audio.pcm[i:i + 4800], False) for i in range(0, len(audio.pcm), 4800)]
-        chunks.extend((bytes(4800), True) for _ in range(int(config.tail_s * 10)))
-        for chunk, tail in chunks:
+        async for chunk, tail in input_chunks(audio, config.tail_s, input_source):
             await send({'type': 'input_audio_buffer.append', 'audio': base64.b64encode(chunk).decode('ascii')})
             result['tail_sent_bytes' if tail else 'input_sent_bytes'] += len(chunk)
             due += len(chunk) / 48000
@@ -498,6 +533,7 @@ async def run_diagnostic(config, audio):
                         break
                     if ev['type'] not in ('rate_limits.updated',):
                         raise DiagnosticError('unexpected-pre-audio-event')
+            observe('ready', ev)
             stream = asyncio.create_task(sender(), name='diagnostic-audio')
             tasks.append(stream)
             observed = asyncio.Queue(maxsize=128)
@@ -509,6 +545,7 @@ async def run_diagnostic(config, audio):
                     if ev['type'] in ('session.created', 'session.updated'):
                         raise DiagnosticError('unexpected-session-generation-change')
                     coord.observe(ev)
+                    observe('selected', ev)
                     await observed.put(ev)
 
             reader = asyncio.create_task(receiver(), name='diagnostic-receive')
@@ -630,6 +667,8 @@ async def run_diagnostic(config, audio):
                       duplicate_calls=coord.duplicates, elapsed_s=round(time.monotonic() - started, 4))
         if result['error'] or result['cleanup_pending']:
             result['status'] = 'failed'
+        if event_observer is not None:
+            event_observer('closed', result)
     return result
 
 
@@ -639,7 +678,7 @@ def write_exclusive(path, obj):
         output.write('\n')
 
 
-async def serve(config, out):
+async def serve(config, out, *, diagnostic=run_diagnostic, schema=SCHEMA):
     """Own one loopback listener and one /run; startup performs no upstream I/O."""
     from aiohttp import web
     config.validate()
@@ -666,9 +705,9 @@ async def serve(config, out):
         if used:
             return web.json_response({'error': 'run-already-claimed'}, status=409)
         used = True
-        write_exclusive(out / 'claim.json', {'schema': SCHEMA, 'pid': os.getpid(),
+        write_exclusive(out / 'claim.json', {'schema': schema, 'pid': os.getpid(),
                                            'claimed_unix_s': time.time(), 'execution_authority': False})
-        active = asyncio.create_task(run_diagnostic(config, audio), name='owned-diagnostic-run')
+        active = asyncio.create_task(diagnostic(config, audio), name='owned-diagnostic-run')
         try:
             result = await active
             write_exclusive(out / 'result.json', result)
@@ -680,7 +719,7 @@ async def serve(config, out):
             if not active.done():
                 active.cancel()
             await asyncio.gather(active, return_exceptions=True)
-            write_exclusive(out / 'result.json', {'schema': SCHEMA, 'status': 'cancelled',
+            write_exclusive(out / 'result.json', {'schema': schema, 'status': 'cancelled',
                                                 'error': 'control-client-disconnected'})
             raise
         finally:
@@ -694,7 +733,7 @@ async def serve(config, out):
         site = web.TCPSite(runner, '127.0.0.1', 0)
         await site.start()
         port = site._server.sockets[0].getsockname()[1]
-        ready = {'schema': SCHEMA, 'pid': os.getpid(), 'parent_pid': os.getppid(),
+        ready = {'schema': schema, 'pid': os.getpid(), 'parent_pid': os.getppid(),
                  'host': '127.0.0.1', 'port': port,
                  'lease_s': config.lease_s, 'started_unix_s': time.time(), 'upstream_connections': 0,
                  'control': 'POST /run with {"type":"run"}', 'execution_authority': False}
@@ -714,7 +753,7 @@ async def serve(config, out):
             path = replay.checked_path(out / 'ready.json')
             if replay.parse_json(replay.read_bounded(path, 4096)) == ready:
                 path.unlink()
-        write_exclusive(out / 'closed.json', {'schema': SCHEMA, 'pid': os.getpid(), 'run_claimed': used,
+        write_exclusive(out / 'closed.json', {'schema': schema, 'pid': os.getpid(), 'run_claimed': used,
                                              'listener_closed': True,
                                              'cleanup_pending': int(active is not None and not active.done())})
 

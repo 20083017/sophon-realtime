@@ -1,6 +1,96 @@
 # Current Plan
 
-## Current focus — v30 Windows process/mock DONE; real Sophon roundtrip BLOCKED/category7
+## Latest completed scope - Linux-native S1/S2 diagnostics DONE
+
+- Same plan/CHECK section44 and actual-approved v44R: original S1 PASS; corrected S2 retest PASS/observed-mock-roundtrip, genuine delegation/query/mock/ACK and separately observed known-fact answer(27deltas/28chars). Empty-tail correction exercised once;16source hashes match before/after.
+- One v44R gateway/ASR startup11.266s and one S2 session; no S1 rerun/retry/download/install/native restart. All original/v44R allowances consumed; no more runtime authority implied.
+- Cleanup complete: no owned process/listener/links/pending tasks; private binding explicitly stopped. Shared inventory updated. Required diagnostic acceptance met, NOT full-feature/production/checkpoint/native attachment/semantic-commit/playback qualification.
+- Private runtime-v44R-receipt/control/exclusive-claim files own exact evidence. Earlier pending/BLOCKED/IN_PROGRESS entries below are historical for this diagnostic slice; unrelated historical qualification blockers/other plans remain intact.
+
+## Active v44R - approved S2-only live retest; IN_PROGRESS
+
+- Actual user approval: "approve v44R for one S2-only live retest"; existing plan/CHECK section44 records approval before execution. Earlier pending-retest entries below are historical.
+- ONE new owned gateway/ASR startup and ONE corrected S2 native session with same fixture/mock/query acceptance/time/containment/cleanup limits. No S1 rerun/download/install/native restart/reconnect; original v44 claims/results preserved.
+- Parent owns records/private binding; one remote execution owner, fresh owned subdirectory/claim. Corrected Linux28S2+29query/compile2 results reused, not rerun as baseline.
+
+## Current outcome - v44 S1 PASS; corrected S2 live retest pending
+
+- Same plan/CHECK section44: native-backed S1 scoped acceptance met(call/query/mock/result/correlated continuation plus separate answer transcript/audio). Original S2 failed diagnostic stale guard on validated empty zero-tail ASR after ACK; required known-fact answer missing. Both live allowances1/1 consumed.
+- Targeted correction uploaded3/verified3; Linux28S2+29query/compile2PASS; preliminary Windows RED/GREEN4/full28/compile2PASS. Text/conflict/failure/stale/overlap guards preserved. No live retry yet.
+- Gateway/ASR ran once then owned cleanup completed; no surviving processes/listener/pending0. Private binding explicitly stopped. No installs/downloads/native restart. Earlier IN_PROGRESS/preparation entries below are historical.
+- Overall BLOCKED/category7 at required corrected S2 runtime verification. Proposed v44R awaits actual approval: one extra owned gateway/ASR startup and ONE S2 session, unchanged limits/fixture/mock/acceptance/cleanup, no repeated S1 or old-ledger reset.
+
+### v44 advancing to startup/S1/S2 - preparation accepted
+
+-14critical hashes match; both exact fixture pairs transferred/admitted; installed ASR API inspection passed. No source edits/uploads or model loads yet. Private readiness receipt owns resource/device/contained task paths.
+- Parent reconciled private deployment binding, prior selection preserved; planned loopback gateway is not yet active. Both session allowances untouched. Next one owned gateway/ASR startup -> one S1 + one S2 -> owned cleanup, without repeated approval.
+
+## Active v44 - Linux-native S1/S2 approved; IN_PROGRESS
+
+- Actual user continuation: "so can continue our test for s1 and s2." Same plan/CHECK section44 records approval BEFORE execution; prior awaiting-confirmation entries below are historical.
+- One server operator owns contained remote preparation/gateway/test execution and cleanup. Parent owns records/private deployment reconciliation; related product corrections route through parent. Existing0.6B ASR weights reused, no downloads/installs/native restart.
+- Native-facing loopback gateway on selected server; one S1 plus one S2 live session maximum, each<=120s with genuine ASR/calls and explicit HTTP mock. All artifact/claim/cleanup boundaries unchanged. First phase: compatibility, native implementation mapping and authorized fixture preparation.
+
+### Latest prerequisite correction - existing0.6B ASR weights located
+
+- User-requested project-parent search: strict SSH exit0; Qwen3-ASR-0.6B-hf config and1weight file/1564928088bytes found. Exact directory/evidence stays in private Sophon/evidence/projectb-asr-discovery-20261203.json; no download currently indicated.
+- Full completeness/load compatibility/capacity remain unverified. No remote writes/model load/start/session. Shared serving inventory and existing section44 plan/CHECK updated; earlier missing-location entries below are historical.
+- Proposed v44 still awaits actual runtime approval; search authorization is not startup/inference consent.
+
+### v44 prerequisite discovery update - still awaiting real approval
+
+- Selected-target read-only discovery complete; captured SSH reads exit0, no remote mutation/model/session. Four uploaded source hashes match retained manifest; native WS contract is source-confirmed, not runtime-exercised.
+- No existing ASR weights established in inspected locations; need explicit authorized existing ASR directory or separate provisioning decision. Exact previously approved synthetic WAV/receipt transfer is proposed in v44; no audio deployment yet.
+- Installed editable native plugin metadata1.5.0 versus uploaded1.6.2, external source root not inspected; running implementation remains unverified. Proposed v44 includes bounded read-only mapping of that exact external editable native-plugin root, not native edits/reinstall/restart.
+- Same section44 plan/CHECK owns details. A background completion is not approval; startup/ASR/live tests remain UNRUN. Earlier entries preserved below.
+
+## Proposed continuation - Linux-native S1/S2 deployment/test v44
+
+- Same [plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md), section44: actual user direction places both test processes and modified gateway on the new Sophon server. Bounded runtime/deployment proposal v44 is AWAITING_USER_CONFIRMATION, not generated approval.
+- Native-facing gateway is sophon_live.gateway -> adapter -> native WS plus tool bridge, not the old outer diagnostic relay. One operator is doing read-only prerequisite discovery; no new startup/ASR/model/session/upload. Historical private deployment URLs need reconciliation before runtime.
+- Parent owns records. Preserve section43 completed211-file/110offline evidence and all other active/historical entries below.
+
+## Current focus — Linux source upload and focused offline tests DONE; native runtime acceptance NOT DONE
+
+- Same [plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md), section43: actual user-supplied reference passed existing guards;211files uploaded/verified, independent/post-test verify211,0conflicts. Manifest efb181dd921952766f7880e469bec0fb8d73e50ccad12526b6a5eea6d9d3970b. No uploader change or amendment43A approval needed.
+- Linux CPython3.12.16:110offline tests PASS (31+24+21+29+5),0fail/error/skip; compile7/help4PASS. Actual numpy2.3.5 differs from shared2.5.5 pin; aiohttp3.14.5/websockets17.4. No dependencies changed.
+- All new Linux test logs/temp/cache/evidence stayed beneath selected artifact root in `.sophon-tests/offline-43-20261203-01`; no reported containment violations, source pycache/links or surviving owned processes. External venv/historical artifacts preserved. Full commands/logs are remote under that task root; private control receipts listed in CHECK.
+- Native launch/model-port/bridge-port metadata now observed via selected PID/allowlisted environment/OpenAPI and bridge TCP/root404. Values private; no native WS/per-session bridge/model/audio attempts. Gateway ASR/fixtures/runtime acceptance remains unverified. Source payload omitted binary/audio/non-source resources: not a full mirror or deployment qualification. No service activation/restart/install/model download.
+- Next runtime work must verify native WS and scoped ASR/fixture resources under existing session/operation limits, not reuse old outer-relay topology or report offline success as S1/S2 generation success. All previous evidence preserved below.
+
+## Preserved completed candidate scan — native access remained BLOCKED/category7
+
+- [Same plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md) section42 own actual scan authorization and target corrections. ONLY explicit current model server scanned, never the alternative server.
+-22unique candidate TCP probes/concurrency4/1.5s:8080/8780 OPEN;8000..8007,8081,8443,8700..8707,9000/9001 TIMEOUT. No claim about untested ports or stopped services.8080 identifies XiaoAn Voice Chat Service1.0.0, models404;8780 is existing public Sophon gateway, not verified native engine/bridge.
+-0SSH/model/audio/otherhost/deployment/service/firewall/forward/install/source/Git operations. All3private checker compile/help/offline/execution checks passed;5source hashes unchanged. Private proof Sophon/native-port-feasibility-39zd7j_r/reports/final-scan.json and metadata/scan receipts.
+- Native replacement/retests still BLOCKED/category7: need actual native/bridge access or verified current-host operator binding for engine/bridge/listener/container mapping. No test-host substitution, guessed integration or public bridge exposure. Windows/alternative deployment feasibility not qualified/performed. Previous outcomes preserved below.
+
+## Preserved replacement prerequisite — native bindings missing
+
+- [Same plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md) section41 own actual user direction: establish selected native engine/tool-bridge access, make Windows own protocol layer, then retest. Approval remains real user direction; no new numbered consent inferred.
+- Actual bounded discovery:4user-local session records, unset explicit env binding, relevant command reference and4inert protocol HTML references yielded no selected native/operator mapping. Public credential-free metadata only: /health200, /openapi.json404, /v1/models404,0model/audio/SSH sessions. Public gateway liveness is not engine identity/readiness; native defaults8000/8700 are not actual endpoint evidence.
+- Need native engine WebSocket URL + tool-bridge HTTP base URL with approved Windows access, OR verified selected-deployment operator/SSH binding and intended source/config root. No guessed ports/scans/test-host substitution/bridge exposure/forwarding/service/install/source/Git operation.
+- Private proof Sophon/native-gateway-discovery-wuwtdph4/reports/final-discovery.json and discovery/metadata receipts.9source hashes unchanged. Windows replacement and native-backed S1/S2 retests PENDING, not done. Next validate concrete binding -> scoped readonly access -> implement/test/retest under unchanged approval. Existing relay tests/older blockers and other plans preserved below.
+
+## Preserved relay-topology tests — S1/S2 acceptance BLOCKED/category7
+
+- [Same plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) section40 / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md) section40 own actual user continuation, source scope, checks and final handoff. Separate Windows client -> Windows application gateway -> selected real Sophon; gateway alone owns local Mario HTTP mock.
+- Final76focusedPASS (31S1/24S2/21transport), compile5/help/default and twice-per-protocol independent-process synthetic smokes passed. No full-suite/GPU/production qualification claim.
+- REAL S1 finished2026-12-02T05:34:45Z: client17384/gateway24580,1upstream; tools/config ACK,323016fixture+480000tail PCM,3947520responseaudio bytes/1588raw events,2ASR items/34completed responses;0public completed toolcall/0mock/output/continuation. First unverified boundary public completed-call publication; no native no-proposal inference. Two ASR items separately block single-original-item admission, not proved native cause.
+- REAL S2 finished05:35:12Z: client3360/gateway18884,1upstream; session.started/clientdelegation but missing query_evidence_v1. Failclosed before frontend PCM:0ASR/delegation/mock/terminal/ACK. First missing boundary capability negotiation, not proposal generation.
+- Both real pairs closed/all4executing PIDs exited/readiness removed/listener probes refused/pending0.5historical artifacts and execution source pins unchanged.0realMario/service/source/Ubuntu/SSH/install/upload/Git effects; no retries or old-grant reset.
+- Positive tool/delegation acceptance BLOCKED/category7, NOTDONE. Need selected deployment owner/read-only native publication/capability evidence for recorded UTC/session IDs -> established authorized Correct/Retest. No source hypothesis patch, fake live event, forced transcript merge or capability bypass. Native attachment/commit/playback/32BTag identity unverified; frontend is PCM+diagnostic notices, not playback.
+- Private root Sophon/windows-dual-path-8mdl_ufc owns reports/{final-outcome,same-run-analysis,runtime-preflight}.json, final-focused.log, s1/ and s2/ claims/summaries/gateway+client results. Prior section39 and other plans preserved below.
+
+## Preserved HTMLv18 Windows S2 live acceptance BLOCKED/category7
+
+- [Same plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) section39 and [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md) section39 own actual supplied direction, controlling HTMLv18, checks and final handoff. Not historical Markdown executionv18 or invented Approvev31.
+- Windows S2 process/mock delivered:31S1+24S2PASS;5ownership/29query/compile5PASS. Full19module attempt NOTGREEN:430passed methods/326errored methods/37setup-unrun,335error records (httpx/Mariofixturecontracts/historical native pins). No installs/fake bindings/pin reset.
+- ONE selected S2 session finished2026-12-02T03:21:17Z, port8780/path/v1/live/sessions. Requested clientdelegation/query_evidence_v1; session.started echoed clientdelegation but omitted query capability. Failed closed before audio:0ASR/delegation/mock/realMario/terminal/commentaryACK. No no-proposal inference. Native commit/attachment/fact answer/playback/32BTag identity UNVERIFIED.
+- Last public event session.started; first missing boundary negotiated query capability. No adapter-drop proof or supported client bypass. Category7: no selected-deployment operator binding/same-run receipts. Stop affected live phase; no blind retry/service change/Ubuntu/SSH/upload/install/Git. Next: scoped Inspect deployed capability via verified owner/evidence -> authorized Correct/Retest. Required acceptance NOTDONE.
+- Cleanup verified: child exited/readiness removed/control+mock+HTTP+WS closed/pending0;5historical v29/v30 artifacts and execution code pins unchanged. Private proof Sophon/v18-windows-s2-transport/reports/{final-redacted-report,execution-summary,live-result,preflight}.json and owned-process/. Fictional stockvoice retained, not streamed. S1 comparison/other plans preserved below.
+
+## Preserved v30 result — Windows process/mock DONE; S1 roundtrip BLOCKED/category7
 
 - Same [plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) section38/v30 and [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md) section38 own actual approval/code/checks/results. All v30 runtime work Windows-test3.12.16; noUbuntu/SSH/install/service changes. New process/tests/README delivered; not local32B or a full external Mario business-engine port.
 - **Windows31testsPASS**, including reviewed cancellation/metadata-correlation fixes and two actual owned-subprocess/socket roundtrips with synthetic Sophon + MarioHTTP mock. Each completed-mock with1mockPOST/result/create/correlated continuation and clean closure. Compile/help/defaultPASS; existing v29 test correction and other work preserved.

@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Sophon × Mario v20 中文协议指南，包含同一 32B Tag 上的 S1 BackOffice 关闭、S2 客户端委托、S1 BackOffice 开启三方案对照和生产验收。">
+<title>Sophon × Mario 中文协议指南 · v20</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f6f2; --paper: #fff; --ink: #172c29; --text: #324b46;
+    --muted: #4c645d; --line: #cbd9d1; --green: #126252; --deep: #102f2b;
+    --mint: #e7f3ec; --blue: #e8f0f9; --amber: #fff3dc; --violet: #efeafb;
+    --sans: system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+    --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box }
+  html { scroll-padding-top: 24px }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.72 var(--sans) }
+  a { color: var(--green); text-underline-offset: .18em }
+  a:hover { color: #174f77 }
+  :focus-visible { outline: 3px solid #a96310; outline-offset: 4px }
+  .skip { position: absolute; top: 10px; left: 10px; padding: 6px 12px; background: white; z-index: 2; transform: translateY(-180%) }
+  .skip:focus { transform: none }
+  .layout { max-width: 1500px; margin: auto; display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: clamp(28px, 4.8vw, 72px); padding: 0 clamp(22px, 4vw, 62px) 58px }
+  aside { position: sticky; top: 22px; align-self: start; max-height: calc(100vh - 44px); overflow: auto; padding: 26px 5px 16px 0 }
+  .brand { color: var(--deep); font-weight: 750; letter-spacing: .03em; font-size: 1.02rem }
+  .nav-kicker { color: var(--muted); font-size: .83rem; margin: 22px 0 8px }
+  nav ol { list-style: none; padding: 0; margin: 0 }
+  nav a { display: block; color: var(--text); text-decoration: none; padding: 7px 10px; border-left: 2px solid var(--line); font-size: .91rem }
+  nav a:hover, nav a[aria-current="location"] { border-color: var(--green); background: var(--mint); color: #0b5142 }
+  main { min-width: 0 }
+  .hero { position: relative; isolation: isolate; overflow: hidden; margin: 27px 0 0; border-radius: 19px; padding: clamp(26px, 5.2vw, 65px); background: linear-gradient(140deg, #102f2b 0%, #153b33 65%, #235743 100%); color: #f2fbf6 }
+  .hero::before { position: absolute; z-index: -1; inset: 0; content: ''; background-image: linear-gradient(#b0e1c619 1px, transparent 1px), linear-gradient(90deg, #b0e1c619 1px, transparent 1px); background-size: 28px 28px; mask-image: linear-gradient(110deg, transparent 42%, black) }
+  .hero .scope { color: #b7e1cb; font-size: .86rem; font-weight: 700; letter-spacing: .07em; margin: 0 0 .9rem }
+  h1 { margin: 0 0 .85rem; line-height: 1.14; font-size: clamp(2.05rem, 4.5vw, 4rem); font-weight: 780; letter-spacing: -.042em; text-wrap: balance }
+  .hero .lead { color: #e0f3e8; margin: 0; font-size: clamp(1rem, 1.55vw, 1.22rem); max-width: 43em }
+  .intro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 17px 0 14px }
+  .intro a { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: white; text-decoration: none }
+  .intro a:hover { background: var(--mint) }
+  .intro strong { display: block; margin-bottom: 3px }
+  .intro span { display: block; color: var(--text); font-size: .87rem }
+  .mobile-nav { display: none }
+  section { padding: 32px 0; border-bottom: 1px solid var(--line) }
+  h2 { margin: 0 0 .85rem; color: var(--deep); font-size: clamp(1.45rem, 2.85vw, 2.1rem); line-height: 1.28; letter-spacing: -.03em; text-wrap: balance }
+  h3 { margin: 1.55rem 0 .6rem; color: var(--deep); font-size: 1.16rem; line-height: 1.36 }
+  p { margin: .68rem 0; max-width: 78ch }
+  li + li { margin-top: .34em }
+  code { padding: .07em .24em; border-radius: 3px; font: .9em/1.45 var(--mono); background: #eaf0eb; overflow-wrap: anywhere }
+  pre { margin: .55rem 0 0; overflow: auto; padding: 15px 16px; background: #15312f; color: #edf8f1; border-radius: 7px }
+  pre code { padding: 0; background: transparent; white-space: pre; overflow-wrap: normal; font-size: .81rem }
+  .code-pair, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin: 14px 0 }
+  .code-pair > div, .pair > div { min-width: 0 }
+  .card { padding: 12px 16px 14px; background: white; border: 1px solid var(--line); border-radius: 9px }
+  .card h3 { margin-top: .2em }
+  .note { padding: 12px 16px; background: var(--mint); border-left: 4px solid #378268; border-radius: 4px 8px 8px 4px; margin: 15px 0 }
+  .note.warning { background: var(--amber); border-left-color: #aa6d14 }
+  .note p { margin: 0 }
+  small, .sub { color: var(--muted); font-size: .89rem }
+  .table-scroll, .scroll { overflow: auto; max-width: 100% }
+  .table-scroll { margin: 13px 0; background: white; border: 1px solid var(--line); border-radius: 8px }
+  table { width: 100%; border-collapse: collapse; font-size: .91rem; line-height: 1.52 }
+  th, td { padding: 10px 12px; border-bottom: 1px solid #dce5df; text-align: left; vertical-align: top }
+  thead th { background: #e9f2eb; color: var(--deep) }
+  tbody th { width: 24%; color: var(--deep); font-weight: 690 }
+  tbody tr:nth-child(even) { background: #f8faf7 }
+  tbody tr:last-child > * { border-bottom: 0 }
+  figure { margin: 16px 0; background: white; border: 1px solid var(--line); border-radius: 11px; overflow: hidden }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 14px; border-top: 1px solid var(--line); background: #f1f6f0; color: #305448; font-size: .88rem }
+  figcaption strong { color: var(--deep) }
+  button { padding: 6px 11px; border: 1px solid #9bb7a8; border-radius: 6px; color: #155542; background: white; font: 650 .84rem/1.4 var(--sans); cursor: pointer; white-space: nowrap }
+  button:hover { background: var(--mint) }
+  button[hidden] { display: none }
+  .map { min-width: 775px; padding: 17px; display: grid; grid-template-columns: 22fr 44fr 34fr; gap: 12px }
+  .boundary { padding: 13px; border: 1.5px dashed #7d9c8e; border-radius: 9px; background: #f8faf7; display: grid; gap: 9px; align-content: start }
+  .boundary h3 { margin: 0; font-size: .99rem }
+  .block { padding: 8px 10px; border: 1px solid #bfd4c6; border-radius: 7px; background: var(--mint); font-size: .86rem; line-height: 1.52 }
+  .block strong, .block span { display: block }
+  .block.soft-blue { background: var(--blue); border-color: #bdcfe2 }
+  .block.soft-amber { background: var(--amber); border-color: #e4cfae }
+  .block.soft-violet { background: var(--violet); border-color: #d3c7e9 }
+  .block span { color: var(--text); margin-top: 2px }
+  .join { color: var(--green); font-size: .81rem; font-weight: 650; text-align: center }
+  .native-parts { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px }
+  .map-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 16px; padding: 0 3px; color: var(--muted); font-size: .83rem }
+  .seq { min-width: 860px; padding: 14px; --grid: 8% repeat(4, 23%) }
+  .seq-head, .seq-row { display: grid; grid-template-columns: var(--grid); align-items: stretch }
+  .seq-head { background: var(--deep); color: white; border-radius: 7px 7px 0 0; font-size: .86rem; font-weight: 690 }
+  .seq-head > div { padding: 9px 6px; text-align: center }
+  .seq-row { min-height: 53px; position: relative; grid-template-rows: 1fr; border-bottom: 1px solid #dce5df; background-image: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #eaf0eb calc(25% - 1px) 25%); background-size: 92% 100%; background-position: right; background-repeat: no-repeat }
+  .seq-row:nth-child(odd) { background-color: #f8faf8 }
+  .step { grid-column: 1; grid-row: 1; color: var(--text); font: .78rem/1.5 var(--mono); padding-top: 17px; text-align: center }
+  .event { grid-row: 1; align-self: center; padding: 4px 9px; margin: 5px 10px; border-radius: 5px; background: var(--mint); text-align: center; font-size: .82rem; font-weight: 640; line-height: 1.44 }
+  .event code { background: transparent; padding: 0 }
+  .event small { display: block; color: #3b554e; font-weight: 480; font-size: .76rem }
+  .e12 { grid-column: 2 / 4 } .e23 { grid-column: 3 / 5 } .e3 { grid-column: 4 }
+  .audio-event { background: var(--blue) } .model-event { background: var(--violet) } .business-event { background: var(--amber) }
+  .timeline { min-width: 705px; padding: 17px 15px 14px }
+  .ticks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; border-top: 3px solid #79a895 }
+  .ticks li { margin: 0; padding: 12px 5px 2px; text-align: center; position: relative }
+  .ticks li::before { content: ''; position: absolute; top: -7px; left: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #1c725e }
+  .ticks strong, .ticks span { display: block }
+  .ticks strong { font: 700 .96rem/1.7 var(--mono) }
+  .ticks span { font-size: .82rem; color: var(--text) }
+  .timeline p { max-width: none; margin: 7px 0 0; color: var(--text); font-size: .87rem }
+  .check { padding-left: 1.35rem }
+  .check li::marker { color: var(--green); font-weight: 700 }
+  .source-list { padding-left: 1.2rem; font-size: .9rem }
+  .final { margin-top: 15px; font-size: .86rem }
+  dialog { border: 1px solid #8bab9a; border-radius: 12px; max-width: 96vw; width: 1320px; max-height: 93vh; padding: 0; background: white; color: var(--ink); box-shadow: 0 20px 65px #102f2b43 }
+  dialog::backdrop { background: #122e2baf }
+  .viewer-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 15px; border-bottom: 1px solid var(--line) }
+  .viewer-body { max-height: 80vh; overflow: auto }
+  .viewer-body .map, .viewer-body .seq { min-width: 1020px }
+  @media (max-width: 1020px) {
+    .layout { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding-inline: 20px }
+    nav a { font-size: .85rem }
+  }
+  @media (max-width: 780px) {
+    .layout { display: block; padding-inline: 16px }
+    aside { display: none }
+    .mobile-nav { display: block; margin: 16px 0 0 }
+    .mobile-nav summary { cursor: pointer; color: var(--green); font-weight: 700 }
+    .mobile-nav nav { margin-top: 8px }
+    .hero { margin-top: 16px }
+    .intro { grid-template-columns: 1fr; gap: 7px }
+    .intro a { padding: 8px 12px }
+    .intro strong { display: inline-block; margin: 0 8px 0 0 }
+    .intro span { display: inline }
+    .table-scroll table { min-width: 585px }
+    section { padding: 24px 0 }
+  }
+  @media (max-width: 580px) { .code-pair, .pair { grid-template-columns: 1fr } }
+  @media print {
+    @page { size: A4; margin: 12mm }
+    * { print-color-adjust: exact }
+    body { background: white; font-size: 10pt }
+    .layout { display: block; max-width: none; padding: 0 }
+    aside, .mobile-nav, button, dialog, .skip { display: none !important }
+    .hero { margin: 0; padding: 18px; border-radius: 0 }
+    h1 { font-size: 26pt }
+    h2 { font-size: 17pt }
+    h2, h3 { break-after: avoid }
+    section { padding: 13px 0 }
+    figure, pre, tr { break-inside: avoid }
+    .intro { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+    .table-scroll, .scroll, pre { overflow: visible }
+    .table-scroll table, .map, .seq, .timeline { min-width: 0 }
+    table { font-size: 8pt }
+    th, td { padding: 6px }
+    .event small, .event, .block, pre code { font-size: 7.5pt }
+    pre code { white-space: pre-wrap; overflow-wrap: anywhere }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="layout">
+<aside>
+  <div class="brand">Sophon × Mario</div>
+  <div class="nav-kicker">协议指南 · v20 / T0–T2</div>
+  <nav aria-label="章节目录">
+    <ol>
+      <li><a href="#topology">系统与模块边界</a></li><li><a href="#routes">端点与路由</a></li>
+      <li><a href="#named-function">S1 命名函数时序</a></li><li><a href="#delegation">S2 委托时序</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li><li><a href="#output-policy">最终输出策略</a></li><li><a href="#turns">话轮与语音生成</a></li>
+      <li><a href="#interruption">打断、修正与重试</a></li><li><a href="#replay">离线回放与视频</a></li>
+      <li><a href="#acceptance">T0 联调与验收</a></li><li><a href="#sources">依据与适用范围</a></li>
+    </ol>
+  </nav>
+</aside>
+<main id="main">
+<header class="hero">
+  <p class="scope">V20 升级计划 · 中文技术指南 · T0–T2</p>
+  <h1>Sophon × Mario<br>实时语音协议指南</h1>
+  <p class="lead">Windows 终结 S1/S2 会话，并连接选定远端的原生推理引擎和工具桥。S1 命名函数、S2 客户端委托及 S1 BackOffice 三种方案在同一后端上比较。</p>
+</header>
+<details class="mobile-nav">
+  <summary>章节目录</summary>
+  <nav aria-label="移动端章节目录"><ol>
+    <li><a href="#topology">系统与模块边界</a></li><li><a href="#routes">端点与路由</a></li>
+    <li><a href="#named-function">S1 命名函数时序</a></li><li><a href="#delegation">S2 委托时序</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li><li><a href="#output-policy">最终输出策略</a></li><li><a href="#turns">话轮与语音生成</a></li>
+    <li><a href="#interruption">打断、修正与重试</a></li><li><a href="#replay">离线回放与视频</a></li>
+    <li><a href="#acceptance">T0 联调与验收</a></li><li><a href="#sources">依据与适用范围</a></li>
+  </ol></nav>
+</details>
+<div class="intro" aria-label="常用章节">
+  <a href="#routes"><strong>对照端点</strong><span>同一 32B Tag，两种协议、三种方案</span></a>
+  <a href="#route-comparison"><strong>看联调比较</strong><span>同一录音、业务结果和设备实播验收</span></a>
+  <a href="#output-policy"><strong>看输出策略</strong><span>普通事实、关键逐字播报、暂缓与回退</span></a>
+</div>
+
+<section id="topology" aria-labelledby="topology-title">
+<h2 id="topology-title">系统与模块边界</h2>
+<p><strong>目标拓扑。</strong> Windows 客户端连接本机 Sophon 协议／业务网关。Windows 网关终结 S1/S2、调用本地 Mario 或 mock，并经原生 WebSocket 和工具桥直接连接选定远端的推理服务。远端保留模型推理和语音生成。当前测试客户端负责音频输入和诊断观测，工具由 Windows 网关内的业务角色统一执行。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="Windows 替代拓扑图，可横向滚动">
+    <div class="map">
+      <div class="boundary">
+        <h3>Windows 客户端</h3>
+        <div class="block soft-blue"><strong>麦克风／测试 PCM</strong><span>一条 S1 或 S2 客户端会话</span></div>
+        <div class="block soft-blue"><strong>播放器</strong><span>播放已放行的音频并记录实播</span></div>
+      </div>
+      <div class="boundary">
+        <h3>Windows 协议／业务网关</h3>
+        <div class="block"><strong>本机 S1/S2 与原生适配</strong><span>会话、PCM、原话证据、调用关联和音频放行</span></div>
+        <div class="join">⇅ 一次业务执行与核验结果</div>
+        <div class="block soft-amber"><strong>本地 Mario／HTTP mock</strong><span>脚本、会话状态、技能和回执</span></div>
+      </div>
+      <div class="boundary">
+        <h3>选定远端推理部署</h3>
+        <div class="block soft-violet"><strong>原生引擎 WebSocket</strong><span>音频、话轮和语音输出</span></div>
+        <div class="block soft-violet"><strong>原生工具桥</strong><span>接收 Thinker 调用、关联回写结果</span></div>
+      </div>
+      <div class="map-key"><span>客户端 ⇄ Windows 网关 · S1 或 S2</span><span>Windows 网关 ⇄ 远端引擎与工具桥 · 原生协议</span></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 1</strong>　目标替代拓扑。实际原生端点和 checkpoint 待确认。</span><button type="button" class="zoom" hidden>放大模块图</button></figcaption>
+</figure>
+<div class="note"><p><strong>历史实测。</strong> Windows 应用中继连接的是选定远端的公开 <code>8780</code> 端口，S1 收发了音频但无公开工具事件，S2 在音频前停于证据能力握手。该记录用于诊断中继方案。目标替代链路尚未实测。</p></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="调度职责表"><table>
+<thead><tr><th scope="col">调度环节</th><th scope="col">责任方</th><th scope="col">决定内容</th></tr></thead>
+<tbody>
+<tr><th scope="row">对话与工具选择</th><td>Thinker</td><td>直接回应、对话澄清，或在当前协议暴露的工具中发起业务调用。S1 选命名函数，S2 提出 <code>delegate(task)</code>。</td></tr>
+<tr><th scope="row">协议转发</th><td>Windows 协议／业务网关</td><td>按所选协议发布调用，关联原始输入和公开调用标识。应用验证当前输入与会话绑定后调用 Mario。</td></tr>
+<tr><th scope="row">业务调度</th><td>Mario</td><td>结合原话、脚本和会话版本选择技能，校验授权、工具参数和状态迁移，保留结果与回执。</td></tr>
+<tr><th scope="row">播报策略与放行</th><td>应用决定，网关、引擎和播放器执行</td><td>根据已验证结果选择自然复述、逐字播报或暂缓。音频释放前检查当前轮次、代次与唯一输出所有者。</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="routes" aria-labelledby="routes-title">
+<h2 id="routes-title">端点与路由</h2>
+<div class="note"><p><strong>三种方案，两种公开协议。</strong> 开会话前确定 S1 或 S2，以及网关 BackOffice 的配置。S1 开启 BackOffice 后，外部连接仍使用 Realtime，内部由网关将任务转给配置的后台模型。生产按验收结果为覆盖的工作流选择一个公开入口。</p></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="端点与事件对照"><table>
+<thead><tr><th scope="col">入口</th><th scope="col">协议来源及路径</th><th scope="col">开发用途</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows 监听 <code>/v1/live/sessions</code></th><td><strong>S2 · GPT‑Live 兼容</strong><br><code>session.start</code> 启用客户端委托。Sophon 发布 <code>session.delegation.created</code>，应用回传 <code>session.commentary.append</code>。</td><td>原生委托候选。Thinker 提出业务任务，Mario 解释任务并执行业务。先确认 <code>query_evidence_v1</code> 能力。</td></tr>
+<tr><th scope="row">Windows 监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 关闭</strong><br><code>session.update.tools</code> 注册命名函数。应用接收 <code>response.function_call_arguments.done</code>，通过 <code>conversation.item.create</code> 返回 <code>function_call_output</code>，再发 <code>response.create</code> 继续生成。</td><td>命名函数候选。此前的连接和音频证据来自公开中继测试，替代拓扑单独验收。对照测试关闭内置 BackOffice。</td></tr>
+<tr><th scope="row">Windows 监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 开启</strong><br>在网关配置后台模型。Thinker 委托后，网关可在内部处理调用和回送结果。</td><td>第三个对照候选。实测有效工具、是否还发客户端命名函数事件、后端规划及结果接入。</td></tr>
+<tr><th scope="row">选定部署的原生 WebSocket</th><td>Windows 原生适配器建立引擎会话，收发音频。已在服务端验证的完整地址待交付。</td><td>真实替代链路的部署绑定，使用实际引擎契约。</td></tr>
+<tr><th scope="row">同一部署的原生工具桥</th><td>提供调用事件和结果回写。桥接地址或传输方式、访问路径与鉴权待部署方确认。</td><td>用原生调用标识关联 Windows S1/S2 事件并验证结果附着。</td></tr>
+<tr><th scope="row"><code>POST http://127.0.0.1:8000/v1/chat/completions</code></th><td>参考部署中的模型 HTTP 入口。调试可提交固定音频或消息请求。</td><td>离线回放与训练样本对照，适用范围见后文。</td></tr>
+</tbody></table></div>
+<div class="note warning" id="native-binding"><p><strong>联调阻塞在原生绑定。</strong> 需要同一选定部署的原生引擎 WebSocket、工具桥、访问路径和鉴权方式，以及当前 engine／plugin 构建和 checkpoint 的证据。真实替代联调使用这一组已验证绑定。仓库端口默认值、旧公开端点和其他测试服务各自保留为参考。</p></div>
+<p><strong>协议与业务路径分别选定。</strong> Path A 逐字播报 Mario 已核验的文本，作为 T0 正确性对照和回退。Path B 是 S2 上的 Sophon 原生委托。Path C 允许受业务回接保护的闲聊。可选 Path D 在允许清单内执行已解析的只读查询，可省略 Mario 规划模型，继续复用状态校验和技能执行器。S1 命名函数也可以执行普通业务并让 Sophon 自然复述。T1 用同一语音后端对照三个方案，同时以 Path A 作为逐字播报对照。业务路径确定后仍单独选择输出策略。</p>
+<p class="sub">兼容事件沿用各自公开协议。<code>task</code> 是 Sophon 在 S2 委托中的扩展。<code>query_evidence_v1</code> 是 v20 集成要求验证的证据能力。操作键、原生附着观测和播放区间回执属于项目集成约定，实际传输字段需经版本协商。</p>
+</section>
+
+<section id="named-function" aria-labelledby="named-function-title">
+<h2 id="named-function-title">S1 命名函数与事实播报时序</h2>
+<p>同一个 32B Tag Thinker 可以根据 <code>session.update.tools</code> 注册的模式选择 <code>mario_request</code> 并生成参数。应用验证原始用户转写与已提交话轮，校验函数和参数后调用 Mario。S1 的原话绑定依据须用实际部署的服务端事件证明。模型给出的函数参数与原始用户转写分别保存。缺少可靠绑定时，应用暂停业务分发。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S1 命名函数时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S1 命名函数时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>session.update</code><small>在 tools 注册 <code>mario_request</code>，启用部署支持的转写</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>input_audio_buffer.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>采集服务端已完成转写</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 选择命名工具<small>按有效 schema 生成参数</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>response.function_call_arguments.done</code><small>保存 <code>call_id</code>，校验其与原话和已提交话轮的绑定</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event business-event" role="cell" aria-colspan="4" style="grid-column:2 / 6">应用 → Mario 校验并执行 → 应用收到核验结果<small>共享 S2 的状态、授权和技能执行器</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">06</div><div class="event e12" role="cell" aria-colspan="2"><code>conversation.item.create</code> → <code>function_call_output</code><small>使用原 <code>call_id</code>，满足输出策略后发 <code>response.create</code></small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">07</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← Tag 根据结果续答生成音频<small>分别核对结果接入、事实音频与设备实播</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 2</strong>　S1 命名函数的一次端到端业务查询。逐字播报另跑控制试验。</span><button type="button" class="zoom" hidden>放大 S1 时序图</button></figcaption>
+</figure>
+<div class="code-pair">
+  <div><strong>S1 · 回传原函数调用的核验结果</strong><pre><code>{
+  "type": "conversation.item.create",
+  "item": {
+    "type": "function_call_output",
+    "call_id": "&lt;原 call_id&gt;",
+    "output": "虚构样车的后排座椅通风为选装。"
+  }
+}</code></pre></div>
+  <div><strong>S1 · 按普通事实输出策略继续</strong><pre><code>{"type": "response.create"}</code></pre><p class="sub">示例采用自然复述策略。逐字模式使用经验证的 <code>response.say</code> 控制并抑制竞争音频。</p></div>
+</div>
+</section>
+
+<section id="delegation" aria-labelledby="delegation-title">
+<h2 id="delegation-title">S2 委托与事实播报时序</h2>
+<p>用 <code>session.start</code> 启用 <code>session.delegation.type="client"</code>，请求 v20 所需的 <code>query_evidence_v1</code>，并设置部署接受的 PCM 格式及采样率。v20 允许 16 kHz 或 24 kHz。应用读取 <code>session.started</code>，确认所需能力后再接收业务委托。Windows 网关只有在具备真实的原话证据来源、完成范围及话轮／原生调用绑定时才宣告此能力。保留原始用户转写和模型任务两份数据，再根据已核验绑定准入业务。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S2 委托时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S2 委托时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2"><code>session.start</code> → 网关　｜　应用 ← <code>session.started</code><small>协商客户端委托与输入证据</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>session.input_audio.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>网关另取 ASR 证据</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 释放 <code>delegate(task)</code><small>确认来源与话轮提交，记录原生 <code>call_id</code></small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>session.delegation.created</code><small>记录 <code>delegation.id</code>、任务与原始转写证据</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event business-event" role="cell" aria-colspan="4" style="grid-column:2 / 6">应用 → Mario 校验并执行 → 应用收到核验结果<small>原话、任务和技能参数分别保存</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">06</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>session.commentary.append</code><small>应用先确认结果适合自然复述，再用原 <code>delegation_id</code> 提交终态</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">07</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>session.commentary.appended</code><small>网关 ACK</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">08</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 → 原生调用关联与结果附着<small>用原生侧轨迹验证原 <code>call_id</code></small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">09</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← <code>session.output_audio.delta</code> ← Thinker 续答 · Talker · Code2Wav<small>核对首段包含业务事实的音频和设备实际播放</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 3</strong>　Path B 的一次普通事实问答。直接回应从第 03 步进入原生声音支路。要求逐字的结果按<a href="#output-policy">最终输出策略</a>选择播报。</span><button type="button" class="zoom" hidden>放大 S2 时序图</button></figcaption>
+</figure>
+<div class="note warning"><p><strong>ACK、原生附着和播放各自验收。</strong> 源码走查记录显示，网关可以在原生结果附着前发送 commentary ACK。使用原生侧日志、后续事实音频和播放器观测分别确认后三段。输出音频总字节数不足以判定播报是否使用 Mario 结果。</p></div>
+<h3>报文字段摘录</h3>
+<p class="sub">示例仅展示关联所需的字段。开始会话时补齐目标部署接受的 <code>session.audio.format</code> 等字段。仅在选择自然事实播报后，应用使用示例所示的 <code>session.commentary.append</code> 提交核验后的终态文本。</p>
+<div class="code-pair">
+  <div><strong>应用 → 网关 · 开启 S2</strong><pre><code>{
+  "type": "session.start",
+  "session": {
+    "delegation": {"type": "client"},
+    "query_evidence": "query_evidence_v1"
+  }
+}</code></pre></div>
+  <div><strong>应用 → 网关 · 回传终态</strong><pre><code>{
+  "type": "session.commentary.append",
+  "event_id": "fixture_result_01",
+  "delegation_id": "&lt;原 delegation.id&gt;",
+  "content": "虚构样车配置记录显示，后排座椅通风为选装。"
+}</code></pre></div>
+</div>
+<p>当前轮次的 <strong>原始 ASR 转写</strong>、<strong>Thinker 任务提案</strong>和<strong>实际技能参数</strong>分别记录。关联键按职责保存，包括会话 epoch、输入与话轮版本、<code>delegation_id</code>、原生 <code>call_id</code>、Mario 状态版本和操作键。校验状态与权限后才执行技能。</p>
+</section>
+
+<section id="backoffice" aria-labelledby="backoffice-title">
+<h2 id="backoffice-title">S1 开启 BackOffice 的调用时序</h2>
+<p>上游以 <code>SOPHON_LIVE_BACKEND</code> 配置后台模型。若在替代方案中保留此能力，由 Windows 网关集成并实测。S1 客户端继续用 <code>/v1/realtime</code> 传送音频。目标构建要分别确认实际注入的工具、网关是否消费原生调用，以及客户端能观察到哪些事件。内部消费的委托需要用网关、后台模型和原生引擎的关联日志确认。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S1 BackOffice 时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S1 BackOffice 开启时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">BackOffice／Mario 执行器</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → S1 会话与音频<small>记录网关的后台配置与有效工具</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 委托<small>绑定原话、话轮和调用标识</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">网关 → 配置的 BackOffice 模型 → Mario 受控技能执行器<small>后台模型是唯一规划者，Mario 校验脚本、会话状态和授权后才执行</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">网关 ← 受控执行结果和回执<small>核对当前话轮，按输出策略关联回原生调用</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← S1 音频 ← Tag 根据核验后的结果续答<small>分别验证结果附着、事实实播和独占放行</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 4</strong>　BackOffice 开启的候选集成。目标构建的内部事件以跟踪记录为准。</span><button type="button" class="zoom" hidden>放大 BackOffice 时序图</button></figcaption>
+</figure>
+<div class="note warning"><p><strong>每个业务任务只用一个规划者。</strong> 第三方案由 BackOffice 规划，Mario 保留权威状态、授权、脚本校验和技能执行。尚未接上这些控制的 stock BackOffice 只做隔离的只读 mock 诊断。正式验收还需要证明原话绑定及播报放行。</p></div>
+</section>
+
+<section id="output-policy" aria-labelledby="output-policy-title">
+<h2 id="output-policy-title">最终输出策略</h2>
+<p>应用根据已配置的场景规则和 Mario 权威结果，在提交可能触发播报的内容之前选定输出方式。网关和原生适配器执行音频放行控制，播放器停止过期代次。所有启用的场景都应验证这个控制点在首段相关音频变得可听之前生效。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="播报结果决策表"><table>
+<thead><tr><th scope="col">输入与结果状态</th><th scope="col">播报方式</th><th scope="col">放行条件</th></tr></thead>
+<tbody>
+<tr><th scope="row">已核验的普通事实</th><td>S1 BackOffice 关闭时使用原 <code>call_id</code> 回传 <code>function_call_output</code>，S2 使用原 <code>delegation_id</code> 回传 <code>session.commentary.append</code>。S1 BackOffice 开启时，验证网关内部回传与原调用的绑定。原生 Thinker 用核验结果自然复述，Talker 和 Code2Wav 从当前会话回传声音。</td><td>事实与当前输入、车型及会话版本一致，并可观察到原生附着和事实实播。</td></tr>
+<tr><th scope="row">关键价格、承诺或预约确认</th><td>通过已验证的同会话逐字控制，使用 Mario 批准的文本。先抑制与之竞争的普通生成，避免关键文本进入自然改写通道。</td><td>实际听到的内容与批准文本一致，只有一个语音输出所有者。关键数值、日期和承诺须有权威结果或回执。</td></tr>
+<tr><th scope="row">缺少结果、能力不可用或轮次过期</th><td>暂缓事实播报。在适用时用已验证的中性说明或澄清。可选 Path A 回退在安全会话边界沿用已存业务结果。</td><td>过期或无依据的事实零播报。保留已完成的业务及回执，切换播报方式不重复执行业务。</td></tr>
+</tbody></table></div>
+<div class="note warning"><p><strong>逐字控制单独验收。</strong> commentary 的 ACK 只证明网关接收。S1 可验证支持的 <code>response.create</code> / <code>response.say</code>，S2 的逐字控制需在选定部署实测，或以版本化扩展交付。同会话逐字能力待验证时，不能把含关键承诺的普通 commentary 回传作为逐字播报。</p></div>
+</section>
+
+<section id="turns" aria-labelledby="turns-title">
+<h2 id="turns-title">话轮与语音生成</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="音频与话轮运行状态"><table>
+<thead><tr><th scope="col">状态</th><th scope="col">客户端和 Live 网关</th><th scope="col">原生 Tag</th></tr></thead>
+<tbody>
+<tr><th scope="row">安静／等输入</th><td>持续送来的安静 PCM 会流向网关与引擎。参考实现约每 100 ms 检查一次，超过 300 ms 无客户端音频包后给原生引擎补 100 ms 零值音频。</td><td>补零直达适配器，供引擎累积静音。没有待决话轮或待回传任务时，安静输入保持监听。</td></tr>
+<tr><th scope="row">客户说话／短停顿</th><td>网关 VAD 和 ASR 跟踪输入并产出转写证据。旧参考实现的本地 VAD 使用 20 ms 窗口，默认语音起点证据 300 ms、静音停点 500 ms。</td><td>原生话轮检查独立运行。满足参考门槛时可先静默草拟回复，随后根据话轮检查决定是否释放。草拟与话轮确认各自记录。</td></tr>
+<tr><th scope="row">Sophon 回复／等业务结果</th><td>公开音频事件持续流向播放器，应用可异步等待 Mario。网关输出的静音与持续音频都要结合事实和播放记录判断。</td><td>Thinker 使用当前话轮和已附着结果生成回复文本。Talker 生成语音 token，Code2Wav 生成波形。业务结果和临时进度按各自通道处理。</td></tr>
+</tbody></table></div>
+<h3>参考 Tag 停顿检查</h3>
+<p>计时以引擎收到的静音为基准。上游参考实现可在至少 300 ms 语音和约 50 ms 静音后开始草拟，第一项话轮检查约在 200 ms 静音处。下图是旧指南追踪到的参考配置。部署联调应记录实际参数、分包和调度值。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="静音检查顺序，可横向滚动">
+    <div class="timeline">
+      <ol class="ticks" aria-label="静音检查时间与 finished 分数门槛">
+        <li><strong>0.20 s</strong><span>≥ 0.95</span></li><li><strong>0.35 s</strong><span>≥ 0.85</span></li><li><strong>0.50 s</strong><span>≥ 0.70</span></li><li><strong>0.80 s</strong><span>≥ 0.50</span></li><li><strong>1.30 s</strong><span>≥ 0.35</span></li><li><strong>2.00 s</strong><span>≥ 0.25 · 可触发兜底</span></li>
+      </ol>
+      <p>门槛用于判断话轮完成。2.0 s 兜底适用于当前仍待决的话轮，释放后清理或推进该话轮。客户持续安静时保持监听。</p>
+    </div>
+  </div>
+  <figcaption><span><strong>图 5</strong>　静音检查顺序。横向间距表示检查顺序，时间以各节点标签为准。</span><button type="button" class="zoom" hidden>放大话轮图</button></figcaption>
+</figure>
+<p class="sub">如果客户端另外实现每 300 ms 发送一帧静音，它属于客户端发包策略。网关补零依据的是客户端音频包间隔。Tag 话轮检查依据原生引擎收到并累计的输入，500 ms 网关停点与 200 ms 原生检查点各自独立。</p>
+</section>
+
+<section id="interruption" aria-labelledby="interruption-title">
+<h2 id="interruption-title">打断、修正与重试</h2>
+<p>把业务执行和语音释放分开跟踪。打断发生后播放器应停止旧代次的本地排队音频。引擎在满足打断条件时切换输出代次并丢弃过期生成。对下一话轮，Mario 依据实际会话与业务状态重新校验，语音侧按当前音频所有权和输入版本决定能否继续。</p>
+<div class="pair">
+  <div class="card"><h3>客户修正车型或配置</h3><p>推进相关版本，阻止过期结果附着或播报。保留已完成业务的回执。新的有效业务请求经授权后取得新操作键。</p></div>
+  <div class="card"><h3>客户简短附和或暂停</h3><p>话轮控制区分插话、附和和继续说话。仍有效的待决查询可以保留，待输出合适时重新校验，再释放续答。</p></div>
+</div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="错误与状态处理"><table>
+<thead><tr><th scope="col">情形</th><th scope="col">处理方式</th><th scope="col">验收观察</th></tr></thead>
+<tbody>
+<tr><th scope="row">结果 ACK 丢失</th><td>按已验证的重试约定关联原操作和原参数，优先查询或重用终态。终态结果占用原生调用的结果槽。</td><td>同一逻辑操作最多一条业务效果，且可确认音频仍与原输入相关。</td></tr>
+<tr><th scope="row">执行前收到重复或冲突请求</th><td>重复请求按已记录身份去重，冲突参数和跨会话委托拒绝。新话轮的同一句话仍可形成独立输入。</td><td>重复输入只准入一次，冲突请求零次执行。</td></tr>
+<tr><th scope="row">已提交业务后发生 barge-in</th><td>立即停止过期音频。业务取消以权威回执为准。外部写入结果不确定时按原操作键核对，未能核对则保留“结果未知”。</td><td>已完成效果能查回执。设备记录实际播出的前缀或样本区间。</td></tr>
+<tr><th scope="row">收到进度与终态两类内容</th><td>进度先保留在应用侧。专用进度机制通过回放后再启用，终态使用 <code>session.commentary.append</code> 回到原委托。</td><td>终态成功附着，且只播报当前有效事实。</td></tr>
+</tbody></table></div>
+<p class="sub">处理打断时同时执行<a href="#output-policy">最终输出策略</a>。业务回执保留，过期输出停止释放。</p>
+</section>
+
+<section id="replay" aria-labelledby="replay-title">
+<h2 id="replay-title">离线回放与视频</h2>
+<div class="pair">
+  <div class="card"><h3>模型 HTTP 回放</h3><p>参考入口为 <code>POST /v1/chat/completions</code>。用固定音频、原始转写、参考委托、已核验结果与期望发声内容对照错误来源。保存模型、适配器、工具配置和样本标识，供 T1 对照及 T2 训练评估复用。实时会话的附着、打断和设备播放在 S2 实时联调中分别核验。</p></div>
+  <div class="card"><h3>视频和图像证据</h3><p>在通过验证的接入路径上，将选定帧和时间戳绑定当前会话与话轮，送入支持图像的原生模型。图像描述或指代信息可随任务作为补充证据，Mario 根据已确认车型与授权处理业务。启用前实测帧是否到达模型，以及支持范围、同意、失效时间与纠错。</p></div>
+</div>
+<p>车型知识检索放在 Mario 的车辆技能中，按车型、年款、配置、市场与资料版本匹配。T1 对比 stock B 与 A，逐项衡量工具提示、状态视图、上下文和 RAG。T2 只有在残留问题通过已核验输入与结果定位后，才评估 Tag 回复 LoRA，保留话轮、声音和业务执行边界。</p>
+</section>
+
+<section id="acceptance" aria-labelledby="acceptance-title">
+<h2 id="acceptance-title">T0 联调、对照与验收</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="S1 S2 当前验证边界"><table>
+<thead><tr><th scope="col">测试</th><th scope="col">已观察</th><th scope="col">待验收</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows 离线合成测试</th><td>两种适配器都通过合成对端和 HTTP mock 的闭环。报告计有 31 项 S1 和 24 项 S2 聚焦测试通过。</td><td>真实模型发出调用、返回结果接入和设备播放。</td></tr>
+<tr><th scope="row">真实 S1 · BackOffice 关闭</th><td>用户报告可连接本地 32B Tag。早先的实测收发了音频，完成的 <code>mario_request</code> 为零。</td><td>用引擎日志固定实际 checkpoint；验收自然工具调用、一次 Mario 执行和事实播报。</td></tr>
+<tr><th scope="row">S1 · BackOffice 开启</th><td>上游文档说明此配置。目标本地构建尚无实测记录。</td><td>核实有效工具、后台规划与工具调用、原话绑定、结果回传和事实播报。</td></tr>
+<tr><th scope="row">真实 S2</th><td>已建立会话并收到客户端委托模式回显。<code>session.started</code> 未回显 <code>query_evidence_v1</code>，客户端在发送音频前停止。此前 v29 在同一握手点受阻。</td><td>定位实际网关实例与构建，确认能力后验证委托、Mario 回调和播报。当前没有进入模型委托测试。</td></tr>
+</tbody></table></div>
+<p>目标替代链路尚未联调。此前从 Windows 连接真实 Mario 未成功。真实 harness 验收单独记录。对外协议别名 <code>gpt-live-1</code> 与实际权重由不同边界提供证据。</p>
+<h3 id="route-comparison">同一 32B Tag 上的三方案对照</h3>
+<p>三组使用相同的音频、车型上下文、网关构建、Tag 插件、32B Tag checkpoint、声音和只读 mock 事实。先核实客户端使用 Windows 的 S1/S2 监听，Windows 上游使用已验证的原生引擎和工具桥。固定 Mario 规划与执行，再对照 S1 关闭 BackOffice 和 S2 的协议差异。再固定 S1 协议，开启 BackOffice，记录后台 checkpoint、规划次数和额外延迟。每次开新会话，普通复述和逐字控制分开测试。记录尝试数、准入数与阻塞阶段。</p>
+<ol class="check">
+<li><strong>固定目标构建并检查证据。</strong> S1 关闭 BackOffice 时核对原话、已提交话轮和函数调用绑定。S2 核对 <code>session.started</code> 是否确认所需能力。S1 开启 BackOffice 时核对网关向后台传递的原话和调用身份，追踪工具实际由谁执行。T0 同时保留 Path A 的正确性对照与回退。</li>
+<li><strong>输入一条明确的虚构车型问题。</strong> 例如“请查询虚构样车 A 的星河版，后排座椅通风属于标配、选装还是没有？”口头输入保持车型与配置明确。把“选装”这一已知答案留在标明为 mock 的结果里。Windows 网关内的业务角色负责执行和回写，测试客户端记录相关事件。</li>
+<li><strong>记录发布和执行。</strong> 记录 S1 <code>call_id</code> 或 S2 <code>delegation_id</code>、输入证据版本和原生来源。确认自然产生的调用驱动一次 mock 执行。合成事件用于离线测试。</li>
+<li><strong>记录结果与声音。</strong> 用原调用或委托 ID 发送终态。分别记录网关确认或对应接收事件、原生附着、正确事实的后续音频和设备实播。缺失记录标为“未验证”。首音与首事实音从最后一段用户语音结束计时，分别报告 p50、p95 和样本数。</li>
+<li><strong>验收场景和音频放行。</strong> 重放普通闲聊、业务委托、漏委托、跨会话结果和客户修正。验证无业务闲聊零调用，漏委托零无依据事实播报。分别增加同会话逐字场景，并让普通草拟音频与关键结果竞争。核对设备只播出已批准文本，同时统计漏调用、误调用、Mario 与 BackOffice 的规划次数及后台超时。</li>
+<li><strong>验证不可用和重试。</strong> 当逐字控制不可用时，检查暂缓或安全边界回退。保留已验证业务回执，重复结果或播报切换不重复执行业务。另行验证真实 Mario harness 的脚本、状态、技能和回执。</li>
+</ol>
+<div class="table-scroll" tabindex="0" role="region" aria-label="委托失败定位表"><table>
+<thead><tr><th scope="col">最后看到的证据</th><th scope="col">优先定位</th></tr></thead>
+<tbody>
+<tr><th scope="row">S2 能力未回显，尚未发送音频</th><td>查处理会话的实际网关实例、加载构建和请求字段解析。</td></tr>
+<tr><th scope="row">有音频或转写，缺公开调用事件</th><td>核对实际端点和有效工具配置，依次查看 Thinker 提案、原生释放、网关发布。</td></tr>
+<tr><th scope="row">有函数完成或委托事件，mock 未调用</th><td>查客户端事件解析、去重、当前轮次绑定与准入拒绝原因。</td></tr>
+<tr><th scope="row">有 commentary ACK，缺原生附着</th><td>查 <code>delegation_id</code> 到 <code>call_id</code> 的关联、原生桥、结果槽和当前输出代次。</td></tr>
+<tr><th scope="row">有附着，缺实际事实播报</th><td>查 Thinker 续答、当前语音所有权、Talker、Code2Wav、输出释放与播放器。保留首音和首事实实播两个指标。</td></tr>
+</tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="三种方案的建议与采用条件"><table>
+<thead><tr><th scope="col">候选</th><th scope="col">本项目建议</th><th scope="col">采用条件</th></tr></thead>
+<tbody>
+<tr><th scope="row">S1 · BackOffice 关闭</th><td><strong>当前优先。</strong> 已在公开中继中验证音频交换。取得真实原生绑定后，在 Windows 替代拓扑上优先验证一条只读闭环。</td><td>原话与调用绑定，工具只执行一次，核验事实确实由设备播出。</td></tr>
+<tr><th scope="row">S2 · 客户端委托</th><td><strong>长期优先候选。</strong> 原生任务委托贴合 Mario 的脚本和状态分工。</td><td>Windows 网关提供并绑定真实 <code>query_evidence_v1</code>，用同一录音与事实跑通原生委托、回传和播报。</td></tr>
+<tr><th scope="row">S1 · BackOffice 开启</th><td><strong>第三组隔离实验。</strong> 评估由网关后台模型规划能否改善指定工作流。</td><td>量化成功率、首事实播报延迟与额外推理。保持单一业务规划者，且符合 Mario 的状态、授权、执行和播报控制。</td></tr>
+</tbody></table></div>
+<p class="sub">当前建议依据已观察到的联调阶段。三组仍需完成同条件测试，才能报告实测结果。</p>
+<h3 id="production-gate">选择一个已验收的生产入口</h3>
+<p>在目标部署完成真实 Mario 执行、核验结果回传、事实播放、打断和重放验证后，再为覆盖的工作流选择一个公开入口。S1 关闭 BackOffice 后，可在原话绑定和完整链路通过时承接初期发布。S2 在能力确认、完整链路和输出策略验收通过且对照结果支持时，优先用于原生委托。S1 开启 BackOffice 只有在收益可量化且通过业务、音频验收后，才纳入相应工作流。关键工作流须通过同会话逐字与独占播放，或采用独立验收的 Path A 安全回退。</p>
+</section>
+
+<section id="sources" aria-labelledby="sources-title">
+<h2 id="sources-title">依据与适用范围</h2>
+<p>本页配套 v20 T0–T2 升级计划。公开项目说明用于对照事件与端点，旧指南用于参考 Tag 话轮参数和图表结构。真实部署能力以选定构建、运行事件和实际声学输出为准。</p>
+<ul class="source-list">
+  <li><a href="Sophon_Mario_Integration_Plan_v20_T0-T2.html">Sophon × Mario v20 升级计划</a> · 第 2–5 节的所有权、回传与执行约定，第 9–11 节的 T0–T2 验收。两个文件放在同一目录时可直接打开配套文档。</li>
+  <li><a href="https://chatgpt.com/library?file_id=libfile_fde3_f-24553d1757fc8191b931c735772ec928_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Sophon-Realtime protocol study guide v2</a> · 旧版模块图、VAD、话轮、打断和回放。</li>
+  <li><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md#protocol-coverage">Sophon Live · 公开事件覆盖</a> · 对外 S1 与 S2 事件、模型接入、可选 BackOffice 和音频输出。</li>
+  <li><a href="https://developers.openai.com/api/docs/guides/live-delegation">GPT-Live · Delegation and tools</a> · 客户端委托与 <code>session.commentary.append</code> 字段参考。</li>
+</ul>
+<a class="final" href="#main">返回顶部 ↑</a>
+</section>
+</main>
+</div>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="viewer-head"><strong id="viewer-title">协议图</strong><form method="dialog"><button>关闭</button></form></div>
+  <div class="viewer-body" tabindex="0" role="region" aria-label="放大图，可横向滚动"></div>
+</dialog>
+<script>
+  const viewer = document.querySelector('#viewer');
+  if (typeof viewer.showModal === 'function') {
+    const viewerBody = viewer.querySelector('.viewer-body');
+    for (const button of document.querySelectorAll('.zoom')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const figure = button.closest('figure');
+        viewer.querySelector('#viewer-title').textContent = figure.querySelector('figcaption span').textContent.trim();
+        viewerBody.replaceChildren(figure.querySelector('.visual').firstElementChild.cloneNode(true));
+        viewer.showModal();
+      });
+    }
+    viewer.addEventListener('close', () => viewerBody.replaceChildren());
+  }
+  const links = [...document.querySelectorAll('nav a')];
+  function markSection() {
+    for (const link of links) {
+      if (location.hash && link.hash === location.hash) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  window.addEventListener('hashchange', markSection);
+  markSection();
+</script>
+</body>
+</html>

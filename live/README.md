@@ -801,3 +801,265 @@ output directory for retaining sanitized subprocess readiness/result/closure
 receipts; default tests clean their own temporary fixtures. This diagnostic
 neither proves deployment model/build identity, native semantic commit,
 production business authorization nor audible playback.
+
+### Explicit S2 Live transport diagnostic (HTMLv18)
+
+`mario_s2_process.py` is a separate, explicit **Live** entrypoint. It does not
+change the S1 default, `mario_request` function, Realtime CLI, or business gates.
+It reuses the v30 owned listener, ModelClient, strict reply parser and cleanup.
+Default invocation and `--help` are offline. Starting `--serve` creates only a
+loopback control listener; its one valid `POST /run` opens one upstream session.
+Do not run it against a deployment without the parent's separately authorized
+fresh-session scope. Source upload or these tests do not grant that scope.
+
+The private JSON config has required `live_url` and `fixture_wav`, plus
+`fixture_receipt` for stock-voice audio. Resolve `live_url` from the selected
+user-local `Sophon/sophon-deployment-session.json` **live_ws_url** binding, not
+from the test-host or a Realtime URL. Its path must be `/v1/live/sessions`.
+No connection values belong in this checkout. Optional config fields are:
+
+| Field | Default / constraint |
+| --- | --- |
+| `protocol` | `live` only |
+| `mario_mode` | `mock` only; no real Mario GET/POST or fallback |
+| `mario_model` | fixed `s2-fixture-mock` |
+| `mario_base_url` | fixed unused `http://127.0.0.1:1/v1`; an ephemeral owned HTTP mock listener replaces it |
+| `nonsensitive_test` | `true` required |
+| `insecure_test_tls` | `false`; selected-development connection-local policy may set `true`, with identity UNVERIFIED |
+| `test_loopback` | `false`; `true` permits only literal loopback `ws` Live peers, never remote silence |
+| `lease_s` / `session_s` | 180 / 120 maximum; lease must exceed session+5 |
+| `tail_s` / `post_wait_s` / `model_timeout_s` | 5 / 35 / 30; maxima 10 / 40 / 30 |
+
+Unknown config fields are rejected. All config, WAV, receipt and output paths
+must be private, outside the checkout and free of symlinks/junctions. The
+output directory must not already exist. The checked-in source contract is
+fixed to `fixtures/s2_vehicle_transport_v18.json` and its SHA256; changing it
+requires an intentional code/test pin update, not a caller-supplied override.
+The front instructions contain confirmed fictional identity/context and
+non-forcing diagnostic lookup instructions, **not** the mock answer or fact.
+
+The stock-voice receipt schema is `sophon-s2-owned-fixture-v18`, with
+`owner="html-v18-windows-s2"`, `nonsensitive=true`, `contract_sha256` equal to
+the pinned source bytes, and `utterance_sha256` equal to SHA256 of the source
+question's UTF-8 bytes. `origin` must contain
+`method="Windows System.Speech stock voice"`, a nonblank installed `voice`,
+`cloud=false`, and `human_recording=false`. `audio` must exactly match
+`replay.load_wav(...).info`, binding WAV/PCM hashes, bytes, samples, rate,
+channels, sample width and duration. Only mono24k PCM16 WAV <=15s is admitted.
+The receipt asserts owned provenance; the helper cannot acoustically prove
+what the stock voice said. Intended fixture text is never substituted for ASR.
+The existing pinned100ms silence exception remains **loopback-only** and does
+not weaken the S1 audio pins or business admission.
+
+```powershell
+# $testPython is the exact windows-test venv executable from the private binding.
+# $privateS2Config contains the fields above; $newPrivateS2Out must not exist.
+& $testPython -I live/mario_s2_process.py --help
+& $testPython -I live/mario_s2_process.py --serve --config $privateS2Config --out $newPrivateS2Out
+```
+
+Control semantics and files remain `ready.json`, `claim.json`, `result.json`
+and `closed.json`, under schema `sophon-s2-model-diagnostic-v18`. Origin headers
+are rejected, invalid bodies return400, and a second claimed run returns409.
+Exit0 proves listener lifecycle only; inspect the **private** result. The local
+control response also contains that private result: do not dump it to ordinary
+stdout or paste it wholesale into reports. It intentionally retains bounded
+`observed_asr` and `observed_tasks` (with validation dispositions), distinct
+validated `original_asr` / `proposed_task`, hashes and source clocks. No PCM,
+credentials, remote URLs or arbitrary raw payloads are logged.
+
+S2 sends `session.start` and requires matching `session.started`, active Live
+session, audio/delegation/model/store and `query_evidence_v1` capability **before
+any PCM**. Input is monotonic-paced `session.input_audio.append`. Genuine
+`session.delegation.created` is validated by the existing QueryEvidence
+version/session/clock/delta/completion/snapshot/horizon/hash implementation.
+ASR is not the delegated task; timestamps and `offset_ms` are not semantic
+commit. Missing capability/query evidence fails closed. Identical delegations
+are deduplicated; conflicts, new ASR, cancellation and disconnect fence replies
+while the receiver continues during the single real local HTTP mock POST.
+A validated empty completion from a new source wholly after both the bound query
+horizon and the exact fixture PCM end is recorded as zero-tail evidence without
+invalidating the reserved query. This diagnostic-only exception requires all
+input/frame/ASR coordinates to be outside the bound snapshot; it does not exempt
+new transcript text, changed bound sources, failed ASR, or input inside the fixture.
+
+There is exactly one final `session.commentary.append`, containing only
+`type`, the **original public** `delegation_id`, strict validated reply
+`content`, and unique `event_id`. No progress messages, invented terminal flag,
+Realtime function output or response-create event is sent. A matching
+`session.commentary.appended.client_event_id` records **gateway ACK only**:
+source sends that ACK before delegation lookup/native attachment. Native
+attachment remains UNVERIFIED. Subsequent fact-bearing transcript observation
+is separately recorded only after that matched ACK and a conservative affirmative
+fixture statement; merely repeating optional/standard choices or expressing
+uncertainty is not accepted as the known fact. Audio delivery never proves
+device playback. `observed-mock-roundtrip` is diagnostic, not full T0 or
+remote business success. No public delegation leaves native proposal generation
+unknown; it does not establish that the Thinker made no proposal.
+
+Private evidence includes a bounded, redacted incoming/outgoing raw-type timeline
+captured before selection (including unknown types), monotonic elapsed times,
+public IDs, source clocks/timestamps, filter dispositions, handshake/contract
+hashes, `last_public_event` and `first_unverified_boundary`. Actual selected
+handshake fields are retained even when negotiation fails, without filling a
+missing capability from the request. Bounded original ASR, proposed task and
+post-ACK answer transcript remain separate private evidence. Local-inspected
+native-tool shape is not deployment identity proof. Bounds are4096 total
+events,3MiB metadata,32MiB delivered audio, session<=120s, open15s, close5s,
+lease<=180s; no retry or redirect is automatic.
+
+```powershell
+& $testPython -I -m py_compile live/mario_model_process.py live/mario_s2_process.py live/tests/test_mario_s2_process.py
+& $testPython -I -m unittest discover -s live/tests -p 'test_mario_*process.py' -v
+```
+
+These focused tests preserve31 S1 tests and exercise S2 selection, actual local
+HTTP/WebSocket peers, malformed/false ACKs, stale query/conflict/cancellation,
+receipt/path/resource bounds and twice-run Windows subprocess smoke. Optional
+`SOPHON_S2_TEST_EVIDENCE` retains subprocess receipts in an existing private
+directory. They do not contact real endpoints, load models or establish actual
+ASR, native attachment, playback, deployment identity or full Mario behavior.
+
+### Separate Windows diagnostic client and application gateway (S1 + S2)
+
+`mario_diagnostic_gateway.py` and `mario_diagnostic_client.py` are independent
+CLI processes. They reuse the diagnostic engines above; they do **not** use or
+replace `mario_gateway.py`, start an inference service, or port the Mario engine.
+Defaults and `--help` are offline. The gateway alone owns the actual ephemeral
+`127.0.0.1` HTTP mock and the sole upstream WebSocket. The client owns no model
+connection, tool dispatch, function output, response-create or commentary logic.
+No availability GET or real Mario POST is permitted: `mario_mode="mock"` is
+required, not an auto-fallback choice. Strict reply parsing still requires
+`actions=[]`. Source/local synthetic success is not deployed success.
+
+| Selection | Frontend route | Upstream protocol/route | Gateway-only completion |
+| --- | --- | --- | --- |
+| `--protocol s1` | `/v1/realtime` | Realtime `/v1/realtime` | Original `call_id` function output and exact metadata-correlated continuation |
+| `--protocol s2` | `/v1/live/sessions` | Live `/v1/live/sessions` | Original public `delegation_id` commentary, matched `client_event_id` ACK |
+
+There is no URL-based protocol translation or fallback. The local frontend is
+an explicitly diagnostic framing protocol, **not** a production Realtime/Live
+client API. S2 still requires actual `query_evidence_v1` capability echo before
+PCM and the existing real QueryEvidence validator before dispatch. No public
+ASR, delegation, commit, capability or tool event is invented. S1 original
+recognized ASR is not replaced by the proposed task. Native attachment, semantic
+commit and playback remain UNVERIFIED for both paths.
+
+#### Private inputs and explicit launch
+
+Reuse the existing S1 v30 or S2 v18 JSON config described above. Unknown fields
+remain errors. Both gateway and client load and validate the same approved WAV
+and existing receipt/pins. S1 does **not** accept the S2 stock-voice fixture by
+merely changing its config: supply its existing v30-approved fixture/receipt.
+S2 uses its unchanged v18 owned stock-voice receipt. The sole synthetic shortcut
+is the already pinned100ms silence with explicit `test_loopback=true`; it never
+permits silence to a remote endpoint. No arbitrary PCM, microphone, file upload,
+model URL, or caller-generated tool event is accepted through the frontend.
+
+Only the gateway additionally requires `--deployment-session` for a nonloopback
+upstream. This is the private selected `sophon-deployment-session.json`; its
+`role` and exact `realtime_ws_url` or `live_ws_url` must match the config.
+Connection-local `insecure_test_tls=true` is limited to the selected nonsensitive,
+credential-free development target and reports identity **UNVERIFIED**. This is
+not global trust modification, production/SSH authority, or session-budget
+renewal. Explicit `test_loopback=true` instead permits only literal loopback
+`ws` and is mutually exclusive with unverified TLS.
+
+In two Windows terminals, with absolute private paths and the exact
+`venv_python` from `%LOCALAPPDATA%/Sophon/python-test-session.json`, run the
+following commands. `$gatewayOut` and `$clientOut` must be **different new**
+private directories outside the checkout. Start the client only after
+`$gatewayOut/ready.json` exists. For S2, change **both** protocol arguments to
+`s2` and supply the S2 config; do not change a URL alone. Gateway startup itself
+opens no upstream; claiming its one frontend WebSocket starts the bounded run.
+
+```powershell
+# Terminal A; $repo is the absolute trusted checkout path.
+& $testPython -I "$repo/live/mario_diagnostic_gateway.py" --serve --protocol s1 --config $privateConfig --deployment-session $privateDeploymentBinding --out $gatewayOut
+# Terminal B; this process connects only to the gateway ready.json literal loopback address.
+& $testPython -I "$repo/live/mario_diagnostic_client.py" --connect --protocol s1 --config $privateConfig --ready "$gatewayOut/ready.json" --out $clientOut
+```
+
+Omit `--deployment-session` only for explicitly synthetic-loopback tests. No
+runtime request is authorized by these example commands alone. Existing actual
+session authorization/budgets remain the caller's responsibility. Do not retry
+a missing deployed S2 capability by inventing an echo or bypassing the gate.
+
+#### Local message and evidence contracts
+
+Schema is `sophon-dual-path-diagnostic-v1`. The gateway binds `127.0.0.1`, port0,
+one explicit route, at most one frontend/one upstream. Origin, Authorization,
+Cookie and query strings are rejected; wrong routes are404, repeated frontend
+claims409. The literal-loopback client is **not authenticated** against other
+local processes; keep it a bounded diagnostic, not a general gateway.
+
+1. Gateway -> client text `diagnostic.event` contains an `event` summary of an
+   actual incoming/outgoing type, public IDs, available timestamps, elapsed time
+   and pre-selection disposition. It contains no PCM, tool payload or transcript.
+2. Only after actual validated upstream handshake, gateway -> client text
+   `diagnostic.ready` contains `protocol`, `fixture` (exact WAV/PCM metadata),
+   `tail_chunks`, `handshake_validated=true`, `gateway_pid` and `identity`.
+   The client checks these against its own validated input and ready receipt.
+3. Client -> gateway binary frames are the exact WAV PCM in ordered chunks of
+   at most4800bytes (100ms, mono24k PCM16LE), then exactly
+   `int(tail_s*10)`4800byte zero frames. Both ends pace input; the engine also
+   independently checks the optional input stream against the configured bytes.
+   Pre-handshake, modified, truncated, extra or reordered PCM fails closed.
+4. After every expected frame, client -> gateway text
+   `{"type":"diagnostic.eof"}` is mandatory and accepted once. No other client
+   text events are supported. EOF does not invent an upstream commit event.
+5. Gateway -> client text `diagnostic.result` contains `protocol`, `status`,
+   `error`, `gateway_pid`, `diagnostic_only=true`. Private recognized ASR/tasks
+   are **not** returned in this public diagnostic envelope. The socket closes.
+
+Gateway artifacts are `ready.json` (actual executing `pid`, `parent_pid`, host,
+port, route, protocol, lease, zero startup upstreams), `claim.json`, private
+`result.json`, and `closed.json`. Its own unchanged ready receipt is removed
+on closure. Client artifacts are `started.json`, `gateway-ready.json` (snapshot),
+private `result.json`, `closed.json`. On Windows a venv redirector launcher PID
+may differ from executing Python PID: verify ready/started **and their parent
+PIDs**, not just the OS launcher handle. Neither process spawns services or
+other child workers. The parent that starts the two CLIs owns their OS handles.
+
+The gateway private result retains the engine's actual outcome/counters/cleanup,
+bounded raw-type `transport_timeline`, `observed_handshakes` even on rejection,
+separate `recognized_synthetic_transcripts` and `proposed_tasks`, S1
+`continuation_metadata` and `returned_continuation_metadata`. S2 additionally
+retains its existing validated query/source/clock timeline and actual handshake.
+Incoming observation happens before engine selection/output-audio filtering;
+unknown/rejected types are not silently hidden. Client results retain event
+summaries, sent-byte/EOF counters, `tool_dispatches=0`, actual PIDs and cleanup.
+Do not paste private transcript-bearing results into ordinary reports.
+
+Gateway exit0 means listener lifecycle only; read its private result. Client
+exit0 requires `completed-mock` (S1) or `observed-mock-roundtrip` (S2); incomplete,
+rejected or transport-failed runs exit1. Argument errors exit2 and interruption
+exits130. Neither success status proves deployed model identity, business
+admission, native attachment, semantic commit, full-duplex quality or playback.
+
+Existing config bounds remain session<=120s, lease<=180s with session+5<lease,
+open15/close5, tail<=10s and bounded post-wait. The idle lease closes an unclaimed
+listener without opening any upstream. Disconnect, cancellation, invalid PCM,
+transport failure and session timeout cancel/fence the owning engine and await
+its mock HTTP/listener/WebSocket cleanup. Additional bounded cleanup waits may
+follow the lease. Metadata is bounded to3MiB/4096timeline entries and upstream
+output PCM to32MiB; no PCM/credentials/URLs are written to diagnostic timelines.
+
+Focused offline verification (no inference, installs or deployed endpoints)
+
+```powershell
+& $testPython -I -m py_compile "$repo/live/mario_model_process.py" "$repo/live/mario_s2_process.py" "$repo/live/mario_diagnostic_gateway.py" "$repo/live/mario_diagnostic_client.py" "$repo/live/tests/test_mario_diagnostic_transport.py"
+& $testPython -I -m unittest discover -s "$repo/live/tests" -p test_mario_model_process.py -v
+& $testPython -I -m unittest discover -s "$repo/live/tests" -p test_mario_s2_process.py -v
+& $testPython -I -m unittest discover -s "$repo/live/tests" -p test_mario_diagnostic_transport.py -v
+```
+
+The new transport tests use real local manifest/receipt/PCM selection, diagnostic
+coordinators, HTTP mock and loopback WebSockets. Only delayed HTTP transport is
+substituted for cancellation checks. Independent subprocess smokes run twice per
+protocol and verify actual executing Windows PIDs, launcher-parent relations,
+original IDs, one mock POST, EOF, exited processes and closed listeners. Set
+`SOPHON_DUAL_PATH_TEST_EVIDENCE` to an existing private directory to retain their
+configs/logs/ready snapshots/results and `process-evidence.json`; otherwise they
+use temporary directories. These are explicitly **synthetic-upstream** runs,
+never actual deployed generation/ASR or remote activation evidence.

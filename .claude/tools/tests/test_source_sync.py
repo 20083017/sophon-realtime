@@ -65,7 +65,8 @@ class SyncTests(unittest.TestCase):
         selected = {"app.py": 0o644}
         self.write("app.py")
         for path in (".claude/agents/x.md", ".CLAUDE/secret", "CLAUDE.md",
-                     "AGENTS.md", ".worktree-policy.yaml"):
+                     "AGENTS.md", ".worktree-policy.yaml", "doc/README.md",
+                     "doc/nested/guide.md", "book/chapter.md", "BOOK/nested/page.md"):
             self.write(path)
             selected[path] = 0o644
         manifest = self.preview(selected)
@@ -79,6 +80,8 @@ class SyncTests(unittest.TestCase):
             ".CLAUDE\\rules\\x.md": 0o644, "agents.MD": 0o644,
             "flash/examples/hello.wav": 0o644})
         self.assertEqual([e["path"] for e in entries], ["flash/examples/hello.wav"])
+        self.assertFalse(self.s.is_excluded("package/doc/guide.md"))
+        self.assertFalse(self.s.is_excluded("package/book/chapter.md"))
 
     def test_private_generated_and_model_content_excluded(self):
         self.write("app.py")

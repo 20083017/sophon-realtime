@@ -554,6 +554,10 @@ class MarioLiveClient:
                 interrupted = True
                 continue
             if not done:
+                # Event-loop timers may wake early at the platform clock resolution.
+                # An empty wait result alone does not establish deadline expiry.
+                if asyncio.get_running_loop().time() < deadline:
+                    continue
                 if interrupted:
                     raise asyncio.CancelledError
                 raise TimeoutError('Mario client cleanup is still pending after its drain budget.')

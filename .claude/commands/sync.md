@@ -14,8 +14,8 @@ Optional user instructions:
 
 $ARGUMENTS
 
-Always exclude repository-root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`
-and `CLAUDE.md`, even when explicitly selected. Use the source-sync helper for
+Always exclude repository-root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`,
+`CLAUDE.md`, `doc/` and `book/`, even when explicitly selected. Use the source-sync helper for
 preview, transfer and verification; never whole-tree copy or mirror/delete.
 Reconcile unexpected remote differences. Upload does not install dependencies,
 download models, start/restart services or modify Mario. This command does not

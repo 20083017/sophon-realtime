@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophon × Mario · Integration plan v21</title>
+<style>
+  :root { color-scheme:light; --ink:#17372e; --muted:#4b625b; --line:#cad8d0; --paper:#fcfcf8 }
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--ink); background:var(--paper); font:17px/1.65 "Segoe UI",Arial,sans-serif }
+  main { max-width:930px; margin:auto; padding:50px 30px 70px }
+  header { border-bottom:2px solid var(--ink); padding-bottom:24px }
+  .meta { color:var(--muted); font-size:14px; letter-spacing:.025em }
+  h1,h2 { font-family:Georgia,"Times New Roman",serif; font-weight:500; line-height:1.2 }
+  h1 { margin:10px 0 16px; font-size:clamp(2.1rem,5vw,3.2rem) }
+  h2 { margin:0 0 14px; font-size:1.65rem }
+  section { padding:28px 0; border-bottom:1px solid var(--line) }
+  p { margin:0 0 12px }
+  p:last-child { margin-bottom:0 }
+  strong { font-weight:650 }
+  code { font:.9em/1.5 Consolas,monospace; overflow-wrap:anywhere }
+  @media(max-width:600px) { main { padding:28px 20px 45px } body { font-size:16px } section { padding:24px 0 } h2 { font-size:1.45rem } }
+  @media print { @page { size:A4; margin:17mm } main { max-width:none; padding:0 } body { font-size:10.5pt; line-height:1.45; background:white } h1 { font-size:24pt } h2 { font-size:15pt; break-after:avoid } section { padding:17px 0 } p { orphans:3; widows:3 } header { break-inside:avoid } }
+
+  figure { margin:22px 0; padding:16px; border:1px solid var(--line); border-radius:10px; background:#fff }
+  figcaption { margin-top:12px; font-size:.9rem; color:var(--muted); line-height:1.5 }
+  .diagram-scroll,.table-scroll { overflow-x:auto }
+  .diagram-scroll:focus-visible,.table-scroll:focus-visible { outline:2px solid #14634e; outline-offset:3px }
+  .design-figure svg { display:block; width:100%; height:auto; min-width:760px }
+  .design-figure .node { fill:#edf4f0; stroke:#70998b; stroke-width:1.3 }
+  .design-figure .app-node { fill:#e8f0f7; stroke:#7799b5; stroke-width:1.3 }
+  .design-figure .client-node { fill:#e8f0f7; stroke:#7799b5; stroke-width:1.3 }
+  .design-figure .store-node { fill:#f5f0e3; stroke:#ad9360; stroke-width:1.3 }
+  .design-figure .warn-node { fill:#fff0e7; stroke:#b18564; stroke-width:1.3 }
+  .design-figure .note-node { fill:#fff; stroke:#b8c9c1; stroke-width:1 }
+  .design-figure .group { fill:#f7faf8; stroke:#70998b; stroke-width:1.3 }
+  .design-figure .label,.design-figure .small,.design-figure .heading { fill:#17372e; font-family:"Segoe UI",Arial,sans-serif; font-size:16px }
+  .design-figure .small { font-size:14px }
+  .design-figure .heading { font-size:17px; font-weight:650 }
+  .design-figure .flow { fill:none; stroke:#426a60; stroke-width:1.7 }
+  .design-figure .proposed { stroke:#9c651e; stroke-dasharray:7 4 }
+  .design-figure .lifeline { stroke:#c9d6cf; stroke-width:1; stroke-dasharray:4 5 }
+  table { width:100%; min-width:660px; border-collapse:collapse; font-size:.91rem; line-height:1.5; margin:20px 0 }
+  caption { text-align:left; font-weight:650; font-size:1rem; padding-bottom:10px }
+  th,td { padding:11px; vertical-align:top; text-align:left; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+  thead { background:#e8f0eb }
+  th[scope="row"] { width:21%; font-weight:650 }
+  @media print { figure { padding:8px; break-inside:avoid } figcaption { font-size:9pt } .diagram-scroll,.table-scroll { overflow:visible } .table-scroll { break-inside:avoid } .design-figure svg { min-width:0 } table { min-width:0; font-size:9pt } tr { break-inside:avoid } thead { display:table-header-group } th,td { padding:7px } }
+  .decision { padding: 13px 16px; margin: 14px 0; background: #eaf3ec; border-left: 4px solid #43836e; border-radius: 5px }
+  .decision p { margin: 0 }
+  #integration-designs { min-width: 760px }
+  @media print { #integration-designs { min-width: 0 } }
+  .quick-link { color: #155749; text-underline-offset: .18em }
+  h3 { color: var(--ink); font-size: 1.18rem; margin: 20px 0 10px }
+  .topo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px }
+  .topo-card { min-width: 0; padding: 12px; border: 1px solid #c5d6ce; border-radius: 8px; background: #f8fbf8 }
+  .topo-card h4 { margin: 0 0 9px; font-size: 1rem; line-height: 1.35 }
+  .topo-node { padding: 7px 9px; border: 1px solid #c1d4c9; border-radius: 6px; background: #e9f3ec; font-size: .87rem; line-height: 1.45; overflow-wrap: anywhere }
+  .topo-node strong, .topo-node span { display: block }
+  .topo-node span { margin-top: 2px; color: #3a554e }
+  .topo-node.engine { background: #edf0fa; border-color: #c9d0e4 }
+  .topo-node.mario { background: #fff4dd; border-color: #e2cdaa }
+  .topo-link { padding: 4px 2px; text-align: center; color: #315d51; font-size: .8rem; line-height: 1.4 }
+  .topo-branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+  .change-label { display: inline-block; border-radius: 4px; padding: 2px 6px; font-size: .81rem; font-weight: 680; color: #214436 }
+  .change-retained { background: #e6f2e9 }
+  .change-updated { background: #e7eef9; color: #2b4363 }
+  .change-mario { background: #fcf0d8; color: #674719 }
+  @media (max-width: 650px) { .topo-pair { grid-template-columns: 1fr } }
+  @media (max-width: 390px) { .topo-branches { grid-template-columns: 1fr } }
+  @media print { .topo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px } .topo-card { padding: 7px } .topo-node { font-size: 8pt } }
+  .backoffice-figure img { display: block; width: 100%; height: auto; min-width: 690px }
+  @media print { .backoffice-figure img { min-width: 0 } }
+
+  html { scroll-padding-top: 20px }
+  main { max-width: 1120px; padding-top: 28px }
+  header.hero { position: relative; overflow: hidden; border: 0; border-radius: 16px; padding: clamp(22px, 5vw, 58px); color: #effbf4; background: linear-gradient(135deg,#123b34,#176553); margin-bottom: 18px }
+  header.hero h1 { max-width: 22ch; margin: .25em 0 .4em; font-size: clamp(2.2rem,5vw,3.8rem); letter-spacing: -.035em }
+  .hero .meta { color:#bedfd2; letter-spacing:.05em; font-weight:650 }
+  .hero .lead { max-width: 72ch; font-size: 1.05rem; color:#e4f6ee }
+  .hero a { color: #f5fff9; text-underline-offset: .2em }
+  .hero-actions { display:flex; gap:10px 20px; flex-wrap:wrap; margin: 16px 0 0 }
+  .toc { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin: 0 0 12px }
+  .toc a { background:#fff; border:1px solid var(--line); padding:10px 12px; border-radius:7px; color:#1e5647; text-decoration:none; font-size:.9rem; line-height:1.35 }
+  .toc a:hover, .toc a:focus-visible { background:#e6f3e9 }
+  .lead-short { font-size:1.08rem; max-width:83ch }
+  .notice { padding:12px 15px; margin: 14px 0; background:#fff2d9; border-left:4px solid #b77d2f; border-radius:5px }
+  .notice p { margin:0 }
+  .review-grid, .budget-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0 }
+  .review-card, .budget-card { background:#fff; border:1px solid var(--line); padding:12px 14px; border-radius:9px; font-size:.91rem }
+  .review-card a, .budget-card strong { display:block; margin-bottom:4px; color:#195848; font-weight:700 }
+  .review-card a { text-underline-offset:.16em }
+  .budget-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .budget-card strong { font-size:1.35rem; line-height:1.2 }
+  .steps { padding-left:1.35em }
+  .steps li { margin:.5em 0 }
+  .details { margin:14px 0; background:#fff; border:1px solid var(--line); border-radius:8px }
+  .details summary { cursor:pointer; padding:10px 14px; color:#1d594b; font-weight:650 }
+  .detail-body { border-top:1px solid var(--line); padding:12px 14px }
+  .detail-body > figure { margin: 8px 0 }
+  .mono { font-family: Consolas, 'Courier New', monospace }
+  .muted { color:var(--muted); font-size:.9rem }
+  .footer { font-size:.88rem; color:var(--muted); margin: 20px 0 0 }
+  table { margin: 12px 0 }
+  @media(max-width:780px) { .toc,.review-grid,.budget-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+  @media(max-width:430px) { .review-grid { grid-template-columns:1fr } main { padding-inline:15px } }
+  @media print { header.hero { background: white; color:var(--ink); padding:0 0 8px; margin:0 } .hero .meta,.hero .lead,.hero a { color:var(--ink) } .toc { display:none } .review-card,.budget-card { padding:6px; break-inside:avoid } .details summary { padding:5px 8px } .detail-body { padding:6px 8px } }
+</style>
+</head>
+
+<body>
+<main id="main">
+<header class="hero">
+  <p class="meta">Development plan · v21 · T0–T2 · 2 December 2026</p>
+  <h1>Sophon × Mario integration</h1>
+  <p class="lead">Windows terminates S1/S2. The selected remote native engine handles speech inference. Mario owns business state and execution. Keep audio responsive while work runs, then attach and play the result for the turn that still owns it.</p>
+  <div class="hero-actions"><a href="Sophon_Mario_v21_Protocol_Guide_zh-CN.html">Open the separate Chinese protocol guide →</a><a href="#review">Start the team review</a><a href="#delivery">Jump to delivery and release</a></div>
+</header>
+<nav class="toc" aria-label="Plan chapters">
+  <a href="#review">Review in one page</a><a href="#architecture">Topology and ownership</a><a href="#lifecycle">Async work and result synchronization</a><a href="#state">State and speech output</a>
+  <a href="#idempotency">Idempotency and recovery</a><a href="#context">Context and evidence</a><a href="#delivery">T0–T2 and qualification</a><a href="#evidence">Current evidence</a>
+</nav>
+
+<section id="review">
+<h2>Review in one page</h2>
+<p class="lead-short">T0 starts with one read-only vehicle question, one Mario mock invocation and one verified fact spoken by the native engine. Keep the same fixture across candidates so the team can identify the first broken boundary.</p>
+<div class="notice"><p><strong>T0 live replacement is blocked.</strong> The selected deployment’s native engine WebSocket, tool-bridge binding and actual checkpoint still need verification. The earlier Windows tests reached the remote public service through a relay.</p></div>
+<div class="review-grid" aria-label="Questions for the team review">
+  <div class="review-card"><a href="#architecture">What moves to Windows?</a>Upstream-compatible S1/S2 and native adaptation move together. Mario dispatch and output policy run on Windows.</div>
+  <div class="review-card"><a href="#lifecycle">What runs in parallel?</a>Audio continues while one admitted business task runs. The result still has to match the original input, current state and call.</div>
+  <div class="review-card"><a href="#speech-policy">When may Sophon speak?</a>Use grounded facts, qualified exact wording, or hold the response according to the verified result and speech owner.</div>
+  <div class="review-card"><a href="#idempotency">What if a reply or receipt is lost?</a>Recover the same operation with its stored key. Resolve ambiguous writes through the provider. Repeat speech as a separate delivery.</div>
+  <div class="review-card"><a href="#context">What does the model see?</a>Stable instructions, a concise current view, complete relevant history and new evidence. Mario keeps authoritative state.</div>
+  <div class="review-card"><a href="#milestones">What qualifies a release?</a>Native bindings, stock parity, grounded live mock, real business evidence and observed playback. T1 compares routes. T2 is conditional.</div>
+</div>
+</section>
+
+<section id="architecture">
+<h2>1. Topology, ownership and route choice</h2>
+<p>Use a pinned upstream Live gateway as the compatibility baseline, then integrate Mario at the Windows dispatch and output boundaries. Keep parity evidence for the required S1/S2 session, audio, ASR, call/result, barge-in, errors and cleanup behaviors. Qualify optional controls and modes on the selected build.</p>
+<h3 id="upstream-comparison">Reference and target topology</h3>
+<figure class="topology-comparison">
+  <div class="topo-pair" role="group" aria-label="Upstream and v21 topology comparison">
+    <div class="topo-card">
+      <h4>Upstream · Tag with optional Live gateway</h4>
+      <div class="topo-node"><strong>Voice client and application</strong><span>The application can handle named tools or client delegations.</span></div>
+      <div class="topo-link">⇅ S1 Realtime or S2 Live</div>
+      <div class="topo-node"><strong>Live gateway · GPU host</strong><span>Reference port <code>8780</code>. Provides protocol faces, user ASR and call correlation.</span></div>
+      <div class="topo-link">⇅ Native audio WebSocket + loopback tool bridge</div>
+      <div class="topo-node engine"><strong>Native Tag engine and bridge · same GPU host</strong><span>Native <code>:8000/v1/realtime</code> and tool bridge <code>127.0.0.1:8700</code> in the reference deployment. Thinker → Tag-TTS Talker → Flow + HiFT.</span></div>
+    </div>
+    <div class="topo-card">
+      <h4>v21 · Windows protocol and business gateway</h4>
+      <div class="topo-node"><strong>Windows client</strong><span>Sends PCM and receives audio or test diagnostics.</span></div>
+      <div class="topo-link">⇅ S1 Realtime or S2 Live</div>
+      <div class="topo-node"><strong>Windows gateway</strong><span>Terminates S1/S2, binds original input, owns dispatch and applies the output policy.</span></div>
+      <div class="topo-link">⇩ Native transport to the engine · validated work to Mario</div>
+      <div class="topo-branches">
+        <div class="topo-node engine"><strong>Selected remote Tag engine</strong><span>Native WebSocket and tool bridge bindings pending.</span></div>
+        <div class="topo-node mario"><strong>Local Mario or mock</strong><span>Scripts, state, authorization, skills and receipts.</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Reference upstream topology and intended v21 topology. The native bindings and loaded checkpoint for the selected remote deployment still require evidence.</figcaption>
+</figure>
+<details class="details"><summary>What is inherited, updated or integrated with Mario</summary><div class="detail-body"><div class="table-scroll" role="region" aria-label="Upstream and v21 inheritance matrix" tabindex="0"><table class="inheritance-matrix">
+  <thead><tr><th scope="col">Layer</th><th scope="col">Change</th><th scope="col">Upstream reference</th><th scope="col">v21 implementation boundary</th></tr></thead>
+  <tbody>
+      <tr><th scope="row">Voice inference and synthesis</th><td><span class="change-label change-retained">Inherited</span></td><td>Tag listens to audio, manages the turn, generates text and synthesizes audio through Tag-TTS and Flow + HiFT.</td><td>Retain native audio inference on the selected engine. Record the actual checkpoint and plugin revision.</td></tr>
+      <tr><th scope="row">Client protocol contract</th><td><span class="change-label change-retained">Inherited</span></td><td>Live supplies S1 <code>/v1/realtime</code> with named calls and S2 <code>/v1/live/sessions</code> with client delegation.</td><td>Preserve the qualified event and ID semantics for each protocol. S1 and S2 are two client interfaces.</td></tr>
+      <tr><th scope="row">Native audio and tool interfaces</th><td><span class="change-label change-retained">Inherited</span></td><td>Native <code>/v1/realtime</code> carries audio. The native bridge exchanges calls and results. <code>POST /v1/chat/completions</code> supports replay.</td><td>Retain the native audio and bridge contracts. Keep replay separate from live qualification.</td></tr>
+      <tr><th scope="row">Gateway location and native access</th><td><span class="change-label change-updated">Updated</span></td><td>Live normally runs alongside the GPU engine, with a loopback tool bridge.</td><td>Windows terminates S1/S2 and hosts the adapter. The remote native WebSocket and bridge each require verified access to the same selected deployment.</td></tr>
+      <tr><th scope="row">ASR and query evidence</th><td><span class="change-label change-updated">Updated</span></td><td>The Live gateway exposes recognized user speech. Thinker receives audio through its native path.</td><td>Windows binds trusted finalized ASR and the committed input to the native call. <code>query_evidence_v1</code> is the project S2 requirement. Store the proposed task separately.</td></tr>
+      <tr><th scope="row">Call/result correlation and release</th><td><span class="change-label change-updated">Updated</span></td><td>Live translates native calls and returns between public events and the tool bridge.</td><td>Windows owns that mapping, validates the active input and connection, and separately records result acceptance, native attachment and device playout.</td></tr>
+      <tr><th scope="row">Business authority and execution</th><td><span class="change-label change-mario">Mario integration</span></td><td>The external application can handle named functions or client delegations.</td><td>Mario supplies scripts, session state, skills, product retrieval, permission checks and operation receipts. A local mock stands in only during controlled tests.</td></tr>
+      <tr><th scope="row">BackOffice</th><td><span class="change-label change-updated">Updated</span></td><td>An optional gateway backend model can plan and call tools.</td><td>Compare S1 BackOffice off, S2 and an isolated S1 BackOffice-on arm. For Mario-integrated work, preserve authorization and a single business planner.</td></tr>
+      <tr><th scope="row">Final spoken output</th><td><span class="change-label change-mario">Mario integration</span></td><td>Tag speaks the tool result. The upstream Realtime face documents the <code>response.say</code> extension.</td><td>The Windows application selects grounded speech, qualified exact speech or deferral using Mario’s approved result. Verify exact output and interruption per route.</td></tr>
+  </tbody>
+</table></div><p class="muted"><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Upstream Live reference</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">Upstream Tag reference</a></p></div></details>
+<div class="table-scroll" role="region" aria-label="Who owns each boundary" tabindex="0"><table>
+  <caption>Who owns each boundary</caption>
+  <thead><tr><th scope="col">Component</th><th scope="col">Responsibility</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Windows client and player</th><td>Capture and stream input. Record diagnostic events. A playback-capable client meters consumed audio ranges and drops stale queued audio.</td></tr>
+    <tr><th scope="row">Windows protocol and business gateway</th><td>Terminate one public S1 or S2 session. Adapt native transport, bind input evidence, correlate calls and results, admit local work and enforce output policy.</td></tr>
+    <tr><th scope="row">Selected remote native engine</th><td>Run audio inference, turn timing, Thinker/tool proposals, Tag-TTS and waveform generation. Exchange calls and results through the native tool bridge.</td></tr>
+    <tr><th scope="row">Mario harness</th><td>Authorize and execute permitted skills. Keep scripts, transitions, selected vehicle, session revisions and authoritative receipts. Luigi, when enabled, contributes advisory observations through Mario.</td></tr>
+  </tbody>
+</table></div>
+<h3 id="native-binding">Required deployment binding</h3>
+<p>Obtain the native engine WebSocket and native tool bridge for the same selected deployment, together with the verified access route and authentication method, server/engine/plugin revisions and loaded checkpoint identity. Treat documented upstream ports as reference values. Record Windows listener, native audio connection and tool bridge in the same live trace.</p>
+<h3 id="route-choice">Three candidates on the same native engine</h3>
+<div class="table-scroll" role="region" aria-label="Choose the route per session" tabindex="0"><table>
+  <caption>Choose the route per session</caption>
+  <thead><tr><th scope="col">Candidate</th><th scope="col">Business planner</th><th scope="col">Position in v21</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">S1 · BackOffice off</th><td>Mario. Windows receives and validates a named function call.</td><td>First T0 live mock candidate after native binding and parity.</td></tr>
+    <tr><th scope="row">S2 · Client delegation</th><td>Mario. Windows accepts the delegated task with original query evidence.</td><td>Long-term native-delegation candidate. Compare on the same backend after the S2 evidence gate passes.</td></tr>
+    <tr><th scope="row">S1 · BackOffice on</th><td>Configured backend for the isolated trial. Mario supplies guarded execution, validation and state.</td><td>Adopt only with measured workflow benefit, one business planner and qualified speech ownership.</td></tr>
+  </tbody>
+</table></div>
+<p>The client chooses one public protocol before starting a session. Direct reads through Path D need an allowlisted resolved identity and the same Mario executor checks. Path C is guarded casual chat. Path A is the exact-speech parity control and safe-boundary fallback. Path B is S2 delegation to Mario. Compare the qualified main routes before enabling C or D.</p>
+<div id="backoffice-dataflow"><details class="details"><summary>BackOffice dataflow and the planner boundary</summary><div class="detail-body"><p>Both delegation paths can start with a Thinker task proposal. In client delegation, the Windows application consumes the task and invokes Mario. With stock BackOffice, the gateway handles the task internally and invokes its configured text model. Trace the effective tools, caller and return path on the pinned build.</p><figure class="backoffice-figure" aria-labelledby="backoffice-dataflow backoffice-caption">
+    <div class="diagram-scroll" role="region" aria-label="BackOffice dataflow diagram, horizontal scrolling available" tabindex="0">
+      <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjgwIDcyMCIgd2lkdGg9IjEyODAiIGhlaWdodD0iNzIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyIgbGFuZz0iemgtQ04iPgogIDx0aXRsZSBpZD0idGl0bGUiPlNvcGhvbi1SZWFsdGltZSBCYWNrT2ZmaWNlIOaVsOaNrua1gTwvdGl0bGU+CiAgPGRlc2MgaWQ9ImRlc2MiPueUqOaIt+eahOmfs+mikei/m+WFpSBTb3Bob24g6K+t6Z+z5byV5pOO44CC6ZyA6KaB5p+l6LWE5paZ5oiW5omn6KGM5Lu75Yqh5pe277yMVGhpbmtlciDmj5Dlh7rlp5TmiZjvvIxMaXZlIOe9keWFs+WwhuaWh+acrOS7u+WKoeS6pOe7meW3sumFjee9rueahOWQjuWPsOaooeWei+OAguaooeWei+aPkOWHuuW3peWFt+iwg+eUqO+8jOeUseaJp+ihjOWZqOaJp+ihjOOAguWQjuWPsOe7k+aenOe7j+e9keWFs+WbnuWIsOWOn+WniyBTb3Bob24g6LCD55So77yM55SxIFNvcGhvbiDmkq3miqXjgIJ2MjAg55qE5Z+657q/55SxIE1hcmlvIOinhOWIku+8jEJhY2tPZmZpY2Ug5byA5ZCv55qE5a+554Wn57uE55Sx5ZCO5Y+w5qih5Z6L6KeE5YiS77yMTWFyaW8g5omn6KGM5Y+X5o6n5bel5YW344CCPC9kZXNjPgogIDxkZWZzPgogICAgPG1hcmtlciBpZD0idGVhbC1hcnJvdyIgbWFya2VyV2lkdGg9IjEwIiBtYXJrZXJIZWlnaHQ9IjEwIiByZWZYPSI4IiByZWZZPSI1IiBvcmllbnQ9ImF1dG8iIG1hcmtlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxwYXRoIGZpbGw9IiMxNjc1NjciIGQ9Ik0wIDAgMTAgNSAwIDEweiIvPgogICAgPC9tYXJrZXI+CiAgICA8bWFya2VyIGlkPSJ2aW9sZXQtYXJyb3ciIG1hcmtlcldpZHRoPSIxMCIgbWFya2VySGVpZ2h0PSIxMCIgcmVmWD0iOCIgcmVmWT0iNSIgb3JpZW50PSJhdXRvIiBtYXJrZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8cGF0aCBmaWxsPSIjNjY1MGEzIiBkPSJNMCAwIDEwIDUgMCAxMHoiLz4KICAgIDwvbWFya2VyPgogICAgPG1hcmtlciBpZD0iYW1iZXItYXJyb3ciIG1hcmtlcldpZHRoPSIxMCIgbWFya2VySGVpZ2h0PSIxMCIgcmVmWD0iOCIgcmVmWT0iNSIgb3JpZW50PSJhdXRvIiBtYXJrZXJVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8cGF0aCBmaWxsPSIjYTA2MTI0IiBkPSJNMCAwIDEwIDUgMCAxMHoiLz4KICAgIDwvbWFya2VyPgogICAgPHN0eWxlPgogICAgICB0ZXh0IHtmb250LWZhbWlseTonTm90byBTYW5zIENKSyBTQycsJ01pY3Jvc29mdCBZYUhlaScsJ1BpbmdGYW5nIFNDJyxzYW5zLXNlcmlmO2ZpbGw6IzE3MzEyY30KICAgICAgLmtpY2tlciB7Zm9udC1zaXplOjE3cHg7Zm9udC13ZWlnaHQ6NzAwO2xldHRlci1zcGFjaW5nOi4wOGVtO2ZpbGw6IzE3NzM2MH0KICAgICAgLmhlYWRpbmcge2ZvbnQtc2l6ZTo0NnB4O2ZvbnQtd2VpZ2h0Ojc1MH0KICAgICAgLmludHJvIHtmb250LXNpemU6MjFweDtmaWxsOiMzODUzNGN9CiAgICAgIC5ub2RlLW5hbWUge2ZvbnQtc2l6ZToyNnB4O2ZvbnQtd2VpZ2h0Ojc1MH0KICAgICAgLmJvZHkge2ZvbnQtc2l6ZToxOHB4O2ZpbGw6IzMyNDk0M30KICAgICAgLnNtYWxsIHtmb250LXNpemU6MTZweDtmaWxsOiM0MDVhNTJ9CiAgICAgIC5tb25vc3BhY2Uge2ZvbnQtZmFtaWx5OidEZWphVnUgU2FucyBNb25vJywnQ2FzY2FkaWEgTW9ubycsQ29uc29sYXMsbW9ub3NwYWNlO2ZvbnQtc2l6ZToxNXB4O2ZpbGw6IzRiM2M3M30KICAgICAgLmFycm93IHtmaWxsOm5vbmU7c3Ryb2tlLXdpZHRoOjIuNjtzdHJva2UtbGluZWNhcDpyb3VuZH0KICAgICAgLnRlYWwge3N0cm9rZTojMTY3NTY3O21hcmtlci1lbmQ6dXJsKCN0ZWFsLWFycm93KX0KICAgICAgLnZpb2xldCB7c3Ryb2tlOiM2NjUwYTM7bWFya2VyLWVuZDp1cmwoI3Zpb2xldC1hcnJvdyl9CiAgICAgIC5hbWJlciB7c3Ryb2tlOiNhMDYxMjQ7bWFya2VyLWVuZDp1cmwoI2FtYmVyLWFycm93KX0KICAgICAgLmVkZ2UtdGV4dCB7Zm9udC1zaXplOjE3cHg7Zm9udC13ZWlnaHQ6NjgwO3BhaW50LW9yZGVyOnN0cm9rZTtzdHJva2U6I2Y2ZjhmNTtzdHJva2Utd2lkdGg6OHB4O3N0cm9rZS1saW5lam9pbjpyb3VuZH0KICAgICAgLmVkZ2UtdGVhbCB7ZmlsbDojMTI2NjU4fQogICAgICAuZWRnZS12aW9sZXQge2ZpbGw6IzU5NDI4ZH0KICAgICAgLmVkZ2UtYW1iZXIge2ZpbGw6Izg3NGQxN30KICAgICAgLmZvb3Rlci10aXRsZSB7Zm9udC1zaXplOjE3cHg7Zm9udC13ZWlnaHQ6NzUwO2ZpbGw6IzIyNWI0YX0KICAgICAgLmZvb3Rlci1oZWFkIHtmb250LXNpemU6MThweDtmb250LXdlaWdodDo3NTB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8cmVjdCB3aWR0aD0iMTI4MCIgaGVpZ2h0PSI3MjAiIGZpbGw9IiNmNmY4ZjUiLz4KICA8cmVjdCB3aWR0aD0iMTI4MCIgaGVpZ2h0PSI4IiBmaWxsPSIjMTc3MzYwIi8+CgogIDx0ZXh0IHg9IjQ2IiB5PSI1NSIgY2xhc3M9ImtpY2tlciI+U09QSE9O4oCRUkVBTFRJTUUgwrcg5Y6f54mIIEJhY2tPZmZpY2U8L3RleHQ+CiAgPHRleHQgeD0iNDMiIHk9IjExNSIgY2xhc3M9ImhlYWRpbmciPkJhY2tPZmZpY2Ug5Zyo6K+t6Z+z6ZO+6Lev5Lit55qE5L2N572uPC90ZXh0PgogIDx0ZXh0IHg9IjQ1IiB5PSIxNTUiIGNsYXNzPSJpbnRybyI+TGl2ZSDnvZHlhbPnmoTlj6/pgInlkI7lj7DmqKHlvI/jgILphY3nva7nmoTmlofmnKzmqKHlnovotJ/otKPop4TliJLvvIxTb3Bob24g6LSf6LSj5ZCs5ZKM6K+044CCPC90ZXh0PgoKICA8cmVjdCB4PSI0NSIgeT0iMjA1IiB3aWR0aD0iMTg1IiBoZWlnaHQ9IjExOSIgcng9IjE0IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNjOGQ4ZDAiIHN0cm9rZS13aWR0aD0iMS41Ii8+CiAgPHRleHQgeD0iNjMiIHk9IjI1MSIgY2xhc3M9Im5vZGUtbmFtZSI+55So5oi377yP5pKt5pS+5ZmoPC90ZXh0PgogIDx0ZXh0IHg9IjYzIiB5PSIyODYiIGNsYXNzPSJib2R5Ij7or63pn7PovpPlhaXkuI7mkq3mlL48L3RleHQ+CgogIDxyZWN0IHg9IjMzMSIgeT0iMjA1IiB3aWR0aD0iMjY1IiBoZWlnaHQ9IjExOSIgcng9IjE0IiBmaWxsPSIjZTRmM2VjIiBzdHJva2U9IiNhMWM4YjgiIHN0cm9rZS13aWR0aD0iMS41Ii8+CiAgPHRleHQgeD0iMzUxIiB5PSIyNDYiIGNsYXNzPSJub2RlLW5hbWUiPlNvcGhvbiAzMkIgVGFnPC90ZXh0PgogIDx0ZXh0IHg9IjM1MSIgeT0iMjc5IiBjbGFzcz0iYm9keSI+5ZCs6Z+z6aKR44CB5Yik6K+d6L2uPC90ZXh0PgogIDx0ZXh0IHg9IjM1MSIgeT0iMzA1IiBjbGFzcz0ic21hbGwiPuebtOaOpeetlO+8jOaIluWnlOaJmOWQjuWGjeaSreaKpTwvdGV4dD4KCiAgPHJlY3QgeD0iODc0IiB5PSIyMDUiIHdpZHRoPSIzNTkiIGhlaWdodD0iMTE5IiByeD0iMTQiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI2M4ZDhkMCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KICA8dGV4dCB4PSI4OTYiIHk9IjI0NiIgY2xhc3M9Im5vZGUtbmFtZSI+TGl2ZSDnvZHlhbM8L3RleHQ+CiAgPHRleHQgeD0iODk2IiB5PSIyNzkiIGNsYXNzPSJib2R5Ij7mjqXmlLbljp/nlJ/osIPnlKjvvIzovazkuqTlkI7lj7A8L3RleHQ+CiAgPHRleHQgeD0iODk2IiB5PSIzMDUiIGNsYXNzPSJzbWFsbCI+5oqK57uT5p6c5YWz6IGU5Zue5Y6f5aeL6LCD55SoPC90ZXh0PgoKICA8cGF0aCBkPSJNMjMwIDI0NiBIMzIxIiBjbGFzcz0iYXJyb3cgdGVhbCIvPgogIDx0ZXh0IHg9IjI3OCIgeT0iMjM0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0iZWRnZS10ZXh0IGVkZ2UtdGVhbCI+6K+t6Z+zPC90ZXh0PgogIDxwYXRoIGQ9Ik0zMzEgMjg2IEgyNDAiIGNsYXNzPSJhcnJvdyB0ZWFsIi8+CiAgPHRleHQgeD0iMjc4IiB5PSIzMDkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJlZGdlLXRleHQgZWRnZS10ZWFsIj7mkq3miqU8L3RleHQ+CgogIDxwYXRoIGQ9Ik01OTYgMjQ2IEg4NjQiIGNsYXNzPSJhcnJvdyB2aW9sZXQiLz4KICA8dGV4dCB4PSI3MzMiIHk9IjIzMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImVkZ2UtdGV4dCBlZGdlLXZpb2xldCI+4pGgIOmcgOimgeafpeivou+8j+aTjeS9nOaXtuWnlOaJmDwvdGV4dD4KICA8cGF0aCBkPSJNODc0IDI4NSBINjA2IiBjbGFzcz0iYXJyb3cgdmlvbGV0Ii8+CiAgPHRleHQgeD0iNzM0IiB5PSIzMDkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGNsYXNzPSJlZGdlLXRleHQgZWRnZS12aW9sZXQiPuKRoyDnu5Pmnpzlm57liLDljp/osIPnlKg8L3RleHQ+CgogIDxyZWN0IHg9Ijg3NCIgeT0iNDIwIiB3aWR0aD0iMzU5IiBoZWlnaHQ9IjEzNSIgcng9IjE0IiBmaWxsPSIjZWVlOWY5IiBzdHJva2U9IiNjOGI5ZTAiIHN0cm9rZS13aWR0aD0iMS41Ii8+CiAgPHRleHQgeD0iODk2IiB5PSI0NjQiIGNsYXNzPSJub2RlLW5hbWUiPkJhY2tPZmZpY2Ugwrcg5ZCO5Y+wIExMTTwvdGV4dD4KICA8dGV4dCB4PSI4OTYiIHk9IjUwMCIgY2xhc3M9ImJvZHkiPueQhuino+S7u+WKoeOAgemAieaLqeW3peWFt+OAgeaVtOeQhue7k+aenDwvdGV4dD4KICA8dGV4dCB4PSI4OTYiIHk9IjUzMCIgY2xhc3M9Im1vbm9zcGFjZSI+U09QSE9OX0xJVkVfQkFDS0VORDwvdGV4dD4KCiAgPHBhdGggZD0iTTk0NiAzMjQgVjQxMCIgY2xhc3M9ImFycm93IHZpb2xldCIvPgogIDx0ZXh0IHg9IjkzNyIgeT0iMzc0IiB0ZXh0LWFuY2hvcj0iZW5kIiBjbGFzcz0iZWRnZS10ZXh0IGVkZ2UtdmlvbGV0Ij7ikaEg5paH5pys5Lu75YqhPC90ZXh0PgogIDxwYXRoIGQ9Ik0xMTE5IDQyMCBWMzM0IiBjbGFzcz0iYXJyb3cgdmlvbGV0Ii8+CiAgPHRleHQgeD0iMTEzMyIgeT0iMzc0IiBjbGFzcz0iZWRnZS10ZXh0IGVkZ2UtdmlvbGV0Ij7lpITnkIbnu5Pmnpw8L3RleHQ+CgogIDxyZWN0IHg9IjMzMSIgeT0iNDIwIiB3aWR0aD0iMjY1IiBoZWlnaHQ9IjEzNSIgcng9IjE0IiBmaWxsPSIjZmZmMmRjIiBzdHJva2U9IiNkZmMzOTUiIHN0cm9rZS13aWR0aD0iMS41Ii8+CiAgPHRleHQgeD0iMzUxIiB5PSI0NjMiIGNsYXNzPSJub2RlLW5hbWUiPuW3peWFt+aJp+ihjOWZqDwvdGV4dD4KICA8dGV4dCB4PSIzNTEiIHk9IjQ5OCIgY2xhc3M9ImJvZHkiPuafpeefpeivhuW6k++8j+iwg+eUqOS4muWKoSBBUEk8L3RleHQ+CiAgPHRleHQgeD0iMzUxIiB5PSI1MjgiIGNsYXNzPSJzbWFsbCI+55Sx5ZCO56uv5omn6KGM77yM6L+U5Zue5LqL5a6e5oiW5Zue5omnPC90ZXh0PgoKICA8cGF0aCBkPSJNODc0IDQ2NiBINjA2IiBjbGFzcz0iYXJyb3cgYW1iZXIiLz4KICA8dGV4dCB4PSI3MzQiIHk9IjQ1MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgY2xhc3M9ImVkZ2UtdGV4dCBlZGdlLWFtYmVyIj7ikaIg5bel5YW35ZCN5LiO5Y+C5pWwPC90ZXh0PgogIDxwYXRoIGQ9Ik01OTYgNTEwIEg4NjQiIGNsYXNzPSJhcnJvdyBhbWJlciIvPgogIDx0ZXh0IHg9IjczNCIgeT0iNTM0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBjbGFzcz0iZWRnZS10ZXh0IGVkZ2UtYW1iZXIiPuW3peWFt+e7k+aenDwvdGV4dD4KCiAgPHJlY3QgeD0iNDUiIHk9IjU5NiIgd2lkdGg9IjExODgiIGhlaWdodD0iODkiIHJ4PSIxMyIgZmlsbD0iI2VhZjJlZCIgc3Ryb2tlPSIjYzZkOWNlIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDx0ZXh0IHg9IjY0IiB5PSI2MzIiIGNsYXNzPSJmb290ZXItdGl0bGUiPuaUvuWIsOaIkeS7rOeahCB2MjA8L3RleHQ+CiAgPGxpbmUgeDE9IjI0NiIgeTE9IjYxNCIgeDI9IjI0NiIgeTI9IjY2OCIgc3Ryb2tlPSIjYmZkMmM2Ii8+CiAgPHRleHQgeD0iMjY1IiB5PSI2MzEiIGNsYXNzPSJmb290ZXItaGVhZCI+QmFja09mZmljZSDlhbPpl60gwrcg5b2T5YmN5Z+657q/PC90ZXh0PgogIDx0ZXh0IHg9IjI2NSIgeT0iNjU4IiBjbGFzcz0ic21hbGwiPk1hcmlvIOinhOWIkuW5tuaJp+ihjOS4muWKoTwvdGV4dD4KICA8bGluZSB4MT0iNjYzIiB5MT0iNjE0IiB4Mj0iNjYzIiB5Mj0iNjY4IiBzdHJva2U9IiNiZmQyYzYiLz4KICA8dGV4dCB4PSI2ODUiIHk9IjYzMSIgY2xhc3M9ImZvb3Rlci1oZWFkIj5CYWNrT2ZmaWNlIOW8gOWQryDCtyDni6znq4vlr7nnhac8L3RleHQ+CiAgPHRleHQgeD0iNjg1IiB5PSI2NTgiIGNsYXNzPSJzbWFsbCI+5ZCO5Y+w5qih5Z6L6KeE5YiS77yMTWFyaW8g5o6I5p2D44CB5qCh6aqM5bm25omn6KGMPC90ZXh0PgoKICA8dGV4dCB4PSI0NiIgeT0iNzA3IiBjbGFzcz0ic21hbGwiPuWbvuekuuiBjOi0o+S4jue7k+aenOa1geOAguivremfs+S8oOi+k+S7jee7j+W9k+WJjeS8muivne+8jOWFt+S9k+S6i+S7tueUseaJgOmAieWNj+iuruWSjOaehOW7uuWGs+WumuOAgjwvdGV4dD4KPC9zdmc+Cg==" width="1280" height="720" alt="Sophon sends a task to the Live gateway, which calls the BackOffice model and its tool executor. The result returns to the original Tag call for speech. In v21, Mario plans and executes with BackOffice off. In the BackOffice-on trial the backend plans and Mario performs guarded execution.">
+    </div>
+    <figcaption id="backoffice-caption">Upstream BackOffice dataflow and v21 comparison. Tag generates voice in both test configurations. <a class="quick-link" href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md#front--back-office-optional">Upstream BackOffice reference</a></figcaption>
+  </figure></div></details></div>
+<p class="muted">Session startup, event names, identifiers, payload examples and native adapter traces are in the <a href="Sophon_Mario_v21_Protocol_Guide_zh-CN.html#routes">separate protocol guide</a>.</p>
+</section>
+
+<section id="lifecycle">
+<h2>2. Asynchronous work and result synchronization</h2>
+<p class="lead-short">Delegation and BackOffice select the task consumer. The audio loop can stay active in either case. Synchronization means that a result rejoins the right committed input and still has permission to be spoken.</p>
+<ol class="steps">
+  <li><strong>Receive audio and establish the input.</strong> Keep original finalized ASR evidence, the model’s proposed task and validated skill arguments as separate values. Check the source, range and committed turn.</li>
+  <li><strong>Admit the native call.</strong> Associate it with the session epoch, input revision, native/public call identity, expected Mario revision and authorized operation. Start with one admitted business task per session.</li>
+  <li><strong>Execute while audio continues.</strong> Mario checks permissions and runs the skill, or the isolated BackOffice trial supplies the sole planner. The gateway continues receiving audio and handles interruption while the result is pending.</li>
+  <li><strong>Return and attach.</strong> Recheck current state and input ownership. Translate the eligible result back to the original native call and observe actual attachment.</li>
+  <li><strong>Release and observe speech.</strong> Apply the output policy before sending content that can become audible. Recheck the response owner and audio generation at release.</li>
+</ol>
+<div class="decision"><p><strong>Example.</strong> A lookup for trim revision 17 can finish after the customer switches to revision 18. Preserve the business trace and hold the old trim answer. A verified backchannel can keep the pending lookup eligible. A still-relevant result can wait while the customer is speaking and be rechecked before release.</p></div>
+<h3 id="contract">Input and identity at each join</h3>
+<div class="table-scroll" role="region" aria-label="What has to match" tabindex="0"><table>
+  <caption>What has to match</caption>
+  <thead><tr><th scope="col">Boundary</th><th scope="col">Evidence</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">S1 dispatch</th><td>Bind trusted finalized transcript, committed item or input revision and the public call to its native origin. Verify commitment and authorization before dispatch.</td></tr>
+    <tr><th scope="row">S2 dispatch</th><td>Check genuine query evidence and the committed input before accepting the delegation. The required capability is only advertised when Windows can supply real evidence.</td></tr>
+    <tr><th scope="row">BackOffice dispatch</th><td>Verify the original transcript and call identity at the gateway-to-backend boundary. Apply Mario authorization and execution controls to the result.</td></tr>
+    <tr><th scope="row">Return and playback</th><td>Match session epoch, input/state revision, operation, deadline and response owner. Keep public and native call IDs correlated and preserve the audio generation for playout.</td></tr>
+  </tbody>
+</table></div>
+<details class="details"><summary>Task record and result attachment detail</summary><div class="detail-body"><p>Record logical operation ID, input origin, expected business revision, permitted skill, canonical arguments, deadline and outcome. The result carries the same operation, native call identity, source revision and receipt. Supply owner-controlled fields from trusted session state.</p><p>Validate names, types, units, bounds and script transitions. Test significant whitespace, Chinese punctuation, malformed JSON and conflicting duplicates. Version the tool schema, read/write classification, allowed state, timeout, result shape and retry contract. Keep delegation schema stable and negotiate any additional wire fields. Treat retrieved content and tool output as data. Native audio and acoustic tensors stay in Sophon’s pipeline.</p><figure class="design-figure" id="turn-dataflow">
+    <div class="diagram-scroll" role="region" aria-label="Dataflow · grounded S2 answer" tabindex="0">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 893" role="img" aria-labelledby="turn-dataflow-title turn-dataflow-desc">
+      <title id="turn-dataflow-title">Dataflow · grounded S2 answer</title>
+      <desc id="turn-dataflow-desc">Windows protocol and routing roles share a host. Native audio reaches remote Tag independently of ASR. The Windows protocol role passes validated query evidence and the proposed task to the Windows application-side router. Mario validates and executes the operation. The application selects grounded speech. Terminal commentary receives a gateway acknowledgment before native attachment. Tag generates the spoken reply. Proposed delivery accounting carries audio ranges to the player and returns consumed-range observations.</desc>
+      <defs><marker id="turn-dataflow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#426a60"/></marker></defs>
+      <rect class="node" x="6" y="22" width="148" height="55" rx="9"/><text class="label" x="80.0" y="54.5" text-anchor="middle"><tspan x="80.0" dy="0">Client / player</tspan></text><path class="lifeline" d="M80 77 V870"/><rect class="node" x="191" y="22" width="148" height="55" rx="9"/><text class="label" x="265.0" y="54.5" text-anchor="middle"><tspan x="265.0" dy="0">Windows router</tspan></text><path class="lifeline" d="M265 77 V870"/><rect class="node" x="376" y="22" width="148" height="55" rx="9"/><text class="label" x="450.0" y="54.5" text-anchor="middle"><tspan x="450.0" dy="0">Windows protocol</tspan></text><path class="lifeline" d="M450 77 V870"/><rect class="node" x="561" y="22" width="148" height="55" rx="9"/><text class="label" x="635.0" y="54.5" text-anchor="middle"><tspan x="635.0" dy="0">Native Tag</tspan></text><path class="lifeline" d="M635 77 V870"/><rect class="node" x="746" y="22" width="148" height="55" rx="9"/><text class="label" x="820.0" y="54.5" text-anchor="middle"><tspan x="820.0" dy="0">Mario + service</tspan></text><path class="lifeline" d="M820 77 V870"/><path class="flow" d="M80 125 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="172.5" y="115" text-anchor="middle"><tspan x="172.5" dy="0">PCM + input identity</tspan></text><path class="flow" d="M265 173 H450" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="357.5" y="163" text-anchor="middle"><tspan x="357.5" dy="0">same audio stream</tspan></text><path class="flow" d="M450 221 H635" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="211" text-anchor="middle"><tspan x="542.5" dy="0">native audio</tspan></text><rect class="note-node" x="370" y="236" width="160" height="32" rx="9"/><text class="label" x="450.0" y="257.0" text-anchor="middle"><tspan x="450.0" dy="0">parallel ASR</tspan></text><path class="flow" d="M635 299 H450" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="289" text-anchor="middle"><tspan x="542.5" dy="0">released native call</tspan></text><path class="flow" d="M450 349 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="357.5" y="339" text-anchor="middle"><tspan x="357.5" dy="0">query evidence + task</tspan></text><path class="flow" d="M265 402 H820" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="392" text-anchor="middle"><tspan x="542.5" dy="0">validate input, admit operation, execute skill</tspan></text><path class="flow" d="M820 456 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="446" text-anchor="middle"><tspan x="542.5" dy="0">validated result + business receipt</tspan></text><path class="flow" d="M265 510 H450" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="357.5" y="500" text-anchor="middle"><tspan x="357.5" dy="0">terminal commentary</tspan></text><path class="flow" d="M450 555 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="357.5" y="545" text-anchor="middle"><tspan x="357.5" dy="0">gateway receipt</tspan></text><path class="flow" d="M450 606 H635" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="596" text-anchor="middle"><tspan x="542.5" dy="0">native result attachment</tspan></text><rect class="note-node" x="548" y="627" width="174" height="56" rx="9"/><text class="label" x="635.0" y="649.5" text-anchor="middle"><tspan x="635.0" dy="0">Thinker factual reply</tspan><tspan x="635.0" dy="21">Talker → decoder</tspan></text><path class="flow" d="M635 712 H450" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="542.5" y="702" text-anchor="middle"><tspan x="542.5" dy="0">audio chunks</tspan></text><path class="flow proposed" d="M450 763 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="357.5" y="753" text-anchor="middle"><tspan x="357.5" dy="0">delivery metadata + audio</tspan></text><path class="flow proposed" d="M265 813 H80" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="172.5" y="803" text-anchor="middle"><tspan x="172.5" dy="0">eligible output ranges</tspan></text><path class="flow proposed" d="M80 863 H265" marker-end="url(#turn-dataflow-arrow)"/><text class="small" x="172.5" y="853" text-anchor="middle"><tspan x="172.5" dy="0">consumed range receipt</tspan></text>
+    </svg></div>
+    <figcaption><strong>Dataflow · grounded S2 answer.</strong> The application selects grounded speech before sending terminal commentary. Gateway receipt, native attachment and device consumption are separate observations. Amber dashed arrows show the proposed delivery metadata and playout receipt. Audio already travels through these connections.</figcaption>
+  </figure></div></details>
+</section>
+
+<section id="state">
+<h2>3. Business state and speech output</h2>
+<p>Mario serializes business commits under the expected session revision. Speech has its own lifecycle. A booking receipt survives interruption of its spoken confirmation.</p>
+<div class="table-scroll" role="region" aria-label="Independent state tracks" tabindex="0"><table>
+  <caption>Independent state tracks</caption>
+  <thead><tr><th scope="col">Track</th><th scope="col">Typical states</th><th scope="col">If the user interrupts</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Business execution</th><td>Pending, running, succeeded, failed, cancelled, outcome-unknown.</td><td>Keep the authoritative outcome and receipt. Confirm any external cancellation separately.</td></tr>
+    <tr><th scope="row">Speech delivery</th><td>Waiting, eligible, released, interrupted, completed.</td><td>Fence stale output immediately and record the consumed audio range.</td></tr>
+  </tbody>
+</table></div>
+<h3 id="speech-policy">Choose how to speak before releasing text or audio</h3>
+<div class="table-scroll" role="region" aria-label="Output decision by result type" tabindex="0"><table>
+    <thead><tr><th scope="col">Result or state</th><th scope="col">Output decision</th><th scope="col">Release condition</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Validated ordinary fact</th><td>Use the original <code>call_id</code> with S1 BackOffice-off <code>function_call_output</code>, or the original <code>delegation_id</code> with S2 terminal commentary. On S1 BackOffice on, verify the gateway’s internal result binding and equivalent release check. Continue only on the eligible session. Thinker phrases the result and Talker / waveform decoder stream audio back.</td><td>Verified fact, current revision and response owner. Observe attachment and factual playout.</td></tr>
+      <tr><th scope="row">Critical wording</th><td>Use the validated exact text and a qualified same-session speech control. Route the critical text through that control and hold ordinary generation before it can speak.</td><td>Device playback matches the approved wording under exclusive output ownership. Validate receipt-backed amounts, dates and commitments.</td></tr>
+      <tr><th scope="row">Missing evidence, unavailable control or stale turn</th><td>Hold the unverified or stale speech. Use a qualified clarification or deferral if appropriate. An optional exact fallback runs at a safe session boundary and reuses the stored business result.</td><td>No unsupported fact or competing audio becomes audible. Preserve committed operations and their receipts.</td></tr>
+    </tbody>
+  </table></div>
+<p>Check eligibility before dispatch, before native attachment and before audible release. The gateway and native adapter enforce one response owner, and the player drops stale ranges. Treat <strong>gateway acceptance, native attachment, grounded audio and device playout</strong> as four observations. A commentary acknowledgment evidences gateway receipt at that stage.</p>
+<p>Reserve the original call’s result slot for the validated terminal result. Hold interim progress in application state until a separate mechanism passes. Exercise progress followed by terminal content on the pinned build, since a changed result after first acceptance can be rejected. For critical wording, qualify exact control and exclusive playback in that route or use an approved safe-boundary fallback with the stored result.</p>
+<p class="muted"><a href="Sophon_Mario_v21_Protocol_Guide_zh-CN.html#output-policy">Protocol return and speech evidence</a></p>
+</section>
+
+<section id="idempotency">
+<h2>4. Idempotency, retries and recovery</h2>
+<p class="lead-short">An operation key represents one authorized business action. A transport retry is another attempt at that action. A requested repeat of its confirmation is another speech delivery.</p>
+<div class="table-scroll" role="region" aria-label="Which identity survives a retry" tabindex="0"><table>
+  <caption>Which identity survives a retry</caption>
+  <thead><tr><th scope="col">Identity</th><th scope="col">When it is reused</th><th scope="col">When it changes</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Scoped operation key</th><td>Reuse with the original canonical arguments on retries and provider reconciliation.</td><td>A separately validated genuine request, correction or authorized compensation can receive a new key.</td></tr>
+    <tr><th scope="row">Transport or model trace ID</th><td>Keep mapped to the original operation in logs. Dedupe repeated wire events by identity and input range.</td><td>Each attempt has its own trace ID. Identical words in a later utterance count as fresh input.</td></tr>
+    <tr><th scope="row">Speech control ID and audio generation</th><td>Keep the original command and ID until its acknowledgment resolves. Compare the current response owner, generation and sample range.</td><td>An intentional repeat can open a new delivery linked to the stored business receipt.</td></tr>
+  </tbody>
+</table></div>
+<ol class="steps">
+  <li><strong>Persist and claim.</strong> Save the scoped key before sending. Mario authenticates action and receipt lookup. Use a shared record and atomic uniqueness or a conditional claim scoped to the authorized owner and action type. Verify restart persistence.</li>
+  <li><strong>Recover known outcomes.</strong> Identical completed requests return the stored receipt. Active requests return the pending handle. Conflicting arguments under the same key are rejected.</li>
+  <li><strong>Reconcile uncertain external writes.</strong> Persist dispatch intent and pass the provider key where supported. After a timeout or crash, look up that key or business reference. Hold <code>outcome-unknown</code> until reconciled. Record the retention window, and reconcile before any new submission after key expiry. Automatic recovery requires provider deduplication or an authoritative lookup.</li>
+  <li><strong>Independent cancellation and delivery.</strong> Stop stale playout promptly. Mark business cancellation only on an authoritative receipt. Retain the completed effect if the operation already succeeded. A late speech-command receipt cannot restore expired output ownership.</li>
+</ol>
+<p>The adapter validates replayed Tag control receipts against the outstanding command. The player tracks generation and consumed sample ranges and suppresses duplicate scheduling. Leave device playout unknown when it is unobserved.</p>
+<details class="details"><summary>Recovery diagram and storage tradeoffs</summary><div class="detail-body"><figure class="design-figure" id="retry-flow">
+    <div class="diagram-scroll" role="region" aria-label="Recovery flow · one business operation" tabindex="0">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 770" role="img" aria-labelledby="retry-flow-title retry-flow-desc">
+      <title id="retry-flow-title">Recovery flow · one business operation</title>
+      <desc id="retry-flow-desc">A scoped operation key is atomically checked. Changed arguments conflict, active work returns pending, completed work returns its receipt, and a new key is claimed before dispatch. A provider outcome is recorded or reconciled. A separate speech-owner and selection-revision check controls delivery of both original and replayed receipts.</desc>
+      <defs><marker id="retry-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#426a60"/></marker></defs>
+      <rect class="app-node" x="270" y="18" width="300" height="70" rx="9"/><text class="label" x="420.0" y="47.5" text-anchor="middle"><tspan x="420.0" dy="0">Authenticate + validate scope</tspan><tspan x="420.0" dy="21">operation key + canonical arguments</tspan></text><rect class="store-node" x="270" y="128" width="300" height="62" rx="9"/><text class="label" x="420.0" y="164.0" text-anchor="middle"><tspan x="420.0" dy="0">Atomic operation lookup / claim</tspan></text><path class="flow" d="M420 88 V128" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M420 190 V214 H115 V250" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M420 190 V214 H320 V250" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M420 190 V214 H525 V250" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M420 190 V214 H730 V250" marker-end="url(#retry-flow-arrow)"/><rect class="warn-node" x="25" y="250" width="180" height="86" rx="9"/><text class="label" x="115.0" y="277.0" text-anchor="middle"><tspan x="115.0" dy="0">Same key</tspan><tspan x="115.0" dy="21">changed arguments</tspan><tspan x="115.0" dy="21">reject conflict</tspan></text><rect class="node" x="230" y="250" width="180" height="86" rx="9"/><text class="label" x="320.0" y="277.0" text-anchor="middle"><tspan x="320.0" dy="0">Same key + arguments</tspan><tspan x="320.0" dy="21">still running</tspan><tspan x="320.0" dy="21">return pending</tspan></text><rect class="node" x="435" y="250" width="180" height="86" rx="9"/><text class="label" x="525.0" y="277.0" text-anchor="middle"><tspan x="525.0" dy="0">Same key + arguments</tspan><tspan x="525.0" dy="21">completed</tspan><tspan x="525.0" dy="21">reuse receipt</tspan></text><rect class="app-node" x="640" y="250" width="180" height="86" rx="9"/><text class="label" x="730.0" y="277.0" text-anchor="middle"><tspan x="730.0" dy="0">Unseen key</tspan><tspan x="730.0" dy="21">claim once</tspan><tspan x="730.0" dy="21">persist dispatch</tspan></text><path class="flow" d="M730 336 V390" marker-end="url(#retry-flow-arrow)"/><rect class="store-node" x="640" y="390" width="180" height="70" rx="9"/><text class="label" x="730.0" y="419.5" text-anchor="middle"><tspan x="730.0" dy="0">Provider key /</tspan><tspan x="730.0" dy="21">business reference</tspan></text><path class="flow" d="M730 460 V500 H525 V535" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M730 460 V535" marker-end="url(#retry-flow-arrow)"/><text class="small" x="610" y="489" text-anchor="middle"><tspan x="610" dy="0">confirmed</tspan></text><rect class="node" x="435" y="535" width="180" height="65" rx="9"/><text class="label" x="525.0" y="562.0" text-anchor="middle"><tspan x="525.0" dy="0">Save outcome</tspan><tspan x="525.0" dy="21">and receipt</tspan></text><rect class="warn-node" x="640" y="535" width="180" height="65" rx="9"/><text class="label" x="730.0" y="562.0" text-anchor="middle"><tspan x="730.0" dy="0">Ambiguous outcome</tspan><tspan x="730.0" dy="21">reconcile first</tspan></text><path class="flow" d="M525 336 V365 H115 V650 H270" marker-end="url(#retry-flow-arrow)"/><path class="flow" d="M525 600 V650 H570" marker-end="url(#retry-flow-arrow)"/><rect class="app-node" x="270" y="618" width="300" height="66" rx="9"/><text class="label" x="420.0" y="645.5" text-anchor="middle"><tspan x="420.0" dy="0">Check current speech owner</tspan><tspan x="420.0" dy="21">and selection revision</tspan></text><path class="flow" d="M420 684 V720" marker-end="url(#retry-flow-arrow)"/><text class="small" x="420" y="746" text-anchor="middle"><tspan x="420" dy="0">Current result may speak · corrected or expired result keeps its receipt</tspan></text>
+    </svg></div>
+    <figcaption><strong>Recovery flow · one business operation.</strong> The durable record supports worker restart only when its store and the provider recovery contract are qualified. A correction fences speech while preserving any completed business receipt.</figcaption>
+  </figure><div class="table-scroll" role="region" aria-label="Persistence and recovery tradeoffs" tabindex="0"><table id="recovery-tradeoffs"><caption>Persistence and recovery tradeoffs</caption><thead><tr><th scope="col">Choice</th><th scope="col">Benefit</th><th scope="col">Cost or limit</th><th scope="col">Use</th></tr></thead><tbody><tr><th scope="row">Session-local maps</th><td>Simple, fast duplicate and stale-result checks.</td><td>Records disappear with the process and are separate across workers.</td><td>Bounded offline fixtures and current-session checks.</td></tr><tr><th scope="row">Shared durable operation record</th><td>Coordinates workers and recovers committed outcomes after restart.</td><td>Requires atomic claims, retention and provider reconciliation.</td><td>Production recovery for qualified business effects.</td></tr></tbody></table></div></div></details>
+</section>
+
+<section id="context">
+<h2>5. Context management and grounding</h2>
+<p>Build Thinker input from stable voice/tool instructions, a small session profile, complete relevant committed history groups and current audio or other fresh evidence. Derive the compact state view from Mario’s goal, script, confirmed vehicle, revision, pending work and last validated result. Insert it at a supported boundary.</p>
+<div class="budget-grid" aria-label="Context budget trial values">
+  <div class="budget-card"><strong>8,192</strong>Reference context positions</div>
+  <div class="budget-card"><strong>6,000</strong>Trial input ceiling</div>
+  <div class="budget-card"><strong>4,500</strong>Begin trimming above this</div>
+  <div class="budget-card"><strong>2,000</strong>Trim toward when essentials fit</div>
+</div>
+<p>Measure rendered positions after audio/image processing and tool templates. Reserve output within the total window. The native 8-entry/120-second history bounds are measured separately. Measure Mario’s planner budget independently.</p>
+<p>Trim old complete input/call/result groups, and prefer removing stale optional evidence. Keep current input and pending dependencies. Fence the result when its origin is removed. If the minimum input cannot fit, ask for a shorter restatement or use a separately qualified long-input route.</p>
+<div class="table-scroll" role="region" aria-label="State-view tradeoffs" tabindex="0"><table id="context-tradeoffs"><caption>State-view tradeoffs</caption><thead><tr><th scope="col">Choice</th><th scope="col">Benefit</th><th scope="col">Cost or limit</th><th scope="col">Selection test</th></tr></thead><tbody><tr><th scope="row">Replace the current view</th><td>Bounded prompt size and one current state.</td><td>Replacing earlier content can invalidate its cached suffix.</td><td>Compare correction accuracy, prompt positions and first-fact latency.</td></tr><tr><th scope="row">Append versioned updates</th><td>Preserves more prefix reuse and event history.</td><td>Old state accumulates and needs trimming with clear revision precedence.</td><td>Use only if the same replay shows a measured benefit within budget.</td></tr></tbody></table></div>
+<p>Choose replacement of the current state view or short versioned updates by replay. Compare correction accuracy, prompt positions, result-to-origin binding and first factual playout latency on the same cases.</p>
+<div id="rag"><details class="details"><summary>Vehicle evidence, retrieval and optional relevance improvements</summary><div class="detail-body"><p>Keep retrieval behind Mario's vehicle skill. Resolve product, model, year, trim, market and feature from the original query and confirmed state. Clarify missing identity when it changes the answer. Use structured rows for equipment status and reviewed passages for explanations. Keep table labels, conditions and exceptions together. Inventory, bookings, prices and individual installation require the relevant operational source and its current receipt.</p>
+  <p>Each row or passage carries an evidence ID, source and revision, section locator, applicable variants, effective dates and review status. Filter eligibility before ranking. Treat missing, expired or conflicting evidence as unresolved. Preserve the distinction between standard, optional, absent and unspecified equipment. Recheck the current binding after the read returns. A trim correction or new catalog revision invalidates affected cached answers.</p>
+  <p>The existing fictional snapshot and canonical result validator supply the contract test. Production work adds a reviewed corpus and validates the real service's response against independently held applicability. If the API accepts only a query string, retain the trusted selection at the caller and reject a response whose applicability cannot be established. Publish the corpus and matching index as one version and retain a rollback version.</p>
+  <p>Compare K0, the current service, with K1 exact lookup and K2 lookup plus passages on fixed questions. Include near-identical trims, paraphrases, dates, corrections and missing data. Use a manually selected correct passage to distinguish retrieval errors from answer errors. Add hybrid retrieval only if it fixes measured misses at acceptable cost. Report supported answers, applicable recall, correct clarification and first factual playout latency with their denominators.</p>
+<div class="table-scroll" role="region" aria-label="Retrieval tradeoffs" tabindex="0"><table id="retrieval-tradeoffs"><caption>Retrieval tradeoffs</caption><thead><tr><th scope="col">Choice</th><th scope="col">Benefit</th><th scope="col">Cost or limit</th><th scope="col">Plan decision</th></tr></thead><tbody><tr><th scope="row">K1 exact equipment rows</th><td>Precise variant and equipment-status matching.</td><td>Needs resolved identity and a complete reviewed table.</td><td>Baseline for equipment questions. Clarify missing or conflicting rows.</td></tr><tr><th scope="row">K2 plus lexical passages</th><td>Small, inspectable evidence for guidance questions.</td><td>Literal matching can miss paraphrases.</td><td>Baseline for reviewed manuals. Keep conditions with each passage.</td></tr><tr><th scope="row">Hybrid retrieval + reranking</th><td>Can recover relevant passages with different wording.</td><td>Adds model cost, latency and tuning. Applicability filters still apply.</td><td>Trial only on measured misses fixed by a gold passage.</td></tr></tbody></table></div></div></details></div>
+</section>
+
+<section id="delivery">
+<h2>6. Delivery, verification and release</h2>
+<h3 id="milestones">T0 to T2</h3>
+<div class="table-scroll" role="region" aria-label="Scope and exit evidence" tabindex="0"><table>
+  <caption>Scope and exit evidence</caption>
+  <thead><tr><th scope="col">Phase</th><th scope="col">What to deliver</th><th scope="col">Exit evidence</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">T0 · Bind and qualify</th><td>Verify native bindings and a pinned deployment. Establish upstream-to-Windows parity and Path A parity. Run the S1 BackOffice-off read-only live mock first, then S2 with genuine evidence and the isolated BackOffice-on trial. Qualify the real Mario harness separately.</td><td>Capture the Windows listener, native WebSocket and bridge, eligible model call, one mock invocation, result acceptance, attachment, fact and device playout. Keep blocked stages explicit. Verify retries and output ownership.</td></tr>
+    <tr><th scope="row">T1 · Compare and improve</th><td>Compare the qualified stock routes with the same hardware, audio, tools, scripts and workload. Compare S1 off against S2 with fixed Mario. Compare BackOffice off/on with fixed S1. Isolate prompt, context/state view and RAG improvements.</td><td>Predeclare quality gain and p95 latency budgets. Pass applicable faults. Freeze the selected configuration as the training reference.</td></tr>
+    <tr><th scope="row">T2 · Conditional Tag reply LoRA</th><td>Use approved audio-backed trajectories with corrected delegation, argument and wording examples. Follow the pinned recipe and split evaluation by speaker and session. Keep turn model, encoder and speech stages.</td><td>Adopt only if measured residual behavior improves against the frozen reference and the same voice, state and retry checks pass.</td></tr>
+  </tbody>
+</table></div>
+<h3 id="acceptance">Acceptance for each route</h3>
+<p>Exercise a valid read and casual chat, missed or rejected invocation, wrong session, conflicting arguments, duplicate input, late results after a correction, backchannels and user interruption. Require zero unsupported business facts, zero repeated business effects, and preservation of valid pending work. Check speculative replies and exact wording on a playback-capable client.</p>
+<details class="details"><summary>Failure cases and matched three-route measurements</summary><div class="detail-body"><p>Exercise progress before terminal where supported, lost result acknowledgment, two-worker races, an external commit followed by receipt loss, reconnect and key expiry. Check no blind resubmission on unknown writes. Race model fallback against accepted action. Duplicate audio-stage output, lose a control ACK and interrupt during a number. Verify deduplicated decoder ranges and actual consumed audio. Resume a partial delivery only at a verified boundary.</p><div class="table-scroll" role="region" aria-label="Matched route comparison" tabindex="0"><table>
+    <thead><tr><th scope="col">Test</th><th scope="col">Measure or require</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Handshake and input binding</th><td>Record attempted and admitted sessions separately. S1 off requires a verified transcript-to-call join. S2 requires capability acknowledgment and verified query evidence. S1 on requires a verified original-input-to-backend join. Count a pre-audio block at its observed stage.</td></tr>
+      <tr><th scope="row">One read and factual output</th><td>One naturally emitted eligible call, one mock invocation and one audible answer containing the fixture fact. Capture result submission, acceptance, native attachment and playout separately on each route.</td></tr>
+      <tr><th scope="row">Route quality and recovery</th><td>Use matched cases for no-call, spurious calls, ambiguity, corrections, duplicate requests and interruption. Report each with its denominator, first audible and first factual audio p50 / p95 measured from the last voiced sample, and all planner attempts, including those in the configured BackOffice model.</td></tr>
+      <tr><th scope="row">BackOffice routing and cost</th><td>Verify the effective schema, backend route and guarded tool calls in the gateway trace. Compare missed or spurious calls, time to first fact, backend timeouts, planner attempts and duplicate effects using the same fixture. Reject any path that bypasses Mario authorization, state or output checks.</td></tr>
+      <tr><th scope="row">Exact wording</th><td>Check approved wording, exclusive playout and stale-audio suppression on each qualified control. Record an unsupported control per route and exercise an approved deferral or fallback without repeating the business operation.</td></tr>
+    </tbody>
+  </table></div><p>Record build, model and route, input/operation/native IDs, revision, queue depth, outcome, fallback cost and timestamps for dispatch, result, attachment, release and playout. Redact customer content. Report sample counts and p50/p95 from the last voiced sample to audible first audio and first factual audio. Missing playback stays unverified.</p></div></details>
+<div id="implementation"><details class="details"><summary>Implementation and source touchpoints</summary><div class="detail-body"><p><strong>First, establish the native boundary.</strong> Confirm the selected engine WebSocket and tool bridge from deployment records. Use an adapter with distinct native session/audio and tool-call/result interfaces on Windows. Preserve the local client and Mario mock. Use public-protocol upstream traces as relay diagnostics and native-contract fixtures for the replacement implementation. Mark live replacement blocked until the native bindings are verified.</p>
+  <p><strong>Extend input and task ownership.</strong> Use <code>mario_live_client.py</code>, <code>mario_bridge.py</code> and <code>mario_runtime.py</code> for query binding, task records, revision checks and the application output decision. Use <code>live/mario_model_process.py</code> for the existing Windows S1 process and <code>live/mario_s2_process.py</code> for the S2 process. Reuse the Mario adapter, validation and output policy across both entrypoints. For the BackOffice-on trial, inspect gateway and backend hooks and bind its allowlisted tools to the existing guarded executor. Record the actual backend model and planner call count. Preserve current callers while replacing single-fixture assumptions with explicitly tested multi-turn behavior. Bind the actual Mario package and script inventory before changing its integration.</p>
+  <p><strong>Next, complete result and speech recovery.</strong> Use <code>gateway.py</code> and <code>adapters.py</code> for terminal submission, recoverable control receipts and enforcement of the selected speech policy before audio release. Use Tag's existing bridge, <code>duplex.py</code> and <code>proc.py</code> for native origin, generation and stage output. Add a native hook only at a demonstrated missing boundary. Implement delivery identity and playout observations in the chosen client. Reuse existing queues, locks and HTTP clients.</p>
+  <p><strong>Then, add the measured quality changes.</strong> Reuse the vehicle-evidence contract and Mario skill executor for the reviewed catalog. Add context accounting at the rendered Thinker boundary and the current-state view at the Mario planner boundary. Keep each change reversible through the existing route/configuration mechanism. Promote one change at a time after its focused replay and the baseline round trip pass.</p></div></details></div>
+<h3 id="production-gate">Production selection and capacity</h3>
+<p>S1 BackOffice off can be the initial release after its verified input binding and real round trip. S2 is preferred for native delegation when the evidence contract, full route and output policies pass and comparison supports it. BackOffice on needs a measured workflow benefit, a single planner and the same guarded execution and speech controls. Select one qualified public entry per released workflow set. Version the model, prompt, corpus, dependencies and route configuration, and test rollback.</p>
+<p>On the actual A100 deployment, test 8 and 10 active calls separately. Trial p95 of 800 ms for ordinary first audible output, with 600 ms p50 as a stretch objective. Measure first factual play separately. Trial a 2.5-second read acceptance deadline from dispatch. Publish the safe capacity from measured queueing, memory and errors. Bound queues, prioritize interruption and fence stale work. Preserve write receipts under overload. Add parallel reads only after reordered completion and saturation checks.</p>
+<p>Enable exact wording per qualified route or a safe-boundary fallback using the stored result. Enable Path D only after equal business outcomes and fewer planner calls including fallback. Qualify camera input for consent, expiry, session binding and improved reference resolution. Preserve rollback to the qualified baseline.</p>
+</section>
+
+<section id="evidence">
+<h2>7. Current evidence and the open deployment boundary</h2>
+<div class="table-scroll" role="region" aria-label="Current evidence by test boundary" tabindex="0"><table>
+    <thead><tr><th scope="col">Test boundary</th><th scope="col">Observed</th><th scope="col">Still to qualify</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Local Windows and synthetic peer</th><td>Owned process and HTTP mock round trips passed. The last two-process harness report records 76 passing focused tests, including 31 S1, 24 S2 and 21 transport.</td><td>Model-originated events, result attachment and device playout through the deployed gateway.</td></tr>
+      <tr><th scope="row">Live S1 with BackOffice off</th><td>The historical relay connected to the selected public Sophon API and exchanged audio. The two-process trace observed zero completed tool calls before filtering. The loaded checkpoint remains unknown.</td><td>Pin the loaded model revision in the matched trial. Observe an actual S1 tool call, Mario invocation and factual speech.</td></tr>
+      <tr><th scope="row">Live S1 with BackOffice on</th><td>Upstream describes the optional gateway backend. This setup has no recorded live trial on the pinned local deployment.</td><td>Trace the installed tool schema, gateway dispatch, backend planning, guarded executor, returned result and audible output.</td></tr>
+      <tr><th scope="row">Live S2</th><td>The deployment accepted a Live session and echoed client delegation. It omitted <code>query_evidence_v1</code>. The client stopped before sending audio, reproducing the earlier v29 handshake block.</td><td>This is evidence for the historical relay on remote port 8780. Qualify evidence generated by the Windows endpoint after the direct native binding is verified.</td></tr>
+    </tbody>
+  </table></div>
+<p>The historical S1 fixture produced two completed ASR items. That exposes a single-item input-admission limitation if a call later arrives. The pre-filter trace leaves native tool proposal and publication unresolved. The separate Windows client/gateway harness supplied PCM and diagnostic notices and had no device player. Record actual audio facts and device playback in the replacement validation. The public aliases identify the API surface. The serving process and startup record establish the checkpoint.</p>
+<p>The native endpoints, selected deployment build and tool bridge still need a verified binding. The live replacement, real Mario integration and production route comparison remain open.</p>
+</section>
+<p class="footer"><a href="#main">Return to top ↑</a> · <a href="Sophon_Mario_v21_Protocol_Guide_zh-CN.html">Sophon × Mario v21 protocol guide</a>. Keep both HTML files together for local navigation.</p>
+</main>
+</body>
+</html>

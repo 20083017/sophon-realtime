@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>全双工语音 Agent 四层架构图 ↔ sophon-realtime 代码对照</title>
+<style>
+  :root{
+    --bg:#1b1b19;--panel:#242422;--panel2:#2c2c2a;--line:#3a3a37;
+    --tx:#f1efe8;--tx2:#b4b2a9;--tx3:#888780;
+    --blue:#85b7eb;--green:#97c459;--amber:#ef9f27;--purple:#afa9ec;--teal:#5dcaa5;--coral:#f0997b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.75}
+  .wrap{display:flex;max-width:1320px;margin:0 auto}
+  nav{width:238px;flex:0 0 238px;padding:32px 14px 32px 24px;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line)}
+  nav h4{font-size:11px;letter-spacing:.08em;color:var(--tx3);margin:0 0 12px;font-weight:500}
+  nav a{display:block;color:var(--tx2);text-decoration:none;font-size:12.5px;padding:4px 8px;border-radius:6px;line-height:1.5}
+  nav a:hover{background:var(--panel2);color:var(--tx)}
+  nav .grp{margin:14px 0 4px;font-size:11px;color:var(--tx3);padding-left:8px}
+  main{flex:1;min-width:0;padding:36px 44px 80px}
+  h1{font-size:23px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:13px;margin:0 0 24px}
+  h2{font-size:19px;font-weight:600;margin:42px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;font-weight:600;margin:24px 0 10px}
+  h4{font-size:13px;font-weight:600;margin:16px 0 6px;color:var(--tx2)}
+  p{margin:0 0 12px}
+  code{font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:4px;color:#d8d5cc}
+  pre{background:#161615;border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;margin:0 0 14px}
+  pre code{background:none;padding:0;font-size:12px;line-height:1.65}
+  table{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:12.5px}
+  th{text-align:left;color:var(--tx3);font-weight:500;font-size:11.5px;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:bottom}
+  td{padding:9px 10px;border-bottom:1px solid #2e2e2b;vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:none}
+  td.c{font-family:Consolas,monospace;font-size:11.5px;color:var(--teal);white-space:nowrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 18px}
+  .card.b{border-left:3px solid var(--blue)}
+  .card.g{border-left:3px solid var(--green)}
+  .card.a{border-left:3px solid var(--amber)}
+  .card.p{border-left:3px solid var(--purple)}
+  .lbl{font-size:11px;letter-spacing:.06em;color:var(--tx3);margin-bottom:6px}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:20px;margin-right:6px;background:var(--panel2);color:var(--tx2)}
+  .tag.hit{background:#085041;color:#9fe1cb}
+  .tag.part{background:#633806;color:#fac775}
+  .tag.miss{background:#444441;color:#d3d1c7}
+  .svgbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 20px;overflow-x:auto}
+  .note{color:var(--tx2);font-size:12.5px}
+  ul{margin:0 0 14px;padding-left:22px}
+  li{margin-bottom:5px}
+  hr{border:none;border-top:1px solid var(--line);margin:34px 0}
+  .foot{color:var(--tx3);font-size:11.5px;margin-top:40px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <h4>目录</h4>
+  <a href="#how">0 · 图在说什么</a>
+  <div class="grp">总览</div>
+  <a href="#map">1 · 四层总览图</a>
+  <a href="#bus">2 · 控制总线展开</a>
+  <div class="grp">逐块</div>
+  <a href="#m1">① 流式感知与对齐</a>
+  <a href="#m2">② 大脑推理引擎</a>
+  <a href="#m3">③ 状态机与打断总线</a>
+  <a href="#m4">④ 流式合成与播放队列</a>
+  <div class="grp">落地</div>
+  <a href="#flow">整条链路串讲</a>
+  <a href="#diff">对应不上的地方</a>
+  <a href="#terms">术语表</a>
+</nav>
+<main>
+
+<h1>全双工语音 Agent 四层架构图 ↔ sophon-realtime 代码对照</h1>
+<p class="sub">输入图：一张标注 ① 流式感知与特征对齐 / ② 大脑推理引擎 / ③ 全双工状态机与打断控制总线 / ④ 流式语音合成与播放队列 的架构图。对照对象：sophon-realtime（tag / flash / e2e 三构建 + live 网关 + finetune）。</p>
+
+<h2 id="how">0 · 这张图在说什么</h2>
+<p>图画的是一个典型的<strong>全双工语音 Agent</strong>：连续音频进来，模型一边听一边决定「继续听 / 开口说 / 附和 / 被打断 / 调工具」，然后把要说的话流式合成成声音。四个模块从左到右、从下到上串成一条链：</p>
+<pre><code>Audio/Video stream → Encoder → V/A token → Thinker(大脑)
+      → 控制 token(L/S/I/Tool) + 内容(Text/Tool) + Hidden States
+      → Talker → Speech Tokens → Flow-Matching Decoder → Audio Output</code></pre>
+<p>关键在第三块：它把「什么时候说、什么时候停、什么时候调工具」从内容生成里<strong>拆出来</strong>，做成一条并行的控制总线。这正是 sophon-realtime 的核心工程，也是它和「ASR → LLM → TTS 级联」的根本区别。</p>
+<p class="note">总体判断：四块在 sophon 里<strong>全部有对应实现</strong>，且 ③ 是代码量最大、最值得读的部分。差别在物理部署——图把四块画成一体，sophon 把 ②③ 放进 vLLM-Omni 插件进程，把 ④ 拆成独立 talker 服务 + 网关进程。</p>
+
+<h2 id="map">1 · 四层总览图</h2>
+<div class="svgbox">
+<svg viewBox="0 0 680 566" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>图中四层架构与 sophon-realtime 代码对照</title><desc>四层模块到代码文件的映射</desc>
+<defs><marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">图中四层链路 ↔ sophon-realtime 代码</text>
+<text x="40" y="52" font-size="11" fill="#b4b2a9" font-family="sans-serif">图中的模块</text><text x="252" y="52" font-size="11" fill="#b4b2a9" font-family="sans-serif">sophon-realtime 对应实现</text>
+<line x1="40" y1="60" x2="640" y2="60" stroke="#5f5e5a" stroke-width="0.5"/>
+<g><rect x="40" y="70" width="190" height="100" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="52" y="90" font-size="12" font-weight="500" fill="#b5d4f4" font-family="sans-serif">① 流式感知与特征对齐</text><text x="52" y="108" font-size="11" fill="#85b7eb" font-family="sans-serif">Video/Audio stream</text><text x="52" y="124" font-size="11" fill="#85b7eb" font-family="sans-serif">→ Encoder → V/A token</text><text x="52" y="150" font-size="11" fill="#85b7eb" font-family="sans-serif">Streaming Multimodal</text><text x="52" y="164" font-size="11" fill="#85b7eb" font-family="sans-serif">Encoders</text><line x1="234" y1="120" x2="248" y2="120" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/><rect x="252" y="70" width="388" height="100" rx="8" fill="#042c53" stroke="#378add" stroke-width="0.5"/><text x="264" y="90" font-size="11" fill="#b5d4f4" font-family="monospace">modeling_duplexjev.py: audio_tower = Qwen3ASREncoder</text><text x="264" y="108" font-size="11" fill="#b5d4f4" font-family="monospace">DuplexJevProjector + _merge_audio() → masked_scatter</text><text x="264" y="126" font-size="11" fill="#85b7eb" font-family="monospace">duplex.py prepare_append() L362 · env.vision() 探测视觉塔</text><text x="264" y="144" font-size="11" fill="#85b7eb" font-family="monospace">plan_append() → multi_modal_data={"audio":..., "image":...}</text><text x="264" y="162" font-size="11" fill="#85b7eb" font-family="sans-serif">流式接入由 vLLM-Omni 数据面承担，插件只管分块与缓存</text></g>
+<g><rect x="40" y="180" width="190" height="100" rx="8" fill="#27500a" stroke="#97c459" stroke-width="0.5"/><text x="52" y="200" font-size="12" font-weight="500" fill="#c0dd97" font-family="sans-serif">② 大脑推理引擎</text><text x="52" y="218" font-size="11" fill="#97c459" font-family="sans-serif">Thinker（魔改 vLLM）</text><text x="52" y="236" font-size="11" fill="#97c459" font-family="sans-serif">Interaction · Perception</text><text x="52" y="260" font-size="11" fill="#97c459" font-family="sans-serif">Full-Duplex Interaction</text><text x="52" y="274" font-size="11" fill="#97c459" font-family="sans-serif">Cerebellum</text><line x1="234" y1="230" x2="248" y2="230" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/><rect x="252" y="180" width="388" height="100" rx="8" fill="#173404" stroke="#639922" stroke-width="0.5"/><text x="264" y="200" font-size="11" fill="#c0dd97" font-family="monospace">language_model = Qwen3ForCausalLM（主干冻结 + LoRA）</text><text x="264" y="218" font-size="11" fill="#c0dd97" font-family="monospace">vLLM-Omni DuplexModelPlugin 插件机制 =「魔改 vLLM」</text><text x="264" y="236" font-size="11" fill="#97c459" font-family="monospace">duplex.py L693 SophonRealtimeDuplexPlugin</text><text x="264" y="254" font-size="11" fill="#97c459" font-family="monospace">capabilities(): native_turn_policy / barge_in / 100ms 块</text><text x="264" y="272" font-size="11" fill="#97c459" font-family="sans-serif">stage-0 话轮判断 + stage-1 回复生成，双 stage 常驻</text></g>
+<g><rect x="40" y="290" width="190" height="100" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="310" font-size="12" font-weight="500" fill="#fac775" font-family="sans-serif">③ 全双工状态机</text><text x="52" y="328" font-size="11" fill="#ef9f27" font-family="sans-serif">与打断控制总线</text><text x="52" y="352" font-size="11" fill="#ef9f27" font-family="monospace">L · S · I · Tool</text><text x="52" y="370" font-size="11" fill="#ef9f27" font-family="sans-serif">parallel output</text><line x1="234" y1="340" x2="248" y2="340" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/><rect x="252" y="290" width="388" height="100" rx="8" fill="#412402" stroke="#ba7517" stroke-width="0.5"/><text x="264" y="310" font-size="11" fill="#fac775" font-family="monospace">L = turn_question() → decide_output() → "listen"</text><text x="264" y="328" font-size="11" fill="#fac775" font-family="monospace">S = _start_check() + P(finished) ≥ thr → 发回复</text><text x="264" y="346" font-size="11" fill="#ef9f27" font-family="monospace">I = _barge_check() → _drop_playback() + _undo_merge()</text><text x="264" y="364" font-size="11" fill="#ef9f27" font-family="monospace">Tool = &lt;tool_call&gt; + _announce() 并行发布</text><text x="264" y="382" font-size="11" fill="#ef9f27" font-family="sans-serif">这一层是 sophon 代码量最大、最工程化的部分</text></g>
+<g><rect x="40" y="400" width="190" height="100" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="52" y="420" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">④ 流式语音合成</text><text x="52" y="438" font-size="11" fill="#afa9ec" font-family="sans-serif">与播放队列模块</text><text x="52" y="462" font-size="11" fill="#afa9ec" font-family="sans-serif">Talker → Speech Tokens</text><text x="52" y="478" font-size="11" fill="#afa9ec" font-family="sans-serif">→ Flow Matching → Audio</text><line x1="234" y1="450" x2="248" y2="450" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/><rect x="252" y="400" width="388" height="100" rx="8" fill="#26215c" stroke="#7f77dd" stroke-width="0.5"/><text x="264" y="420" font-size="11" fill="#cecbf6" font-family="monospace">Talker = SophonTagTalker (CosyVoice3 双流)</text><text x="264" y="438" font-size="11" fill="#cecbf6" font-family="monospace">flash: talker.py · e2e: talker_e2e.py (talker220)</text><text x="264" y="456" font-size="11" fill="#afa9ec" font-family="monospace">e2_model.py: DiT flow matching + hift_abs.py → 24k</text><text x="264" y="474" font-size="11" fill="#afa9ec" font-family="monospace">gateway.py _pump() 100ms 帧泵 + _drop_playback() 清理</text><text x="264" y="492" font-size="11" fill="#afa9ec" font-family="sans-serif">Talker 与状态机在不同进程，靠桥接和事件流连接</text></g>
+<text x="40" y="530" font-size="11" fill="#888780" font-family="sans-serif">差异：图中四块画成一体的芯片；sophon 把 ②③ 放进 vLLM-Omni 插件，把 ④ 拆到独立 talker 服务 + 网关进程。</text>
+<text x="40" y="548" font-size="11" fill="#888780" font-family="sans-serif">共同点：三构建（tag / flash / e2e）共用 ②③，只换 ④ 的发声方式——与图中「一个大脑 + 可替换 TTS」的结构一致。</text>
+</svg>
+</div>
+
+<h2 id="bus">2 · 控制总线展开（图中第 ③ 块）</h2>
+<p>图中第 ③ 块画了六路输出：<code>L / S / I / Tool</code> 四类控制 token（都标 parallel output）、<code>Text Content</code>（Speak path only）、<code>Tool Content</code>（parallel output），外加 <code>Hidden States</code> 直连 Talker。sophon 里每一路都有具体代码。</p>
+<div class="svgbox">
+<svg viewBox="0 0 680 480" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>控制总线与内容输出的六类信号对照</title><desc>六路输出到代码的映射</desc>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">图中第 ③ 块：控制总线 ↔ sophon 的六个真实信号</text>
+<text x="40" y="50" font-size="11" fill="#b4b2a9" font-family="sans-serif">图中的输出</text><text x="180" y="50" font-size="11" fill="#b4b2a9" font-family="sans-serif">sophon 里的对应物</text><text x="470" y="50" font-size="11" fill="#b4b2a9" font-family="sans-serif">代码位置</text>
+<line x1="40" y1="58" x2="640" y2="58" stroke="#5f5e5a" stroke-width="0.5"/>
+<g><rect x="40" y="66" width="130" height="52" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="84" font-size="12" font-weight="500" fill="#fac775" font-family="sans-serif">L · Listen Token</text><text x="52" y="102" font-size="11" fill="#ef9f27" font-family="sans-serif">parallel output</text><text x="180" y="84" font-size="11" fill="#f1efe8" font-family="sans-serif">话轮检查：单 token 四选一 → P(说完)</text><text x="180" y="102" font-size="11" fill="#b4b2a9" font-family="sans-serif">decide_output 返回 "listen" 元数据</text><text x="470" y="84" font-size="11" fill="#9fe1cb" font-family="monospace">turn_question() L118</text><text x="470" y="102" font-size="11" fill="#9fe1cb" font-family="monospace">decide_output() L993</text></g>
+<g><rect x="40" y="124" width="130" height="52" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="142" font-size="12" font-weight="500" fill="#fac775" font-family="sans-serif">S · Speak Token</text><text x="52" y="160" font-size="11" fill="#ef9f27" font-family="sans-serif">parallel output</text><text x="180" y="142" font-size="11" fill="#f1efe8" font-family="sans-serif">P(说完) ≥ 阈值即开口，不必等静音</text><text x="180" y="160" font-size="11" fill="#b4b2a9" font-family="sans-serif">附和（P(backchannel)）→ 继续说</text><text x="470" y="142" font-size="11" fill="#9fe1cb" font-family="monospace">_start_check() L518</text><text x="470" y="160" font-size="11" fill="#9fe1cb" font-family="monospace">_finish_check() L1011</text></g>
+<g><rect x="40" y="182" width="130" height="52" rx="8" fill="#712b13" stroke="#f0997b" stroke-width="0.5"/><text x="52" y="200" font-size="12" font-weight="500" fill="#f5c4b3" font-family="sans-serif">I · Interrupt Token</text><text x="52" y="218" font-size="11" fill="#f0997b" font-family="sans-serif">parallel output</text><text x="180" y="200" font-size="11" fill="#f1efe8" font-family="sans-serif">网关 VAD 检测插话 → 立即静音清缓冲</text><text x="180" y="218" font-size="11" fill="#b4b2a9" font-family="sans-serif">引擎侧撤销未播完的投机回复</text><text x="470" y="200" font-size="11" fill="#9fe1cb" font-family="monospace">gateway _barge_check L417</text><text x="470" y="218" font-size="11" fill="#9fe1cb" font-family="monospace">duplex _undo_merge L340</text></g>
+<g><rect x="40" y="240" width="130" height="52" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="52" y="258" font-size="12" font-weight="500" fill="#9fe1cb" font-family="sans-serif">Tool Token</text><text x="52" y="276" font-size="11" fill="#5dcaa5" font-family="sans-serif">parallel output</text><text x="180" y="258" font-size="11" fill="#f1efe8" font-family="sans-serif">&lt;tool_call&gt; 文本协议，无需原生 structured output</text><text x="180" y="276" font-size="11" fill="#b4b2a9" font-family="sans-serif">写完即发布，不等 talker 念完开场白</text><text x="470" y="258" font-size="11" fill="#9fe1cb" font-family="monospace">tools.py parse_tool_calls</text><text x="470" y="276" font-size="11" fill="#9fe1cb" font-family="monospace">_announce() L1098</text></g>
+<g><rect x="40" y="298" width="130" height="52" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="52" y="316" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">Text Content</text><text x="52" y="334" font-size="11" fill="#afa9ec" font-family="sans-serif">Speak path only</text><text x="180" y="316" font-size="11" fill="#f1efe8" font-family="sans-serif">只念 &lt;tool_call&gt; 之前的口语，工具名/参数不念</text><text x="180" y="334" font-size="11" fill="#b4b2a9" font-family="sans-serif">声音标签白名单过滤后交给 talker</text><text x="470" y="316" font-size="11" fill="#9fe1cb" font-family="monospace">tools.cut_tool() L34</text><text x="470" y="334" font-size="11" fill="#9fe1cb" font-family="monospace">proc.tag_clean() L33</text></g>
+<g><rect x="40" y="356" width="130" height="52" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="52" y="374" font-size="12" font-weight="500" fill="#9fe1cb" font-family="sans-serif">Tool Content</text><text x="52" y="392" font-size="11" fill="#5dcaa5" font-family="sans-serif">parallel output</text><text x="180" y="374" font-size="11" fill="#f1efe8" font-family="sans-serif">工具通过 HTTP 桥推给网关，与语音并行走</text><text x="180" y="392" font-size="11" fill="#b4b2a9" font-family="sans-serif">结果回传后挂进 history.chain 触发后续回答</text><text x="470" y="374" font-size="11" fill="#9fe1cb" font-family="monospace">bridge.py push/pop</text><text x="470" y="392" font-size="11" fill="#9fe1cb" font-family="monospace">_bridge_result L1128</text></g>
+<g><rect x="40" y="414" width="130" height="52" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="52" y="432" font-size="12" font-weight="500" fill="#b5d4f4" font-family="sans-serif">Hidden States</text><text x="52" y="450" font-size="11" fill="#85b7eb" font-family="sans-serif">→ Talker</text><text x="180" y="432" font-size="11" fill="#f1efe8" font-family="sans-serif">thinker 逐步把累计 CosyVoice token ids 送给 talker</text><text x="180" y="450" font-size="11" fill="#b4b2a9" font-family="sans-serif">声音标签 [laughter]/&lt;strong&gt; 转成逐字事件标记</text><text x="470" y="432" font-size="11" fill="#9fe1cb" font-family="monospace">proc.thinker2talker</text><text x="470" y="450" font-size="11" fill="#9fe1cb" font-family="monospace">ev_tags.walk()</text></g>
+</svg>
+</div>
+
+<h2 id="m1">① 流式感知与特征对齐模块</h2>
+<p class="note">图中：Video stream → Video Encoder → V token；Audio stream → Audio Encoder → A token；Q V V V A A 一起送进 Thinker。</p>
+<table>
+<thead><tr><th style="width:150px">图中的部件</th><th>sophon 对应</th><th style="width:250px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>Audio stream 接入</td><td>16 kHz f32 PCM 以 <code>input_audio_buffer.append</code> 分块追加；<code>SophonBuffer</code> 负责累积、撤销、提交</td><td class="c">duplex.py prepare_append L362<br>SophonBuffer L251</td></tr>
+<tr><td>Audio Encoder</td><td>Qwen3-ASR 音频编码器，作为 audio_tower 挂在 thinker 上，冻结</td><td class="c">modeling_duplexjev.py<br>self.audio_tower = Qwen3ASREncoder</td></tr>
+<tr><td>特征对齐</td><td>Ultravox-style projector（stack 2 + RMSNorm + SwiGLU）；<code>_merge_audio()</code> 用 <code>masked_scatter</code> 把音频 embedding 塞进 <code>&lt;|audio|&gt;</code> token 位置（index 151669）</td><td class="c">DuplexJevProjector<br>_merge_audio()</td></tr>
+<tr><td>Video Encoder → V token</td><td>有 vision tower 的部署变体；<code>env.vision()</code> 探测；摄像头帧随回复请求一起带上（FRAME_TTL 内有效）</td><td class="c">env.py vision()<br>duplex.py _payload L552<br>deploy/sophon_realtime_vision_*.yaml</td></tr>
+<tr><td>Q V V V A A → Thinker</td><td><code>plan_append()</code> 把 audio / image 装进 <code>multi_modal_data</code>，连同渲染好的 prompt 一起过 vLLM-Omni 数据面</td><td class="c">duplex.py plan_append L806<br>L851 / L856</td></tr>
+</tbody>
+</table>
+<div class="card b">
+<div class="lbl">一个值得注意的差异</div>
+<p class="note" style="margin:0">图里的「流式 Encoder」画成模型内部的事；sophon 这里<strong>流式化是工程层做的</strong>：vLLM-Omni 的 <code>DuplexDataPlane</code> + <code>PcmAppendBuffer</code> 负责流式追加和投机撤销，encoder 本身仍按块前向。也就是说「流式」是数据面能力，不是 encoder 架构能力。</p>
+</div>
+
+<h2 id="m2">② 大脑推理引擎（Full-Duplex Interaction Cerebellum）</h2>
+<p class="note">图中：Thinker 做 Interaction · Perception，内部有隐藏状态 h，接收 Q/V/A token。</p>
+<table>
+<thead><tr><th style="width:150px">图中的部件</th><th>sophon 对应</th><th style="width:250px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>LLM 核心</td><td>Qwen3 / Qwen3-VL ForCausalLM 主干（冻结），外挂 tag-writing LoRA；音频塔 + projector + LLM 组装成 <code>DuplexJevForConditionalGeneration</code></td><td class="c">modeling_duplexjev.py<br>self.language_model = Qwen3ForCausalLM</td></tr>
+<tr><td>「魔改 vLLM」</td><td>不是 fork 一份 vLLM，而是 <strong>vLLM-Omni 的插件接口</strong>：<code>SophonRealtimeDuplexPlugin(DuplexModelPlugin)</code> 通过回调接管会话、音频、VAD、话轮策略</td><td class="c">duplex.py L693<br>capabilities() L716</td></tr>
+<tr><td>双工能力声明</td><td><code>supports_model_native_turn_policy=True</code>、<code>supports_barge_in=True</code>、<code>supports_input_append=True</code>、<code>chunk_period_ms=100</code>、<code>adapter_patterns=["model_turn_policy"]</code></td><td class="c">duplex.py L716–724</td></tr>
+<tr><td>「小脑」双 stage</td><td>stage-0 只做话轮四选一（单 token + logprobs），stage-1 生成回复；<code>plan_append()</code> 按 <code>sophon_kind</code> 分派 bind / check / reply / say / tool_followup</td><td class="c">duplex.py plan_append L806<br>turn_question L118</td></tr>
+<tr><td>隐藏状态 h → Talker</td><td>不是直接传 hidden tensor，而是传<strong>文本 token ids</strong>：thinker 每步把累计的 CosyVoice token ids 交给 talker，声音标签转成特殊 token</td><td class="c">proc.py thinker2talker_async_chunk<br>talker_tag.py preprocess()</td></tr>
+</tbody>
+</table>
+
+<h2 id="m3">③ 全双工状态机与打断控制总线</h2>
+<p class="note">这是图中标注「核心业务工程逻辑」的一块，也是 sophon 最重要的部分。四类控制 token 逐一对照：</p>
+
+<h4>L · Listen Token — 继续听</h4>
+<pre><code>turn_question(lang, said)   L118
+  → 生成四选一问题，选项顺序用 blake2b 固定种子打乱
+  → max_tokens=1, temperature=0, logprobs=20
+turn_prob_http()            L197
+  → 从 top_logprobs 读出 P(finished) 和 P(backchannel)
+decide_output()             L993
+  → return DuplexOutputDecision(
+        action=DIRECT_RESPONSE,
+        metadata={"duplex_native_decision": "listen", "model_listen": True})</code></pre>
+<p>这里的 <code>"listen"</code> 就是图里 L token 的字面实现——不过它不是模型输出的独立 token，而是<strong>从一道单选题的 logprobs 里读出来的决策</strong>，再包装成 vLLM-Omni 的 output decision。</p>
+
+<h4>S · Speak Token — 开口说</h4>
+<pre><code>_start_check(thr, idx)      L518
+  p, pb = turn_prob_http(...)
+  if p &gt;= thr:  self.pending_reply = True      # 决定开口
+  if pb &gt;= BC_THR and pb &gt; p: self.resume_pending = True   # 只是附和，继续说
+_finish_check()             L1011
+  buf.decision = (p &gt;= thr, time.monotonic())</code></pre>
+<p>关键：<code>idx == 0</code> 是周期性检查（噪声鲁棒），命中后可以<strong>不等能量静音就直接回复</strong>——这正是全双工「模型自己决定何时开口」相对声学 VAD 的优势。</p>
+
+<h4>I · Interrupt Token — 打断</h4>
+<p>打断在 sophon 里跨两个进程完成：</p>
+<ul>
+<li><strong>网关侧（ audible ）</strong>：<code>gateway.py _barge_check()</code> L417 — 20 ms 一帧 RMS，门限 <code>max(BARGE_MIN_RMS, bi_noise × 3.5)</code>；连续超过 <code>BARGE_MS</code> 就调 <code>_drop_playback()</code> L435 清空 <code>play</code> 队列和 <code>play_buf</code>。</li>
+<li><strong>协议侧</strong>：<code>adapters.py _recv()</code> L110 收到 <code>audio.cancelled</code> → 放进事件队列 <code>{"t":"cancel"}</code> → <code>realtime.py _engine_events()</code> L689 发 <code>response.cancel</code> 给客户端。</li>
+<li><strong>引擎侧（写历史）</strong>：<code>duplex.py _undo_merge()</code> L340 / <code>mute_rid</code> L829–838 — 撤销未播完的投机回复，只把真正播出去的部分写进 history，并标注「……（被用户打断）」。</li>
+</ul>
+
+<h4>Tool Token — 工具调用（并行输出）</h4>
+<p>图中 Tool Token 标 parallel output，sophon 的实现精确对应：<code>_announce()</code> L1098 在 thinker <strong>刚写完文本时</strong>就把 tool_call 推到 bridge，此时 talker 可能还在念开场白。工具调用和语音输出在时间上重叠。</p>
+<pre><code>模型输出（Qwen/Hermes 文本协议）：
+  我帮你查一下。
+  &lt;tool_call&gt;{"name": "get_weather", "arguments": {"city": "上海"}}&lt;/tool_call&gt;
+
+cut_tool()          L34    → 只把「我帮你查一下。」交给 talker 念
+parse_tool_calls()  L71    → 解析出 {id, name, arguments}
+_announce()         L1098  → bridge.push(key, tool_call)
+                              ↑ 不等 talker 念完，并行发出</code></pre>
+
+<h4>Content Outputs · Text Content（Speak path only）</h4>
+<p><code>tools.py cut_tool()</code> 截掉第一个 <code>&lt;tool_call&gt;</code> 之后的全部内容；流式时连结尾的 <code>&lt;to</code> 这种部分前缀都扣住不发，等下一个 token 确认是不是工具调用。随后 <code>proc.py tag_clean()</code>（L33）过滤声音标签白名单（<code>[laughter] [breath] [sigh] [cough] [quick_breath]</code>、<code>&lt;laughter&gt;…&lt;/laughter&gt;</code>、<code>&lt;strong&gt;…&lt;/strong&gt;</code>），把 markdown 符号丢掉，才交给 talker。</p>
+
+<h4>Content Outputs · Tool Content（parallel output）</h4>
+<p>工具结果不进 talker，而是经 <code>bridge.py</code> 的 HTTP 长轮询回到网关：<code>GET /bridge/&lt;key&gt;/events?wait=20</code> 取调用，<code>POST /bridge/&lt;key&gt;/result</code> 回结果。引擎侧 <code>_bridge_result()</code> L1128 把结果挂进 <code>history[-1]["chain"]</code> 并置 <code>tool_followup = True</code>，用户静默时自动触发一轮「无新语音」的跟随回复。</p>
+
+<h4>Hidden States → Talker</h4>
+<p><code>proc.py</code> 的 docstring 写得很清楚：每个 thinker step 发送<strong>累计</strong>的 CosyVoice token ids，<code>LEAD=5</code> 个 token 就开始发，最后一个 token 扣住等下一步确认是否合并。声音标签由 <code>ev_tags.py walk()</code> 转成逐字事件标记（<code>[breath]=1, [laughter]=2, [cough]=6, [sigh]=8</code>，<code>&lt;laughter&gt;</code> span 0、<code>&lt;strong&gt;</code> span 1）——这些标记和文字一起送进 talker，但标签本身永远不念出来。</p>
+
+<h2 id="m4">④ 流式语音合成与播放队列模块</h2>
+<p class="note">图中：Talker → Speech Tokens S₁S₂S₃… → Streaming Flow-Matching Decoder → Audio Decoding → Audio Output；另有「缓冲清理」。</p>
+<table>
+<thead><tr><th style="width:150px">图中的部件</th><th>sophon 对应</th><th style="width:250px">代码位置</th></tr></thead>
+<tbody>
+<tr><td>Talker · Speech Generation</td><td>tag 构建：<code>SophonTagTalker(CosyVoice3Model)</code>，双流文本输入（5 text : 15 speech）；flash 换轻量自回归 Qwen3-TTS；e2e 换 talker220</td><td class="c">tag/.../talker_tag.py<br>flash/.../talker.py<br>e2e/.../talker_e2e.py</td></tr>
+<tr><td>Speech Tokens S₁S₂S₃</td><td>talker 逐步产生 speech token ids，经 <code>proc.py</code> 转 code2wav；e2e 构建则直接产生连续语音向量</td><td class="c">proc.py talker2code2wav_async_chunk<br>talker_e2e.py</td></tr>
+<tr><td>Streaming Flow-Matching Decoder</td><td>DiT flow matching；e2e 有分块因果版本（带左上下文），按块生成</td><td class="c">sophon_expressive/e2_model.py<br>cosyvoice_lite/flow_matching.py<br>e2v2_stream.py Stream.gen()</td></tr>
+<tr><td>Audio Decoding</td><td>HiFT 声码器，输出 24 kHz PCM</td><td class="c">sophon_expressive/hift_abs.py</td></tr>
+<tr><td>Audio Output + 播放队列</td><td>网关以 100 ms 一帧的节奏从 <code>play</code> deque 取数据，走 <code>session.output_audio.delta</code> 发出（Realtime 协议）；另有 100ms 帧时间轴用于文本释放对齐</td><td class="c">gateway.py _pump() L529<br>_release_text() L561</td></tr>
+<tr><td>缓冲清理</td><td>插话时 <code>_drop_playback()</code> 清空播放队列 + 清掉未播文本；引擎侧 <code>Session.cancel()</code> 停掉正在生成的语音</td><td class="c">gateway.py _drop_playback L435<br>engine.py Session.cancel</td></tr>
+</tbody>
+</table>
+
+<h2 id="flow">整条链路串讲（一次完整对话）</h2>
+<ol>
+<li>客户端 <code>session.update</code> 带 tools / tool_mode=client / bridge_key，引擎侧 <code>runtime_config_for_update()</code> L742 归一化工具定义。</li>
+<li>用户说话，16 kHz PCM 持续 <code>append</code>；<code>SophonBuffer.prepare_append()</code> 累积；周期性触发话轮检查（L token / S token）。</li>
+<li>判定该回复 → stage-1 生成文本。文本在 <code>plan_append()</code> 里被 <code>cut_tool()</code> 切成「可念部分」+「工具调用部分」。</li>
+<li>可念部分逐 step 经 <code>proc.py</code> 转成 CosyVoice token ids 送 talker；talker 出 speech tokens → flow matching → HiFT → 24 kHz 音频 → 网关 100 ms 帧泵 → 客户端播放。</li>
+<li>如果 thinker 写了 <code>&lt;tool_call&gt;</code>：<code>_announce()</code> 立即经 bridge 推给网关（与语音并行）；网关 <code>_guard()</code> 做未知工具 / grounding 校验，然后 <code>_call()</code> 转成 <code>function_call</code> 事件交给客户端（或 <code>_delegate()</code> 交给后台模型）。</li>
+<li>客户端执行工具 → <code>conversation.item.create(function_call_output)</code> + <code>response.create</code> → 网关 <code>tool_result()</code> POST 回 bridge → 引擎 <code>_bridge_result()</code> 挂进 history chain，置 <code>tool_followup</code>。</li>
+<li>用户静默时自动发起 follow-up 回复，模型基于「用户语音 + 我的调用 + 工具结果」生成口头答复，再走第 4 步的 TTS 链。</li>
+<li>全程任一时刻用户插话 → 网关 <code>_barge_check()</code> 先静音，引擎 <code>_undo_merge()</code> 修历史，<code>resume_pending</code> 决定是否续说。</li>
+</ol>
+
+<h2 id="diff">对应不上的地方（要诚实说明）</h2>
+<table>
+<thead><tr><th style="width:230px">图里的画法</th><th>sophon 的实际情况</th></tr></thead>
+<tbody>
+<tr><td>四块画成同一颗芯片、h 直接连 Talker</td><td>物理上是多进程：vLLM-Omni 服务进程（thinker + 插件）+ 独立 talker 服务 + live 网关进程，中间靠 WebSocket 事件流和 HTTP bridge 连接。图中省略了这些边界。</td></tr>
+<tr><td>Control Token 画成离散 token（L/S/I/T）</td><td>sophon 不是真的生成这四个 token，而是<strong>用单 token 选择题的 logprobs 读出</strong> listen / backchannel，再包装成框架的 decision 对象；打断由网关 VAD 触发，不经模型输出端。</td></tr>
+<tr><td>Video Encoder 是一等公民</td><td>sophon 主链路是音频；视觉是可选的部署变体（vision yaml），且 <code>env.vision()</code> 探测不到就不带。图比工程更「全模态」。</td></tr>
+<tr><td>Hidden States 直连 Talker</td><td>sophon 传的是<strong>文本 token ids + 声音标签</strong>，不是 hidden tensor；因为 talker（CosyVoice3 / Qwen3-TTS）有自己的 tokenizer。</td></tr>
+<tr><td>Tool Token 与文本 token 同一输出流</td><td>sophon 用纯文本协议 <code>&lt;tool_call&gt;{json}&lt;/tool_call&gt;</code> 嵌在生成文本里，靠 <code>cut_tool()</code> 分离；不依赖模型的原生 tool_calls 字段。</td></tr>
+</tbody>
+</table>
+
+<h2 id="terms">术语表</h2>
+<table>
+<thead><tr><th style="width:180px">术语</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>DuplexJev</td><td>思考器：Qwen3-ASR 音频编码器 + Ultravox 风格 projector + Qwen3 LLM 主干，负责听、想、决定何时说</td></tr>
+<tr><td>Control Token</td><td>图中抽象：L（继续听）/ S（开口说）/ I（打断）/ Tool（工具）。sophon 用话轮检查 logprobs + VAD + 文本协议分别实现</td></tr>
+<tr><td>Backchannel</td><td>附和（「嗯」「对」）。sophon 用 <code>P(backchannel)</code> 识别，命中则续说而不打断</td></tr>
+<tr><td>tag / flash / e2e</td><td>三个构建，共用 thinker 和状态机，只换 talker：tag=CosyVoice3+flow+HiFT；flash=轻量自回归 Qwen3-TTS；e2e=talker220+DiT</td></tr>
+<tr><td>vLLM-Omni</td><td>支持全双工/多模态 stage 的 vLLM 扩展；sophon 通过 <code>DuplexModelPlugin</code> 接入而非 fork vLLM</td></tr>
+<tr><td>bridge</td><td><code>bridge.py</code>：只绑 127.0.0.1 的 HTTP 长轮询服务，跨进程传 tool_call / result / say</td></tr>
+<tr><td>history.chain</td><td>sophon 记录「调用 → 结果 → 后续回答」的结构；<code>_hist()</code> 把它渲染成 tool 消息序列</td></tr>
+<tr><td>sound tag</td><td>thinker 写进文本的 <code>[laughter]</code> / <code>&lt;strong&gt;</code> 等标记，由 <code>ev_tags.py</code> 转成 talker 的逐字事件，本身不念出声</td></tr>
+<tr><td>Flow Matching</td><td>流匹配生成：从噪声逐步去噪得到语音表示；sophon 用 DiT 实现，HiFT 再转波形</td></tr>
+<tr><td>barge-in</td><td>用户插话；网关清缓冲 + 引擎修历史</td></tr>
+</tbody>
+</table>
+
+<p class="foot">对照依据：用户提供的架构图 + sophon-realtime 源码逐文件阅读（duplex.py / tools.py / bridge.py / proc.py / ev_tags.py / modeling_duplexjev.py / live/sophon_live/* / sophon_expressive/*）。行号对应本次梳理版本。</p>
+
+</main>
+</div>
+</body>
+</html>

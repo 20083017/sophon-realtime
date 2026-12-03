@@ -8,23 +8,25 @@ paths:
 Select the profile in `.claude/workflows/sophon-serving-profiles.md` and inherit canonical workflow routing. Read callers, inputs, configuration consumers and nearest tests. Preserve the supported interpreter and existing style; avoid unsolicited packaging or dependency changes.
 
 For live/model integration, resolve the selected `sophon-deployment` target from
-the private deployment-session binding in the profile map, separately from the
-Ubuntu development/test interpreter. Choose Live versus Realtime events/paths
+the private deployment-session binding in the profile map after reconciling
+its URLs with the selected Linux model-port contract, separately from the
+Linux development/test interpreter. Choose Live versus Realtime events/paths
 from the actual caller. Use the selected-development TLS policy from the profile map for nonsensitive,
 credential-free requests without repeated CA confirmation; keep other contexts
 strict. TLS bypass or a new URL is not model-readiness proof, budget renewal,
 source activation or service authority.
 
 For the selected Tag/Live work, required product regressions default to the
-user-selected Linux server's existing Python3.12 environment, resolved from
-user-local configuration as described in the profile map. Windows checks are
+selected `linux-test` environment, resolved from user-local configuration and
+verified against the Tag Python3.12 contract as described in the profile map. Windows checks are
 supplementary, not substitute server acceptance. Do not repair/reinstall an
 environment merely because its local Windows counterpart lacks dependencies;
 verify the intended environment first. This adds no server/GPU requirement for
 independent local tooling changes and does not override other serving profiles.
 
-Use the explicit `windows-control`, `windows-test` and `ubuntu-test` labels in
-the profile map. Preserve installed Windows3.14 for control tools; it is not the
+Use `linux-test` for the selected server; preserve `windows-control`,
+`windows-test` and historical `ubuntu-test` labels from the profile map.
+Preserve installed Windows3.14 for control tools; it is not the
 separate3.12 product-test environment. Record role/OS/actual Python/executable and
 relevant dependencies once per validation session, with machine paths in private
 evidence. Windows3.12.16 test venv is verified and resolved via the user-local test-session

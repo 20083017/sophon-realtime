@@ -1,0 +1,39 @@
+{
+  "schema": "sophon-s2-transport-fixture-v18",
+  "version": 1,
+  "fictional": true,
+  "fixture_id": "FICT-S2-rear-A",
+  "notice": "INVENTED DIAGNOSTIC ONLY; NOT A REAL VEHICLE OR PRODUCTION CORPUS.",
+  "identity": {
+    "product_id": "FICT-product",
+    "model_id": "FICT-model",
+    "year": 2099,
+    "trim_id": "FICT-trim-A",
+    "market": "FICT-market"
+  },
+  "spoken_model_alias": "星舟",
+  "spoken_trim_alias": "甲版",
+  "feature_id": "FICT-rear-seat-ventilation",
+  "feature_alias": "后排座椅通风",
+  "question": "虚构车型星舟的甲版，后排座椅通风是标配还是选配？",
+  "confirmed_context": "这是虚构测试，已确认车型为星舟、甲版，对应FICT-model、FICT-trim-A、2099年款和FICT-market。配置事实尚未查询，不得将车辆身份当作配置证据。",
+  "evidence": {
+    "source_file": "live/fixtures/vehicle_evidence_v13.json",
+    "source_sha256": "fda2e0b5221a2db42c210a8a0cf96f0579d9fcb3d0e4e44394aee64a773f1bc5",
+    "snapshot_id": "FICT-catalog",
+    "snapshot_revision": "FICT-snapshot-r1",
+    "evidence_id": "FICT-rear-A",
+    "equipment_status": "OPTIONAL",
+    "evaluation_date": "2099-06-01",
+    "fixture_time_only": true
+  },
+  "mock_reply": {
+    "response": "MOCK：虚构星舟甲版的后排座椅通风是选配，不是标配。本结果只用于虚构测试。",
+    "actions": []
+  },
+  "answer_fact_terms": [
+    "选配",
+    "选装"
+  ],
+  "front_must_not_receive_mock_fact_before_terminal": true
+}
