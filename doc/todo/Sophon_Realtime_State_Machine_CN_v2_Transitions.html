@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophon-Realtime 全双工状态机梳理 v2 · 状态迁移图表</title>
+<style>
+  :root{
+    --bg:#1b1b19;--panel:#242422;--panel2:#2c2c2a;--line:#3a3a37;
+    --tx:#f1efe8;--tx2:#b4b2a9;--tx3:#888780;
+    --blue:#85b7eb;--green:#97c459;--amber:#ef9f27;--purple:#afa9ec;--teal:#5dcaa5;--coral:#f0997b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.75}
+  .wrap{display:flex;max-width:1340px;margin:0 auto}
+  nav{width:248px;flex:0 0 248px;padding:32px 14px 32px 24px;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line)}
+  nav h4{font-size:11px;letter-spacing:.08em;color:var(--tx3);margin:0 0 12px;font-weight:500}
+  nav a{display:block;color:var(--tx2);text-decoration:none;font-size:12.5px;padding:4px 8px;border-radius:6px;line-height:1.5}
+  nav a:hover{background:var(--panel2);color:var(--tx)}
+  nav .grp{margin:14px 0 4px;font-size:11px;color:var(--tx3);padding-left:8px}
+  main{flex:1;min-width:0;padding:36px 44px 80px}
+  h1{font-size:23px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:13px;margin:0 0 24px}
+  h2{font-size:19px;font-weight:600;margin:42px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;font-weight:600;margin:24px 0 10px}
+  h4{font-size:13px;font-weight:600;margin:16px 0 6px;color:var(--tx2)}
+  p{margin:0 0 12px}
+  code{font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:4px;color:#d8d5cc}
+  pre{background:#161615;border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;margin:0 0 14px}
+  pre code{background:none;padding:0;font-size:12px;line-height:1.65;color:#d8d5cc}
+  table{width:100%;border-collapse:collapse;margin:0 0 18px;font-size:12.5px}
+  th{text-align:left;color:var(--tx3);font-weight:500;font-size:11.5px;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:bottom}
+  td{padding:9px 10px;border-bottom:1px solid #2e2e2b;vertical-align:top;line-height:1.6}
+  tr:last-child td{border-bottom:none}
+  td.c{font-family:Consolas,monospace;font-size:11.5px;color:var(--teal);white-space:nowrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 18px}
+  .card.b{border-left:3px solid var(--blue)}
+  .card.g{border-left:3px solid var(--green)}
+  .card.a{border-left:3px solid var(--amber)}
+  .card.p{border-left:3px solid var(--purple)}
+  .card.c{border-left:3px solid var(--coral)}
+  .lbl{font-size:11px;letter-spacing:.06em;color:var(--tx3);margin-bottom:6px}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:20px;margin-right:6px;background:var(--panel2);color:var(--tx2)}
+  .tag.p0{background:#3c3489;color:#cecbf6}
+  .tag.p1{background:#633806;color:#fac775}
+  .tag.p2{background:#2c2c2a;color:#b4b2a9}
+  .svgbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 20px;overflow-x:auto}
+  .note{color:var(--tx2);font-size:12.5px}
+  ul{margin:0 0 14px;padding-left:22px}
+  li{margin-bottom:5px}
+  hr{border:none;border-top:1px solid var(--line);margin:34px 0}
+  .foot{color:var(--tx3);font-size:11.5px;margin-top:40px}
+a{color:var(--blue)}
+  a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+  h2[id]{scroll-margin-top:16px}
+  caption,figcaption{text-align:left;color:var(--tx2);font-size:12.5px;margin:0 0 8px}
+  figure.svgbox{margin-inline:0}
+  .svgbox svg{display:block;min-width:600px}
+  .flow{margin:0 0 18px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  .flow-path{max-width:540px;margin:0 auto 16px;padding:0;list-style:none}
+  .flow-path li,.flow-branch{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+  .flow-path li{position:relative;text-align:center;margin:0 0 16px}
+  .flow-path li:not(:last-child)::after{content:"";position:absolute;left:50%;top:100%;height:16px;border-left:1px solid var(--tx3)}
+  .flow-path strong,.flow-branch strong{display:block;color:var(--tx)}
+  .flow-branch small,.flow-path small{display:block;color:var(--tx2);font-size:12px;line-height:1.55}
+  .flow-branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;position:relative;margin-top:24px}
+  .flow-branches::before{content:"";position:absolute;left:16.7%;right:16.7%;top:-12px;border-top:1px solid var(--tx3)}
+  .flow-branches::after{content:"";position:absolute;left:50%;top:-24px;height:12px;border-left:1px solid var(--tx3)}
+  .flow-branch{position:relative;margin:0;border-top:2px solid var(--teal)}
+  .flow-branch::before{content:"";position:absolute;left:50%;bottom:100%;height:12px;border-left:1px solid var(--tx3)}
+  .flow-branch:first-child{border-top-color:var(--blue)}
+  .flow-branch:last-child{border-top-color:var(--coral)}
+  .section-intro{max-width:75ch}
+  .stamps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+  .stamps span{border:1px solid var(--line);border-radius:12px;padding:0 8px;color:var(--tx2);font-size:11.5px}
+  .links{word-break:break-word}
+  @media(max-width:870px){
+    .wrap{display:block} nav{position:static;height:auto;width:auto;padding:18px 22px;border-right:0;border-bottom:1px solid var(--line)}
+    nav a{display:inline-block;padding:4px 8px} nav .grp{margin:8px 0 1px}
+    main{padding:25px 22px 48px}
+    table{display:block;overflow-x:auto}
+  }
+  @media(max-width:500px){
+    main{padding-inline:14px} nav{padding-inline:14px}
+    h1{font-size:21px} .card{padding:12px 14px}
+    .flow-branches{grid-template-columns:1fr;margin-top:12px}
+    .flow-branches::before,.flow-branches::after,.flow-branch::before{content:none}
+  }
+  h3[id]{scroll-margin-top:16px}
+  .state-index{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0 16px}
+  .state-index a{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px;text-decoration:none;font-size:12px}
+  .state-index a:hover{border-color:var(--teal);color:var(--tx)}
+  .state-figure{margin:12px 0 14px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:9px}
+  .state-figure figcaption{font-weight:600;color:var(--tx);margin:0 0 4px}
+  .state-canvas,.state-table-wrap{overflow-x:auto}
+  .state-canvas:focus-visible,.state-table-wrap:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+  .state-chart{display:block;width:100%;min-width:730px}
+  .state-chart text{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle}
+  .state-edge{stroke:#a9b9b5;stroke-width:1.55;fill:none;stroke-linejoin:round}
+  .state-edge.exception{stroke:#efab8b;stroke-dasharray:5 4}
+  .state-edge.return{stroke:#a6abe7}
+  .state-edge-label{font-size:12px;fill:#e4e6df}
+  .state-node rect{fill:#29383a;stroke:#83a4a8;stroke-width:1}
+  .state-node .state-label{fill:#f4f5ee;font-size:15px;font-weight:650}
+  .state-node .state-sub{fill:#c8d5d2;font-size:11.5px}
+  .state-node.active rect{fill:#123d48;stroke:#65b5d0}
+  .state-node.pending rect{fill:#4b391c;stroke:#e2aa62}
+  .state-node.good rect{fill:#194738;stroke:#78c8a8}
+  .state-node.closed rect{fill:#462c2a;stroke:#d99988}
+  .state-table-wrap{margin:0 0 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+  .state-table{min-width:775px;display:table;margin:0}
+  .state-table caption{padding:8px 10px 0;margin:0;font-weight:600}
+  .state-table thead th{color:#cbc9bf;font-weight:600;letter-spacing:0}
+  .state-table tbody th{font-size:12px;letter-spacing:0;color:var(--tx);font-weight:600;border-bottom:1px solid #2e2e2b}
+  .state-table th:nth-child(1),.state-table th:nth-child(4){width:14%}
+  .state-table th:nth-child(2){width:17%}
+  .state-table th:nth-child(3){width:24%}
+  .state-target{color:#a5d8c4;font-weight:600}
+  @media(max-width:640px){.state-index{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .transition-overview{margin:0 0 24px}
+  .transition-overview h2{margin-top:20px}
+  .transition-overview .state-index{margin:8px 0 12px}
+  .transition-overview h3{margin:12px 0 7px}
+  .transition-overview .state-figure{margin-top:8px}
+  #turn-graph,#turn-table{scroll-margin-top:12px}
+  nav a.nav-transitions{background:#23423d;color:#b8f4e1;font-weight:600;margin-bottom:3px}
+  .narrow-table-hint{display:none}
+  @media(max-width:790px){.narrow-table-hint{display:block;margin:0 0 8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <h4>目录</h4>
+  <a class="nav-transitions" href="#transition-index">状态迁移图与表</a>
+  <a href="#nature">0 · 状态与归属</a>
+  <div class="grp">机制</div>
+  <a href="#container">1 · 状态容器全景</a>
+  <a href="#loop">2 · 音频帧与调度</a>
+  <a href="#turn">3 · 话轮决策时间线</a>
+  <a href="#spec">4 · 投机回复</a>
+  <a href="#barge">5 · 打断与恢复</a>
+  <a href="#append">6 · Append 派发</a>
+  <div class="grp">工程</div>
+  <a href="#contract">7 · 框架契约与数据流</a>
+  <a href="#mac">8 · mac 端对照</a>
+  <a href="#params">9 · 参数速查 P0/P1/P2</a>
+  <a href="#debug">10 · 排障与验收</a>
+  <a href="#mario">11 · Live × Mario</a>
+  <a href="#terms">术语表</a>
+  <a href="#sources">版本与来源</a>
+</nav>
+<main>
+
+<h1>Sophon-Realtime 全双工状态机梳理</h1>
+<div class="stamps"><span>修订版 v2 · 迁移图表置顶</span><span>2026-12-03</span><span>Tag / vLLM-Omni</span></div>
+<p class="sub">主线代码 <code>tag/plugin/sophon_realtime/duplex.py</code> · 对照实现 <code>mac/engine.py</code> · 集成入口 <code>/v1/live/sessions</code></p>
+<section class="transition-overview" aria-labelledby="transition-index">
+<h2 id="transition-index">状态迁移图与表</h2>
+<div class="state-index" aria-label="各组状态迁移表">
+<a href="#turn-table">输入话轮 · 下方表格</a>
+<a href="#spec-transitions">§4 投机草稿</a>
+<a href="#play-transitions">§5 回复播放</a>
+<a href="#append-transitions">§7 Append 预留</a>
+<a href="#delegation-transitions">§11 Live × Mario</a>
+</div>
+<p class="note narrow-table-hint">窄屏可横向滚动图与表。</p>
+<h3 id="turn-transitions">输入话轮的状态迁移</h3>
+<p class="note">下图追踪一个用户输入段。检查在途是静音判定期间的子状态，<code>pending_reply</code> 与 <code>resume_pending</code> 对应不同的发射分支。默认静音检查与兜底的优先级以部署轨迹为准。</p>
+<figure class="state-figure" id="turn-graph">
+<figcaption>话轮状态迁移图</figcaption>
+<div class="state-canvas" tabindex="0" role="region" aria-label="话轮状态迁移图，窄屏可横向滚动">
+<svg xmlns="http://www.w3.org/2000/svg" class="state-chart" viewBox="0 1 876 285" role="img" aria-labelledby="sm-turn-title sm-turn-desc">
+<title id="sm-turn-title">话轮状态迁移图</title>
+<desc id="sm-turn-desc">等待发声经 onset 进入收音，静音时检查。恢复讲话回到收音。可回复或续说时待发射，发射并重置后回到等待。忽略本段时结束本次输入。</desc>
+<defs><marker id="sm-turn-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#a9b9b5"/></marker></defs>
+<g transform="translate(-1 0)">
+<path class="state-edge " data-from="idle" data-to="capture" d="M 192 123 L 250 123" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="221" y="111">onset</text>
+<path class="state-edge " data-from="capture" data-to="pause" d="M 410 123 L 468 123" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="439" y="111">静音</text>
+<path class="state-edge " data-from="pause" data-to="ready" d="M 628 123 L 686 123" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="657" y="111">获准</text>
+<path class="state-edge return" data-from="pause" data-to="capture" d="M 548 96 L 548 44 L 330 44 L 330 96" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="439" y="32">恢复讲话 · 旧检查失效</text>
+<path class="state-edge exception" data-from="pause" data-to="idle" d="M 518 150 L 518 194 L 135 194 L 135 150" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="320" y="182">忽略本段 · 结束输入</text>
+<path class="state-edge return" data-from="ready" data-to="idle" d="M 766 150 L 766 251 L 88 251 L 88 150" marker-end="url(#sm-turn-arrow)"/>
+<text class="state-edge-label" x="425" y="239">发射并完成话轮重置</text>
+<g class="state-node " data-state="idle"><rect x="32" y="96" width="160" height="54" rx="9"/><text class="state-label" x="112" y="118">等待发声</text><text class="state-sub" x="112" y="137">无活动输入段</text></g>
+<g class="state-node active" data-state="capture"><rect x="250" y="96" width="160" height="54" rx="9"/><text class="state-label" x="330" y="118">收音中</text><text class="state-sub" x="330" y="137">累积 utt</text></g>
+<g class="state-node pending" data-state="pause"><rect x="468" y="96" width="160" height="54" rx="9"/><text class="state-label" x="548" y="118">静音判定</text><text class="state-sub" x="548" y="137">检查或等待结果</text></g>
+<g class="state-node good" data-state="ready"><rect x="686" y="96" width="160" height="54" rx="9"/><text class="state-label" x="766" y="118">待发射</text><text class="state-sub" x="766" y="137">回复或续说</text></g>
+</g>
+</svg>
+</div>
+</figure>
+<div class="state-table-wrap" tabindex="0" role="region" aria-label="话轮状态迁移表 · 每个输入段，窄屏可横向滚动">
+<table class="state-table" id="turn-table">
+<caption>话轮状态迁移表 · 每个输入段</caption>
+<thead><tr><th scope="col">当前状态</th><th scope="col">事件</th><th scope="col">守卫</th><th scope="col">下一状态</th><th scope="col">动作</th></tr></thead>
+<tbody>
+<tr><th scope="row">等待发声</th><td>插件确认 onset</td><td>连续超阈帧达到本版本的 onset 要求，原稿约为 100 ms。</td><td class="state-target">收音中</td><td>把适用的前导帧纳入 <code>utt</code>，开始本段收音。</td></tr>
+<tr><th scope="row">收音中</th><td>静音开始</td><td>已有活动输入，当前帧低于 VAD 门槛。</td><td class="state-target">静音判定</td><td>更新静音计数与起点。未达到最低发声要求时，常规判定先等待。</td></tr>
+<tr><th scope="row">静音判定</th><td>到达下一个检查点</td><td>发声量达到最低要求，检查索引有效，当前无在途检查和待发回复。</td><td class="state-target">静音判定</td><td>以当前 <code>gen</code> 调度检查。记录发出、返回与调用错误。</td></tr>
+<tr><th scope="row">静音判定</th><td>结果仍支持等待</td><td>结果匹配正在处理的检查，未达到回复或续说门槛。</td><td class="state-target">静音判定</td><td>结算此检查，静音仍在继续时继续等待可用检查点或兜底。</td></tr>
+<tr><th scope="row">静音判定或待发射</th><td>发射前重新发声</td><td>用户继续原输入。原稿记录此分支更新代际。</td><td class="state-target">收音中</td><td>继续累积 <code>utt</code>，作废旧检查和草稿。迟到结果按旧代际处理。</td></tr>
+<tr><th scope="row">静音判定</th><td>检查结果返回／兜底条件触发</td><td>模型回调需属于当前 <code>gen</code>。检查结果、fallback 或附和条件得到一次有效处置。</td><td class="state-target">待发射或等待发声</td><td>可回复用 <code>pending_reply</code>，续说用 <code>resume_pending</code>，忽略则结束本段收音。核对同一回调中 2 秒检查与兜底的取胜顺序。</td></tr>
+<tr><th scope="row">待发射</th><td>门槛满足，执行发射</td><td>满足当前入口的发射条件，草稿仅在身份仍有效时复用。</td><td class="state-target">等待发声</td><td>放行现有草稿，或发出新回复／续说 append。按实际路径重置输入，框架提交与回滚另记。</td></tr>
+<tr><th scope="row">任一活动状态</th><td>清空输入／会话关闭</td><td>事件匹配目标输入或会话。此行是部署验收规则。</td><td class="state-target">等待发声／会话终态</td><td>清理适用的 pending 与 held 状态。旧 check 迟到时无法开启一次回复。</td></tr>
+</tbody>
+</table>
+</div>
+<p>图中的框表示同一对象的状态，箭头标出触发事件。实线表示推进或返回，虚线表示作废、回滚或切断。表中补全守卫和动作。状态名称是读码用的概念标签。业务委托图描述 Mario 集成约定，具体行为按实际版本验证。</p>
+<p class="note">同一时刻可以是「新输入收音中、旧回复生成已终结、旧音频仍在播、业务委托待决」。排障时按对象取状态，并分别用 <code>gen</code>、reservation ID、<code>rid</code> 和 <code>delegation_id</code> 关联事件。</p>
+</section>
+
+<p class="section-intro">用户可以在上一条回复生成或播放时开始说话。理解这个过程需要分别跟踪<strong>输入话轮、生成请求、播放位置和业务委托</strong>，并检查哪个回调有权推进这些状态。</p>
+<div class="card b">
+<p class="note" style="margin:0">原稿行号用于读码定位。公开文档用于核对框架与协议行为。带有「建议验收」或「集成约定」的条目描述目标行为，部署前需在实际 commit、依赖和配置下验证。<a href="#sources">版本与来源</a></p>
+</div>
+
+<h2 id="nature">0 · 状态与归属</h2>
+<p>音频帧推进 VAD，模型分数触发话轮判断，框架回调决定 append 的提交结果，播放进度用于修订会话历史。一个常见快照是「用户开始说下一句、上一条回复已经生成、客户端仍在播上一条」。</p>
+<table>
+<thead><tr><th scope="col">状态归属</th><th scope="col">概念状态</th><th scope="col">事件与写入边界</th></tr></thead>
+<tbody>
+<tr><td>Sophon 插件 <code>SophonBuffer</code></td><td>等待发声、收音、静音判定、待发射、重置</td><td>音频帧和模型检查结果推进输入状态。<code>gen</code> 用于识别过时的检查和草稿。</td></tr>
+<tr><td>框架与生成数据面</td><td>预留、提交、生成、完成或取消</td><td>框架检查 fence 并接收 append。数据面按请求缓存或投递输出，插件维护草稿和历史相关状态。</td></tr>
+<tr><td>网关与客户端播放器</td><td>排队、播放、切断或播完</td><td>网关管理投递队列，客户端掌握本地播放游标。只有部署路径提供播放反馈时，服务端才能使用客户端确认的位置。</td></tr>
+<tr><td>Live 集成层与 Mario</td><td>委托待决、结果就绪、已交付、过期或取消</td><td>集成层管理委托的交付资格。Mario 保有业务状态、技能执行和业务提交结果。</td></tr>
+</tbody></table>
+<p class="note">上表使用概念状态帮助读码。详细字段见 <a href="#container">§1</a>，框架提交边界见 <a href="#contract">§7</a>。</p>
+
+<h2 id="container">1 · 状态容器全景</h2>
+<p><code>SophonBuffer(PcmAppendBuffer)</code>（原稿 L251–561）承载插件的会话状态，主要字段按以下五项职责关联。框架 fence、生成请求登记和网关播放队列还有各自的维护位置。</p>
+<div class="svgbox">
+<svg viewBox="0 0 680 500" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>SophonBuffer 状态容器分层</title><desc>五组状态字段</desc>
+<defs><marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">SophonBuffer：每会话的插件状态（duplex.py L251）</text>
+<rect x="40" y="42" width="600" height="38" rx="8" fill="#0c447c" stroke="#85b7eb" stroke-width="0.5"/><text x="340" y="58" font-size="12" font-weight="500" fill="#b5d4f4" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">输入：每 20 ms 一帧 · 320 个 float32 · 16 kHz</text><text x="340" y="72" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="monospace">prepare_append(payload, allow_emit)  L362</text>
+<line x1="340" y1="80" x2="340" y2="94" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/>
+<g><rect x="40" y="96" width="600" height="56" rx="8" fill="#042c53" stroke="#378add" stroke-width="0.5"/><text x="52" y="113" font-size="12" font-weight="500" fill="#b5d4f4" font-family="sans-serif">① VAD 层 · 声音到没到、停没停</text><text x="52" y="132" font-size="11" fill="#85b7eb" font-family="monospace">speech_ms · silence_ms · voiced_ms · noise · pre(0.6s 前导) · rem · seg_rms</text><text x="52" y="145" font-size="11" fill="#85b7eb" font-family="sans-serif">20ms 帧 RMS 自适应噪声门限；onset 需连续 100ms 超阈</text></g>
+<g><rect x="40" y="160" width="600" height="56" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="177" font-size="12" font-weight="500" fill="#fac775" font-family="sans-serif">② 话轮决策层 · 该不该接话</text><text x="52" y="196" font-size="11" fill="#ef9f27" font-family="monospace">next_check · check_inflight · pending_reply · decision · decision_ready · max_pf · last_pb</text><text x="52" y="209" font-size="11" fill="#ef9f27" font-family="sans-serif">6 个检查点 + 递减阈值；异步线程问 stage-0，gen 代际失效旧决策</text></g>
+<g><rect x="40" y="224" width="600" height="56" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="52" y="241" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">③ 投机回复层 · 先起草，暂不播</text><text x="52" y="260" font-size="11" fill="#afa9ec" font-family="monospace">spec_id · spec_gen · spec_pending · max_pf</text><text x="52" y="273" font-size="11" fill="#afa9ec" font-family="sans-serif">静音 50ms 就起草稿，事件压在 held 里；判完成后 release 或 drop</text></g>
+<g><rect x="40" y="288" width="600" height="56" rx="8" fill="#712b13" stroke="#f0997b" stroke-width="0.5"/><text x="52" y="305" font-size="12" font-weight="500" fill="#f5c4b3" font-family="sans-serif">④ 打断 / 恢复层 · 说一半被插话</text><text x="52" y="324" font-size="11" fill="#f0997b" font-family="monospace">cut · resume_pending · mute_rid · merge_pending · prev_user · last_play · t_reply · gen</text><text x="52" y="337" font-size="11" fill="#f0997b" font-family="sans-serif">估算已播前缀、撤销过早回复、识别可续说的附和</text></g>
+<g><rect x="40" y="352" width="600" height="56" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="52" y="369" font-size="12" font-weight="500" fill="#9fe1cb" font-family="sans-serif">⑤ 跟随任务层 · 非语音触发的回复</text><text x="52" y="388" font-size="11" fill="#5dcaa5" font-family="monospace">tool_followup · say_q · retry · need_bind · call_entry · history</text><text x="52" y="401" font-size="11" fill="#5dcaa5" font-family="sans-serif">工具结果、网关 say、被拒 append 重发，都走同一出口</text></g>
+<line x1="340" y1="408" x2="340" y2="420" stroke="#888780" stroke-width="1.5" marker-end="url(#a1)"/>
+<rect x="40" y="422" width="600" height="42" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="439" font-size="12" font-weight="500" fill="#f1efe8" font-family="sans-serif">输出：DuplexAppendPlan（sophon_kind）</text><text x="52" y="455" font-size="11" fill="#d3d1c7" font-family="monospace">bind · check · reply（normal / say / followup / resume / spec）</text>
+</svg>
+</div>
+
+<h3>关键字段字典（按组）</h3>
+<table>
+<thead><tr><th style="width:180px">字段</th><th style="width:90px">组</th><th>含义与生命周期</th></tr></thead>
+<tbody>
+<tr><td class="c">utt</td><td>输入</td><td>本轮用户语音（float32 bytes）。onset 时把 <code>pre</code> 前导并回来；回复发出后被 <code>_reset_turn()</code> 清空</td></tr>
+<tr><td class="c">pre / rem</td><td>输入</td><td><code>pre</code> 保留说话前 0.6 s，避免 onset 检测切掉开头；<code>rem</code> 是不满 20 ms 的尾帧</td></tr>
+<tr><td class="c">speech_ms / silence_ms</td><td>VAD</td><td>本轮累计发声时间与本次连续静音时间，按 20 ms 分析帧推进。静音起点记在 <code>t_sil</code></td></tr>
+<tr><td class="c">noise</td><td>VAD</td><td>自适应噪声底；门限 <code>max(0.012, noise × 3.5)</code>。VAD_MINSTAT=1 时取最近 2 s 最小帧 RMS</td></tr>
+<tr><td class="c">next_check</td><td>决策</td><td>下一个静音检查点的索引，需考虑正在检查、索引耗尽和重新进入静音</td></tr>
+<tr><td class="c">check_inflight</td><td>决策</td><td>话轮问题正在后台线程询问中，避免重复发</td></tr>
+<tr><td class="c">pending_reply</td><td>决策</td><td>已判定该回复；可能是模型判定，也可能 2 s 兜底（<code>fallback</code> 标记）</td></tr>
+<tr><td class="c">max_pf / last_pb</td><td>决策</td><td>本轮最大 P(finished) / 最近 P(backchannel)，用于兜底时过滤「嗯嗯」</td></tr>
+<tr><td class="c">decision / decision_ready</td><td>决策</td><td>框架层话轮事件。check 请求的 stage-0 完成后由 <code>project()</code> 置 decision_ready</td></tr>
+<tr><td class="c">spec_id / spec_gen</td><td>投机</td><td>当前投机回复 id 及其所属 gen；gen 变了草稿作废</td></tr>
+<tr><td class="c">gen</td><td>全局</td><td>插件代际号。原稿标注恢复讲话或发射回复时递增，用于作废异步决策。<code>clear / cancel / close</code> 的失效范围见 <a href="#contract">§7</a></td></tr>
+<tr><td class="c">cut</td><td>打断</td><td>被截断回复的 <code>{t, said, rid}</code>。<code>said</code> 保存按播放进度推得的文本前缀</td></tr>
+<tr><td class="c">resume_pending</td><td>打断</td><td>判定为附和，待发 resume 请求续说</td></tr>
+<tr><td class="c">mute_rid / merge_pending</td><td>打断</td><td>过早回复撤销：不再发送该 reply 的音频，并把用户语音并回本轮</td></tr>
+<tr><td class="c">last_play</td><td>打断</td><td><code>{t0, dur, entry, text}</code>，用于推算播放位置与定位历史条目</td></tr>
+<tr><td class="c">prev_user / t_reply</td><td>打断</td><td>上一条回复对应的用户语音与发出时间，MERGE_WINDOW 内再开口判为抢话</td></tr>
+<tr><td class="c">tool_followup</td><td>跟随</td><td>工具结果已进 history，用户静默时自动发跟随回复</td></tr>
+<tr><td class="c">say_q / need_bind</td><td>跟随</td><td>网关要求原样播报的文本队列；key 未绑定时的处理</td></tr>
+<tr><td class="c">retry</td><td>跟随</td><td>框架拒绝的 reply append，最多重发 <code>RETRY_MAX=3</code> 次</td></tr>
+<tr><td class="c">history</td><td>跟随</td><td>多轮历史条目，上限 <code>HIST_TURNS=8</code> 条 / <code>HIST_SEC=120</code> 秒</td></tr>
+<tr><td class="c">reservations / inflight_t</td><td>框架</td><td>append 的预留与在途标记；框架没回调 commit/rollback 时 15 s 后超时回滚</td></tr>
+</tbody>
+</table>
+
+<h2 id="loop">2 · 音频帧、输入时钟与调度</h2>
+<p><code>prepare_append()</code>（原稿 L362–516）对到达的 PCM 按 20 ms 分帧。一次回调可以处理一个或多个完整帧，尾数进入 <code>rem</code>。回调由入口收到的输入驱动，真实触发时间还受网关分块、补静音和排队影响。</p>
+<div class="card b">
+<p class="note" style="margin:0">没有客户端音频到达时，要结合部署入口核对由谁补静音帧、何时补帧，以及是否还有独立的空闲时钟。联调同时记录累计静音帧时长和单调时钟时间。<code>allow_emit=False</code> 时是否仍接收帧、推进 VAD 或暂存任务，按该入口的调用契约验证。</p>
+</div>
+
+<h3>阶段 A · 分帧与能量 VAD（L363–426）</h3>
+<pre><code>校验 pcm_f32le / 16 kHz；提取 video_frames 到 self.frame
+raw → float32，按 320 样本（20ms）切帧，尾帧留在 rem
+每一帧：
+  r = RMS(frame)
+  noise = min(近 2s 最小 RMS) 或 0.97×noise+0.03×newmin
+  thr   = max(0.012, noise × 3.5)
+
+  speech_ms == 0（尚未 onset）:
+      写入 pre（保留 0.6s）
+      voiced_ms += 20 if r &gt; thr else 归零
+      voiced_ms &gt;= 100 → 触发 onset 处理（阶段 B）
+  speech_ms &gt; 0:
+      utt.extend(frame)
+      r &gt; thr → speech_ms += 20, silence_ms = 0
+               若此前在静音：gen += 1, check_inflight=False, pending_reply=False, drop spec
+      r ≤ thr → silence_ms += 20（首次记 t_sil）</code></pre>
+<p class="note">这里刻意<strong>没用</strong>框架的 <code>is_speech</code> 和 Silero 概率做静音计时——注释说明它们有 500 ms 尾巴，会拖慢话轮判断。插件自己用最朴素的能量 VAD 计时间。</p>
+
+<h3>阶段 B · 插件 onset 与旧回复（L386–413）</h3>
+<p>按原稿，插件连续获得 100 ms 超阈帧时确认 onset。此时可捕获上一条回复的状态和中断位置。网关何时切断播放取决于该入口收到的打断信号，见 <a href="#barge">§5</a>。</p>
+<ul>
+<li><strong>播放中 barge-in</strong>：用 <code>last_play</code> 和 <code>played = now - t0 - 0.25</code> 估算播放位置，据此裁剪历史文本和音频并记录 <code>cut</code>。</li>
+<li><strong>生成中被打断</strong>：调 <code>owner_active()</code> 取已生成文本与生成时长，按比例估计用户听到了哪，记 <code>cut</code>。</li>
+<li><strong>merge &amp; abort</strong>：若距上次回复 &lt; <code>MERGE_WINDOW=2s</code> 且 <code>prev_user</code> 在，具备原稿所述的早期合并条件。该分支将前一段用户语音并回 <code>utt</code>，并使用 <code>mute_rid</code> 标记旧回复。改口与自然补充可能都落在这个时间窗。</li>
+</ul>
+<p>随后将前导 <code>pre</code> 补入 <code>utt</code>、清空 <code>pre</code>，并以 <code>voiced_ms</code> 初始化本轮的发声时长。附和续说依赖后续话轮判断。</p>
+
+<h3>阶段 C · 特殊 append 优先出队（L428–457）</h3>
+<p>在判断话轮之前，先看有没有更高优先级的 append 要发，顺序固定：</p>
+<ol>
+<li>预留超时回滚（15 s 未确认的 reservation）</li>
+<li><code>need_bind</code> → 发一个 <code>sophon_kind="bind"</code> 的静音 append（只为了注册 bridge key）</li>
+<li><code>say_q</code> 非空 + 用户静默 + <code>_quiet_out()</code> → 发 <code>reply(say)</code>，用 constrained decoding 让模型照写指定文本</li>
+<li><code>tool_followup</code> + 用户静默 → 发 <code>reply(tool_followup)</code></li>
+<li><code>retry</code> 非空 → 用户没再说话就重发</li>
+</ol>
+
+<h3>阶段 D · 话轮检查调度（L458–484）</h3>
+<pre><code>if speech_ms &lt; 120: return None        # 本次不进入常规话轮判定
+
+# 可选：持续说话中的周期性检查（噪声鲁棒）
+if PERIODIC_S &gt; 0 and not check_inflight and not pending_reply
+   and silence_ms &lt; CHECKS[0]*1000 and speech_ms &gt;= PERIODIC_MIN*1000
+   and 距上次周期检查 ≥ PERIODIC_S and seg_rms ≥ 25:
+       动态范围 peak/median ≥ PERIODIC_DYN(4.0) → _start_check(PERIODIC_THR, 0)
+
+# 静音后的阶梯检查
+if not check_inflight and not pending_reply
+   and silence_ms ≥ CHECKS[next_check]*1000:  # 索引边界按部署源码核对
+       thr = THRS[next_check]; next_check += 1; check_inflight = True
+       _start_check(thr, next_check)
+
+# 兜底
+if silence_ms ≥ FALLBACK_S*1000 and not pending_reply:
+       IGNORE_SHORT=1 且短语音且 P(附和)高/max_pf 低 → 丢弃本轮
+       BC_RESUME 且刚被截断且 P(附和)≥0.5 且 4s 内 → resume_pending
+       否则 → pending_reply = True; fallback = True</code></pre>
+<p class="note">上段保留原稿的简化顺序。索引耗尽、短发声（例如只累积到 100 ms）和检查失败均需有明确的退出或重新接收条件。默认关闭周期检查时，连续超阈音频会持续收音，静音阶梯不会随墙钟时间推进。应核对部署版本的最长输入限制及其终止事件。</p>
+
+<h3>阶段 E · 回复发射（L485–515）</h3>
+<pre><code>resume_pending → 发 reply(resume)，带 said 前缀；_reset_turn()
+
+pending_reply：
+   若命中 MIN_RELEASE 等待门槛且非 pc_hit → 等剩余静音时间
+   若 spec_id 有效且 gen 未变 → owner_release(spec_id)，复用已有草稿请求
+   否则 → drop spec，发 reply append，_accept_reply()
+
+未判完成但静音 ≥ SPEC_AT(0.05s) 且 speech_ms ≥ 0.3s → 尝试发投机 reply append</code></pre>
+<p class="note"><code>pending_reply</code> 表示可以尝试发射。实际生成请求的提交结果由框架回调决定，<code>owner_release()</code> 则针对已有投机请求放行输出。两条路径分别记录，便于追踪迟到回调。</p>
+
+<h2 id="turn">3 · 话轮决策时间线</h2>
+<p>静音开始后，六个默认检查点逐步降低 <code>P(finished)</code> 阈值。检查点是调度条件。已有检查在途、用户恢复讲话、回复已经待发射或回调延后时，有些检查点可能延后或未执行。</p>
+<div class="svgbox">
+<svg viewBox="0 0 680 440" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>话轮决策检查点时序</title><desc>检查点与阈值</desc>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">一次话轮的时间线：从停顿到开口</text>
+<rect x="40" y="46" width="120" height="44" rx="8" fill="#042c53" stroke="#378add" stroke-width="0.5"/><text x="100" y="62" font-size="12" font-weight="500" fill="#b5d4f4" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">用户说话</text><text x="100" y="78" font-size="11" fill="#85b7eb" text-anchor="middle" dominant-baseline="central" font-family="monospace">speech_ms 累加</text>
+<rect x="200" y="46" width="140" height="44" rx="8" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="270" y="62" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">静音开始</text><text x="270" y="78" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">t_sil = now</text>
+<rect x="380" y="46" width="260" height="44" rx="8" fill="#412402" stroke="#ba7517" stroke-width="0.5"/><text x="510" y="62" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">检查点 + 投机草稿并发</text><text x="510" y="78" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">spec_id 起草（0.05s 后）</text>
+<line x1="60" y1="122" x2="620" y2="122" stroke="#5f5e5a" stroke-width="0.5"/><text x="60" y="108" font-size="11" fill="#b4b2a9" font-family="sans-serif">静音时长 →</text>
+<g>
+<rect x="60" y="134" width="86" height="50" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="103" y="150" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="monospace">0.2s</text><text x="103" y="168" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.95</text>
+<rect x="152" y="134" width="86" height="50" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="195" y="150" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="monospace">0.35s</text><text x="195" y="168" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.85</text>
+<rect x="244" y="134" width="86" height="50" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="287" y="150" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="monospace">0.5s</text><text x="287" y="168" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.70</text>
+<rect x="336" y="134" width="86" height="50" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="379" y="150" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="monospace">0.8s</text><text x="379" y="168" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.50</text>
+<rect x="428" y="134" width="86" height="50" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="471" y="150" font-size="12" font-weight="500" fill="#fac775" text-anchor="middle" dominant-baseline="central" font-family="monospace">1.3s</text><text x="471" y="168" font-size="11" fill="#ef9f27" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.35</text>
+<rect x="520" y="134" width="100" height="50" rx="6" fill="#712b13" stroke="#f0997b" stroke-width="0.5"/><text x="570" y="150" font-size="12" font-weight="500" fill="#f5c4b3" text-anchor="middle" dominant-baseline="central" font-family="monospace">2.0s</text><text x="570" y="168" font-size="11" fill="#f0997b" text-anchor="middle" dominant-baseline="central" font-family="monospace">thr 0.25</text>
+</g>
+<text x="60" y="210" font-size="11" fill="#b4b2a9" font-family="sans-serif">检查使用单 token 四选一，按 logprobs 读取 P(finished) 和 P(backchannel)</text>
+<text x="60" y="228" font-size="11" fill="#b4b2a9" font-family="monospace">CHECKS = 0.2,0.35,0.5,0.8,1.3,2.0    THRS = 0.95,0.85,0.7,0.5,0.35,0.25   (L36-37)</text>
+<g>
+<rect x="40" y="248" width="290" height="60" rx="8" fill="#085041" stroke="#5dcaa5" stroke-width="0.5"/><text x="52" y="266" font-size="12" font-weight="500" fill="#9fe1cb" font-family="sans-serif">P(finished) ≥ thr → pending_reply</text><text x="52" y="284" font-size="11" fill="#5dcaa5" font-family="sans-serif">到达阈值即置位；若 spec 已生成则释放</text><text x="52" y="299" font-size="11" fill="#5dcaa5" font-family="sans-serif">否则发新的 reply append</text>
+<rect x="350" y="248" width="290" height="60" rx="8" fill="#3c3489" stroke="#afa9ec" stroke-width="0.5"/><text x="362" y="266" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">P(backchannel) 高且 &gt; P(finished)</text><text x="362" y="284" font-size="11" fill="#afa9ec" font-family="sans-serif">满足续说条件 → resume_pending</text><text x="362" y="299" font-size="11" fill="#afa9ec" font-family="sans-serif">续说被截断的上一条回复，不重答</text>
+</g>
+<rect x="40" y="322" width="600" height="48" rx="8" fill="#444441" stroke="#b4b2a9" stroke-width="0.5"/><text x="52" y="340" font-size="12" font-weight="500" fill="#f1efe8" font-family="sans-serif">代际保护：gen 每次用户重新开口 +1</text><text x="52" y="358" font-size="11" fill="#d3d1c7" font-family="sans-serif">异步检查结果回来时若 gen 已变 → 丢弃（L527）；用户中途说话也撤销 check_inflight / pending_reply（L421）</text>
+<text x="40" y="400" font-size="11" fill="#888780" font-family="sans-serif">周期检查默认关闭。启用时还受最短发声、RMS 动态范围和在途检查等条件限制。</text>
+<text x="40" y="420" font-size="11" fill="#888780" font-family="sans-serif">MIN_RELEASE 检查已有静音时长。周期检查命中 pc_hit 时，原稿描述了绕过等待的分支。</text>
+</svg>
+</div>
+
+<h3>2 秒检查与 2 秒 fallback</h3>
+<table>
+<thead><tr><th scope="col">事件</th><th scope="col">原稿所述条件</th><th scope="col">建议验收</th></tr></thead>
+<tbody>
+<tr><td>调度最后一次模型检查</td><td>默认静音达到 2.0 s，且无在途检查或已待发射回复。阈值为 0.25。</td><td>记录实际调度时间、检查 ID 和所属 <code>gen</code>。单独记录返回时间。</td></tr>
+<tr><td>选择 fallback</td><td>默认静音达到 2.0 s 且尚无 <code>pending_reply</code>。按配置，可打标回复、附和续说或忽略短附和。</td><td>让最后一次 check 延迟返回，验证 fallback 和模型结果只能有一个有效处置，且已失效的结果无法再置 <code>resume_pending</code>。</td></tr>
+<tr><td>提交后继续静音</td><td>原稿描述发射后经 <code>_reset_turn()</code> 重置输入状态。</td><td>在一次用户发声后持续送静音 6 秒，确认该输入只有一次终结。另行标记有独立触发事件的 <code>say</code> 或工具跟随回复。</td></tr>
+</tbody></table>
+<p class="note">简化伪代码的 fallback 守卫没有 <code>check_inflight</code>。最后一次检查和 fallback 可能在同一轮回调具备条件。谁先取得回复权，以及用于挡住迟到回调的字段，需按部署源码和轨迹确认。</p>
+
+<p class="note">查看文档开头的<a href="#turn-graph">话轮状态迁移图</a>与<a href="#turn-table">迁移表</a>，对照静音、恢复讲话、兜底与发射条件。</p>
+
+<h3>话轮问题与结果入口</h3>
+<pre><code>TURN_Q["zh"] = ("用户现在处于什么话轮状态？",
+  ["话说完了，可以接话", "句子没说完，还在继续",
+   "简短附和，不是要接话", "还在组织语言，或要求先等一下"])
+
+turn_question(lang, said)  L118
+  perm_of("turn", opts)  → blake2b 固定种子打乱选项顺序（防位置偏置）
+  head + 问题 + A/B/C/D + "请只回答正确选项的字母"
+
+turn_prob_http()  L197
+  POST /v1/chat/completions
+  max_tokens=1, temperature=0, logprobs=True, top_logprobs=20
+  enable_thinking=False
+  从 top_logprobs 取 A=0/B=1/C=2/D=3 的概率
+  return P(finished)=perm 中选项0, P(backchannel)=perm 中选项2</code></pre>
+<p class="note">原稿同时列出 <code>turn_prob_http()</code> 的 HTTP 检查和 <code>sophon_kind="check"</code> 的框架回调路径。部署核对时，从 <code>_start_check()</code> 追到分数回写，记录当前入口用到哪条路径、何时置位及清除 <code>check_inflight</code>。检查只解码一个 token，仍有请求调度和音频上下文处理成本。</p>
+
+<h2 id="spec">4 · 投机回复：用生成换延迟</h2>
+<p>sophon 不等「判定说完」才开始生成回复。累积语音达到 0.3 s 且连续静音越过 50 ms（<code>SPEC_AT</code>）后，可以发起带 <code>spec_id</code> 的 reply append。按完整 20 ms 帧推进时，50 ms 门槛通常在累积到第三帧时越过，实际调度由输入回调决定：</p>
+<table>
+<thead><tr><th style="width:130px">节点</th><th>行为</th><th style="width:200px">代码</th></tr></thead>
+<tbody>
+<tr><td>起草</td><td>发 spec append；输出事件不直接返回，压进 <code>info["held"]</code>；生成完置 <code>gen_done</code></td><td class="c">L511 / project L654</td></tr>
+<tr><td>判完成 → release</td><td><code>owner_release(spec_id)</code> 把 held 事件一次性放出去，无需重新计算</td><td class="c">_release L952<br>prepare_append L495</td></tr>
+<tr><td>用户继续说 → drop</td><td><code>owner_drop(spec_id)</code> 使草稿作废。需沿生成数据面核对 held 清理与后端 abort 各自何时发生</td><td class="c">_drop L974<br>project L654</td></tr>
+<tr><td>竞态处理</td><td>spec id 先于 request id 到达时，用 <code>_spec_pending[spec_id]</code> 记 "release"/"drop"，等 plan_append 时补上</td><td class="c">L931–936</td></tr>
+</tbody>
+</table>
+<p>草稿可能在放行前生成完毕，也可能放行后才完成。<code>gen_done</code> 记录生成终结，<code>release</code> 表示允许输出，播放结束由播放侧确认。投机命中可提前首音，资源代价取决于草稿丢弃率、前缀缓存命中和取消后仍在运行的时间。</p>
+<p class="note">建议验收三种次序：先决定 <code>release/drop</code> 再登记请求、草稿生成完成后才收到决定、放行后用户再次开口。前两种要验证旧草稿不会被二次放行，第三种进入正式回复的打断流程。草稿阶段的工具提案应等待正式放行与业务校验。</p>
+
+<h3 id="spec-transitions">投机草稿的状态迁移</h3>
+<figure class="state-figure">
+<figcaption>投机草稿状态迁移图</figcaption>
+<div class="state-canvas" tabindex="0" role="region" aria-label="投机草稿状态迁移图，窄屏可横向滚动">
+<svg xmlns="http://www.w3.org/2000/svg" class="state-chart" viewBox="0 68 876 217" role="img" aria-labelledby="sm-spec-title sm-spec-desc">
+<title id="sm-spec-title">投机草稿状态迁移图</title>
+<desc id="sm-spec-desc">达到投机门槛后，草稿等待请求登记，登记后暂存输出。接到当前代际的 release 后放行，收到 drop 或失效则进入已作废。</desc>
+<defs><marker id="sm-spec-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#a9b9b5"/></marker></defs>
+<g transform="translate(-1 0)">
+<path class="state-edge " data-from="none" data-to="unbound" d="M 192 112 L 250 112" marker-end="url(#sm-spec-arrow)"/>
+<text class="state-edge-label" x="221" y="100">起草</text>
+<path class="state-edge " data-from="unbound" data-to="held" d="M 410 112 L 468 112" marker-end="url(#sm-spec-arrow)"/>
+<text class="state-edge-label" x="439" y="100">登记</text>
+<path class="state-edge " data-from="held" data-to="released" d="M 628 112 L 686 112" marker-end="url(#sm-spec-arrow)"/>
+<text class="state-edge-label" x="657" y="100">release</text>
+<path class="state-edge exception" data-from="held" data-to="dropped" d="M 595 139 L 595 212" marker-end="url(#sm-spec-arrow)"/>
+<text class="state-edge-label" x="532" y="176">drop / 代际失效</text>
+<path class="state-edge exception" data-from="unbound" data-to="dropped" d="M 330 139 L 330 240 L 468 240" marker-end="url(#sm-spec-arrow)"/>
+<text class="state-edge-label" x="394" y="228">登记前失效</text>
+<g class="state-node " data-state="none"><rect x="32" y="85" width="160" height="54" rx="9"/><text class="state-label" x="112" y="107">无草稿</text><text class="state-sub" x="112" y="126">等待投机条件</text></g>
+<g class="state-node pending" data-state="unbound"><rect x="250" y="85" width="160" height="54" rx="9"/><text class="state-label" x="330" y="107">待登记</text><text class="state-sub" x="330" y="126">已有 spec_id</text></g>
+<g class="state-node active" data-state="held"><rect x="468" y="85" width="160" height="54" rx="9"/><text class="state-label" x="548" y="107">暂存输出</text><text class="state-sub" x="548" y="126">生成可继续</text></g>
+<g class="state-node good" data-state="released"><rect x="686" y="85" width="160" height="54" rx="9"/><text class="state-label" x="766" y="107">已放行</text><text class="state-sub" x="766" y="126">进入正式输出链</text></g>
+<g class="state-node closed" data-state="dropped"><rect x="468" y="212" width="160" height="54" rx="9"/><text class="state-label" x="548" y="234">已作废</text><text class="state-sub" x="548" y="253">按原 spec_id 结算</text></g>
+</g>
+</svg>
+</div>
+</figure>
+<div class="state-table-wrap" tabindex="0" role="region" aria-label="投机草稿状态迁移表 · 每个 spec_id，窄屏可横向滚动">
+<table class="state-table">
+<caption>投机草稿状态迁移表 · 每个 spec_id</caption>
+<thead><tr><th scope="col">当前状态</th><th scope="col">事件</th><th scope="col">守卫</th><th scope="col">下一状态</th><th scope="col">动作</th></tr></thead>
+<tbody>
+<tr><th scope="row">无草稿</th><td>短静音且语音量达标</td><td>原稿默认 <code>SPEC_AT</code> 为 50 ms，已发声至少 0.3 s，并满足发射条件。</td><td class="state-target">待登记</td><td>为本代际启动投机 append，记录 <code>spec_id</code> 和 <code>spec_gen</code>。</td></tr>
+<tr><th scope="row">待登记</th><td>先收到 release 或 drop</td><td>草稿 ID 已分配，请求尚未绑定。</td><td class="state-target">待登记</td><td>原稿用 <code>_spec_pending[spec_id]</code> 暂存该指令。验收多条指令交错时是否依旧满足有效性守卫。</td></tr>
+<tr><th scope="row">待登记</th><td>关联生成请求</td><td>按 <code>spec_id</code> 找到请求，复核代际和暂存指令。</td><td class="state-target">暂存输出／已放行／已作废</td><td>正常登记后进入 held。若指令早于登记，则应用匹配且仍有效的指令。</td></tr>
+<tr><th scope="row">暂存输出</th><td>生成音频、文本或结束</td><td>归属仍是本草稿。</td><td class="state-target">暂存输出</td><td>暂存事件。<code>gen_done</code> 更新生成状态，草稿仍按放行状态处理。</td></tr>
+<tr><th scope="row">暂存输出</th><td>放行</td><td>话轮获准且 <code>spec_gen</code> 匹配。</td><td class="state-target">已放行</td><td>将 held 输出交给正式输出链，后续事件按正式回复处理。</td></tr>
+<tr><th scope="row">待登记或暂存输出</th><td>代际失效／drop／预留回滚</td><td>失效事件匹配本草稿。只有 drop 意图且请求尚未登记时，先走暂存指令分支。</td><td class="state-target">已作废</td><td>封住旧输出，记录是否另发后端 abort。迟到的登记或生成结果无法使其重新放行。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="barge">5 · 打断与恢复</h2>
+<p>打断有两个时点。检测到用户开口时先处理旧回复的输出，并记录中断位置。后续话轮检查才提供「只是附和」等分类。原稿描述的早期 <code>merge &amp; abort</code> 可在插件 onset 时先合并语音。图中把合并后的处理、附和续说和新话轮放在各自的落点。</p>
+<figure class="flow">
+<figcaption>一次打断从旧回复输出切断，到新输入得到处理的时间顺序</figcaption>
+<ol class="flow-path">
+<li><strong>用户在生成或播放期间开口</strong><small>网关打断信号和插件 onset 各自记录时间。</small></li>
+<li><strong>切断旧输出，记录播放位置</strong><small>按旧回复 ID 处理投递队列、播放器和历史前缀，并跟踪推理取消状态。</small></li>
+<li><strong>继续收音，确认后续处置</strong><small>早期合并可在 onset 时标记，附和续说依赖后续模型检查。</small></li>
+</ol>
+<div class="flow-branches">
+<p class="flow-branch"><strong>保留合并并重答</strong><small>原稿的时间窗启发式命中时，把上一段用户语音与新增语音合并。</small></p>
+<p class="flow-branch"><strong>从已播前缀续说</strong><small>判为附和且满足 <code>BC_*</code> 和截断目标条件时，提交 <code>reply(resume)</code>。</small></p>
+<p class="flow-branch"><strong>处理新话轮</strong><small>将新用户输入提交为独立话轮，旧回复历史保留适用的已播前缀。</small></p>
+</div>
+</figure>
+
+<h3>一次打断涉及的三项操作</h3>
+<table>
+<thead><tr><th scope="col">操作</th><th scope="col">观测点</th><th scope="col">建议验收</th></tr></thead>
+<tbody>
+<tr><td>停止播放</td><td>网关清理输出队列，客户端停止本地播放器。记录 <code>rid</code>、截断位置和来源。</td><td>在 <code>gen_done</code> 后仍有缓存音频时插话，确认旧音频停止，慢到的旧播放回执只作用于原回复。</td></tr>
+<tr><td>拒绝迟到输出</td><td>草稿 <code>drop</code>、已放行回复的静音标记，以及投递前的请求有效性检查。</td><td>文本、音频或工具事件晚于取消到达时，按旧请求身份拦截，避免恢复被截断的历史或发出旧工具请求。</td></tr>
+<tr><td>终止仍在运行的推理</td><td>沿部署版本支持的 cancel / abort 路径，记录已取消的 stage request 和终态。</td><td>在生成未结束时中断，分别记录停止投递的时间和后端终止的时间。已结束的任务只需处置剩余输出与历史。</td></tr>
+</tbody></table>
+<p>按原稿，<code>now - t0 - 0.25s</code> 是服务端估算，<code>_trim_said()</code> 用于修整文本断点。有客户端播放回执的部署可以采用与回复 ID 绑定的播放游标。生成进度、网关已发进度和客户端已播进度应分别记录。<a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.32.0/design/fullduplex/">vLLM-Omni 播放完成与截断设计</a></p>
+<p class="note"><code>MERGE_WINDOW</code> 默认 2 秒。同一个窗口内，「再补一个条件」与「算了，换一款」都可能出现。验收时分别覆盖补充、改口和附和，检查是否合并 <code>utt</code>、是否续说，以及业务委托是否仍有效。</p>
+
+<h3 id="play-transitions">播放状态的迁移</h3>
+<p class="note">图以一条已获准投递的回复为对象。<code>gen_done</code> 和 Stage abort 属于生成请求。客户端可以在任一生成终态到来后仍处于「待首播」或「播放中」。</p>
+<figure class="state-figure">
+<figcaption>回复播放状态迁移图</figcaption>
+<div class="state-canvas" tabindex="0" role="region" aria-label="回复播放状态迁移图，窄屏可横向滚动">
+<svg xmlns="http://www.w3.org/2000/svg" class="state-chart" viewBox="0 61 876 225" role="img" aria-labelledby="sm-play-title sm-play-desc">
+<title id="sm-play-title">回复播放状态迁移图</title>
+<desc id="sm-play-desc">回复允许投递后等待首播。首个音频块进入播放器后开始播放，尾块消耗完毕则自然播完，在首播前或播放中收到打断则切断。</desc>
+<defs><marker id="sm-play-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#a9b9b5"/></marker></defs>
+<g transform="translate(108 0)">
+<path class="state-edge " data-from="waiting" data-to="playing" d="M 192 105 L 250 105" marker-end="url(#sm-play-arrow)"/>
+<text class="state-edge-label" x="221" y="93">首播</text>
+<path class="state-edge " data-from="playing" data-to="complete" d="M 410 105 L 468 105" marker-end="url(#sm-play-arrow)"/>
+<text class="state-edge-label" x="439" y="93">播完</text>
+<path class="state-edge exception" data-from="playing" data-to="stopped" d="M 330 132 L 330 178 L 548 178 L 548 211" marker-end="url(#sm-play-arrow)"/>
+<text class="state-edge-label" x="439" y="166">播放中打断</text>
+<path class="state-edge exception" data-from="waiting" data-to="stopped" d="M 112 132 L 112 237 L 468 237" marker-end="url(#sm-play-arrow)"/>
+<text class="state-edge-label" x="287" y="225">首播前取消</text>
+<g class="state-node pending" data-state="waiting"><rect x="32" y="78" width="160" height="54" rx="9"/><text class="state-label" x="112" y="100">待首播</text><text class="state-sub" x="112" y="119">等音频或已排队</text></g>
+<g class="state-node active" data-state="playing"><rect x="250" y="78" width="160" height="54" rx="9"/><text class="state-label" x="330" y="100">播放中</text><text class="state-sub" x="330" y="119">游标推进</text></g>
+<g class="state-node good" data-state="complete"><rect x="468" y="78" width="160" height="54" rx="9"/><text class="state-label" x="548" y="100">已播完</text><text class="state-sub" x="548" y="119">正常收尾</text></g>
+<g class="state-node closed" data-state="stopped"><rect x="468" y="211" width="160" height="54" rx="9"/><text class="state-label" x="548" y="233">已切断</text><text class="state-sub" x="548" y="252">保留对应的已播前缀</text></g>
+</g>
+</svg>
+</div>
+</figure>
+<div class="state-table-wrap" tabindex="0" role="region" aria-label="播放状态迁移表 · 每条回复的 rid，窄屏可横向滚动">
+<table class="state-table">
+<caption>播放状态迁移表 · 每条回复的 rid</caption>
+<thead><tr><th scope="col">当前状态</th><th scope="col">事件</th><th scope="col">守卫</th><th scope="col">下一状态</th><th scope="col">动作</th></tr></thead>
+<tbody>
+<tr><th scope="row">待首播</th><td>客户端首播音频</td><td>队列块属于仍可播放的 <code>rid</code>。</td><td class="state-target">播放中</td><td>记录客户端首播时间，积累播放器游标。</td></tr>
+<tr><th scope="row">待首播或播放中</th><td>生成终态到达</td><td>该生成请求对应当前回复。</td><td class="state-target">保持播放状态</td><td>记录生成已结束。播放器继续消耗有效音频，或处理独立的停播命令。</td></tr>
+<tr><th scope="row">播放中</th><td>音频尾部已播完</td><td>该回复的输出已结束，播放器已消耗尾块。</td><td class="state-target">已播完</td><td>正常结算该回复。服务端是否收到播完确认取决于实际入口。</td></tr>
+<tr><th scope="row">待首播或播放中</th><td>插话／停止命令</td><td>打断作用于该 <code>rid</code>，且策略允许打断。</td><td class="state-target">已切断</td><td>清理对应的播放队列，固定该回复的已播位置或估算位置。旧输出拦截和推理 abort 分开记录。</td></tr>
+<tr><th scope="row">已切断</th><td>旧音频／旧游标迟到</td><td>事件属于已切断回复。</td><td class="state-target">已切断</td><td>按该回复的历史结算规则处理迟到事件，阻止旧音频重新播放。若判成附和，续说按新发射路径开始。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>resume 分支的实现</h3>
+<pre><code># prepare_append L485–491
+resume_pending → p = _payload("reply"); p["resume"] = cut["said"]
+                 _reset_turn(); return reservation
+
+# plan_append L901–911（kind=reply 且带 resume）
+entry = buf.history[-1]                 # 原稿所述的最近条目
+msgs = history[:-1] 渲染 + 用户语音
+_plan_append(prompt = 渲染结果 + said)  # said 直接拼在 prompt 末尾
+info = {..., "resume_entry": entry, "said": said}
+
+# _finish_reply_inner L1060–1067
+res["a_text"] = said + 新生成文本；res["a_audio"] = None
+不新增 history 条目，而是合并回原条目</code></pre>
+<p><code>said</code> 给模型提供续说起点。若网关播报、工具结果或其它写入可以在中断之后改变历史尾部，需核对 <code>history[-1]</code> 是否仍对应 <code>cut.rid</code>。建议验收旧条目仍可定位、已移除、以及尾部换成其他条目这三种情形。</p>
+
+<h2 id="append">6 · Append 类型与七条派发路径</h2>
+<p><code>plan_append()</code>（原稿 L806–944）将 buffer 选择的 payload 渲染成 <code>DuplexAppendPlan</code>。下表把原稿的三种 <code>sophon_kind</code> 与七条执行路径对应起来。</p>
+<table>
+<thead><tr><th scope="col"><code>sophon_kind</code></th><th scope="col">派发路径</th><th scope="col">触发条件</th><th scope="col">Prompt 构造</th></tr></thead>
+<tbody>
+<tr><td class="c">bind</td><td>注册</td><td>需要为 bridge key 发一次注册 append</td><td>空话轮问题 + 静音音频；<code>thr=1.0</code> 为原稿记录的绑定分支设置</td></tr>
+<tr><td class="c">check</td><td>话轮检查</td><td>框架检查路径收到检查 payload</td><td>四选一话轮问题 + 本轮音频；<code>info["kind"]="check"</code></td></tr>
+<tr><td class="c">reply</td><td>指定播报 <code>say</code></td><td>网关要求原样播报文本</td><td>history + <code>StructuredOutputsParams(choice=[text])</code> 约束解码；模型只能写这句话</td></tr>
+<tr><td class="c">reply</td><td>工具跟随 <code>tool_followup</code></td><td>工具结果已回传</td><td>history（含 chain 里的 tool 结果）+ tools；无新用户语音</td></tr>
+<tr><td class="c">reply</td><td>附和续说 <code>resume</code></td><td>判定为附和，续说</td><td>history[:-1] + 用户语音 + <code>said</code> 拼在 prompt 末尾</td></tr>
+<tr><td class="c">reply</td><td>投机回复 <code>spec</code></td><td>投机起草</td><td>完整 system + history + 本轮音频；<code>info["spec"]=True</code>，输出先 held</td></tr>
+<tr><td class="c">reply</td><td>常规回复 <code>normal</code></td><td>判完成 / fallback</td><td>完整 system + history + 本轮音频 + 可选图像帧</td></tr>
+</tbody>
+</table>
+<p class="note">生成类分支通过 <code>_hist()</code>（原稿 L797）读取适用的历史：一条 entry = 用户音频 → 助手回复（音频或文本+tool_calls）→ 若干 <code>chain</code> 步（工具结果 + 后续回答）。这就是状态机写给模型的「记忆接口」。</p>
+
+<h2 id="contract">7 · 框架契约与数据流</h2>
+<p>插件嵌在 vLLM-Omni 的 <code>DuplexModelPlugin</code> 回调里。下表跟踪输入到计划、框架提交和结果投影的边界。</p>
+<table>
+<thead><tr><th style="width:170px">回调</th><th>谁调用</th><th>状态机做什么</th></tr></thead>
+<tbody>
+<tr><td class="c">prepare_append</td><td>框架每次音频到达</td><td>推进 VAD / 决策 / 发射 append，返回 reservation</td></tr>
+<tr><td class="c">plan_append</td><td>框架规划 append 时</td><td>按 <code>sophon_kind</code> 渲染 prompt，返回 <code>DuplexAppendPlan</code>。最终提交取决于框架接收结果</td></tr>
+<tr><td class="c">decide_output</td><td>stage-0 每次输出</td><td>只对 check 请求收集 logprobs；返回 <code>DuplexOutputAction.DIRECT_RESPONSE</code> + <code>"listen"</code> 元数据，让 question 不进 talker</td></tr>
+<tr><td class="c">data_plane.project</td><td>各 stage 产出时</td><td>处理 held 投机事件、首音调度、文本 <code>cut_tool</code> 分离、<code>LEAD_TRIM</code>、重复守卫与会话历史更新</td></tr>
+</tbody>
+</table>
+<h3 id="append-transitions">预留、提交与清理</h3>
+<figure class="state-figure">
+<figcaption>Append 预留状态迁移图</figcaption>
+<div class="state-canvas" tabindex="0" role="region" aria-label="Append 预留状态迁移图，窄屏可横向滚动">
+<svg xmlns="http://www.w3.org/2000/svg" class="state-chart" viewBox="0 62 876 225" role="img" aria-labelledby="sm-append-title sm-append-desc">
+<title id="sm-append-title">Append 预留状态迁移图</title>
+<desc id="sm-append-desc">满足发射条件后创建预留。计划提交由框架接受则进入已提交，被拒、超时或取消则进入已回滚。仍可重试时创建新预留。</desc>
+<defs><marker id="sm-append-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#a9b9b5"/></marker></defs>
+<g transform="translate(108 0)">
+<path class="state-edge " data-from="eligible" data-to="reserved" d="M 192 106 L 250 106" marker-end="url(#sm-append-arrow)"/>
+<text class="state-edge-label" x="221" y="95">reserve</text>
+<path class="state-edge " data-from="reserved" data-to="committed" d="M 410 106 L 468 106" marker-end="url(#sm-append-arrow)"/>
+<text class="state-edge-label" x="439" y="95">commit</text>
+<path class="state-edge exception" data-from="reserved" data-to="rolled_back" d="M 330 133 L 330 178 L 547 178 L 547 208" marker-end="url(#sm-append-arrow)"/>
+<text class="state-edge-label" x="443" y="166">拒收 / 超时 / 取消</text>
+<path class="state-edge return" data-from="rolled_back" data-to="eligible" d="M 468 245 L 111 245 L 111 133" marker-end="url(#sm-append-arrow)"/>
+<text class="state-edge-label" x="285" y="233">可重试时重新申请</text>
+<g class="state-node " data-state="eligible"><rect x="32" y="79" width="160" height="54" rx="9"/><text class="state-label" x="112" y="101">待预留</text><text class="state-sub" x="112" y="120">评估发射条件</text></g>
+<g class="state-node pending" data-state="reserved"><rect x="250" y="79" width="160" height="54" rx="9"/><text class="state-label" x="330" y="101">预留中</text><text class="state-sub" x="330" y="120">计划或等待提交</text></g>
+<g class="state-node good" data-state="committed"><rect x="468" y="79" width="160" height="54" rx="9"/><text class="state-label" x="548" y="101">已提交</text><text class="state-sub" x="548" y="120">框架接受本次请求</text></g>
+<g class="state-node closed" data-state="rolled_back"><rect x="468" y="208" width="160" height="54" rx="9"/><text class="state-label" x="548" y="230">已回滚</text><text class="state-sub" x="548" y="249">原预留已结算</text></g>
+</g>
+</svg>
+</div>
+</figure>
+<div class="state-table-wrap" tabindex="0" role="region" aria-label="Append 预留状态迁移表 · 每次 reservation，窄屏可横向滚动">
+<table class="state-table">
+<caption>Append 预留状态迁移表 · 每次 reservation</caption>
+<thead><tr><th scope="col">当前状态</th><th scope="col">事件</th><th scope="col">守卫</th><th scope="col">下一状态</th><th scope="col">动作</th></tr></thead>
+<tbody>
+<tr><th scope="row">待预留</th><td>收到可处理的音频或待办任务</td><td>达到发射条件。<code>allow_emit=False</code> 下可推进的输入状态，要按入口确认。</td><td class="state-target">预留中</td><td>记录 reservation、当前代际和框架 fence，准备 append 计划。</td></tr>
+<tr><th scope="row">预留中</th><td>计划完成</td><td>会话与预留仍有效。</td><td class="state-target">预留中</td><td>提交计划并等待框架结果。保留仍可回滚的状态。</td></tr>
+<tr><th scope="row">预留中</th><td>框架确认接受</td><td>本次 reservation 仍待结算，匹配提交身份和有效 fence。</td><td class="state-target">已提交</td><td>本次预留正常结算。后续生成与播放进入各自的生命周期。</td></tr>
+<tr><th scope="row">预留中</th><td>拒收／rollback／超时／取消</td><td>事件属于本次未结算预留。15 秒是原稿预留超时默认值。</td><td class="state-target">已回滚</td><td>释放预留并记录原因。超时检测由谁推进，按部署轨迹确认。</td></tr>
+<tr><th scope="row">已回滚</th><td>重试守卫通过</td><td>输入仍适用，回复类型允许重发且低于重试上限。</td><td class="state-target">下一次预留从待预留开始</td><td>重新评估并使用新的 reservation。旧回调仍归属原预留。</td></tr>
+<tr><th scope="row">已提交或已回滚</th><td>迟到或重复的完成回调</td><td>同一个 reservation 已结算。此行是部署验收规则。</td><td class="state-target">保持原结算状态</td><td>避免二次结算和误提交新话轮。会话关闭后要阻止在途计划重新登记。</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">验收时可让 <code>clear()</code>、close 或 timeout 落在计划与 commit 之间。分别观察预留终态、回调身份，以及待发回复和 held 草稿是否按该事件的作用范围清理。</p>
+
+<p class="note">vLLM-Omni 的 Sophon 移植评审记录了 <code>clear()</code> 与旧检查竞态，以及 <code>close_session()</code> 与在途 append 登记竞态。把这两条作为本地部署的复核用例。<a href="https://github.com/vllm-project/vllm-omni/pull/11149">Sophon 移植 PR #11149</a></p>
+
+<div class="card b">
+<h3 style="margin-top:0">框架 fence 与兼容补丁</h3>
+<p class="note">原稿的 <code>_fence_floor_patch()</code>（L55）针对回复所属 turn 落后于已接受 turn，导致新 append 被拒的问题。vLLM-Omni 上游合入了同会话、同 epoch 的防回退修复。部署时记录依赖 commit，核对本地补丁是否仍被加载，并用多次连续插话复验。<code>_same_voice_patch()</code>（原稿 L1171）是同音色并发相关的独立补丁。<a href="https://github.com/vllm-project/vllm-omni/pull/11032">append fence 修复 #11032</a></p>
+</div>
+
+<h2 id="mac">8 · mac 端对照：同一状态机的单进程写法</h2>
+<p><code>mac/engine.py</code> 是 MLX 上的移植版，把 vLLM-Omni 的回调式状态机改成了单进程 + 队列式。对照着读能分清「哪些是本质、哪些是框架」：</p>
+<table>
+<thead><tr><th style="width:160px">概念</th><th>服务端（vLLM-Omni）</th><th>mac（MLX）</th></tr></thead>
+<tbody>
+<tr><td>状态容器</td><td><code>SophonBuffer</code>，字段 40+</td><td><code>Session</code> 自身字段，语义对应</td></tr>
+<tr><td>驱动方式</td><td>输入回调进入 <code>prepare_append</code>，插件内部按 20 ms 分帧</td><td>外部每 20 ms 调 <code>session.feed(f, far)</code></td></tr>
+<tr><td>任务调度</td><td>append → plan_append → 多 stage</td><td><code>jobs.put(("check"|"reply"|"resume", ...))</code> → worker</td></tr>
+<tr><td>话轮检查</td><td>独立 stage-0 请求（独立 prompt）</td><td><code>SHARED=True</code>：把问题放进回复上下文，音频只算一次，复用 KV cache</td></tr>
+<tr><td>投机回复</td><td>spec_id + held 事件</td><td>无独立 spec；<code>p_last</code> 缓存上次概率，后续检查点命中直接 accept_later</td></tr>
+<tr><td>回声消除</td><td>由框架/客户端负责</td><td>自带 <code>aec.py</code>，门限跟播放响度 <code>max(0.012, noise×3.5, k×max(far))</code></td></tr>
+<tr><td>说话人区分</td><td>无专门机制</td><td><code>_speaker_worker</code> + <code>bystander</code>：非主人的声音在静音 600 ms 前被忽略</td></tr>
+<tr><td>打断</td><td>网关 VAD + 引擎 <code>_undo_merge</code></td><td><code>_onset()</code> 直接 <code>r["cancel"]=True; play(None)</code></td></tr>
+</tbody>
+</table>
+<p>原稿记录两端在相应版本共享话轮规则与四选一问题。Mac 的队列、取消动作、播放回调和历史更新有独立实现，参数和竞态修复按目标构建分别核对。</p>
+
+<h2 id="params">9 · 参数速查（P0/P1/P2）</h2>
+<span class="tag p0">P0 · 先理解</span>
+<table>
+<thead><tr><th style="width:210px">环境变量</th><th style="width:80px">默认</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td class="c">SOPHON_TURN_CHECKS</td><td>0.2,0.35,0.5,0.8,1.3,2.0</td><td>从连续静音起点计算的六个默认调度门槛（秒）</td></tr>
+<tr><td class="c">SOPHON_TURN_THRESHOLDS</td><td>0.95,0.85,0.7,0.5,0.35,0.25</td><td>对应每个检查点的 P(finished) 阈值</td></tr>
+<tr><td class="c">SOPHON_TURN_FALLBACK</td><td>2.0</td><td>进入兜底分支的静音门槛（秒）</td></tr>
+<tr><td class="c">SOPHON_SPEC_AT</td><td>0.05</td><td>多少静音后开始投机起草；≤0 关闭</td></tr>
+<tr><td class="c">SOPHON_MERGE_WINDOW</td><td>2.0</td><td>考虑早期语音合并的回复后时间窗，另需满足分支条件</td></tr>
+<tr><td class="c">SOPHON_BC_RESUME / BC_THR / BC_WINDOW</td><td>1 / 0.5 / 4.0</td><td>附和续说开关、阈值、时间窗</td></tr>
+</tbody>
+</table>
+<span class="tag p1">P1 · 调优时再看</span>
+<table>
+<thead><tr><th style="width:210px">环境变量</th><th style="width:80px">默认</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td class="c">SOPHON_MIN_RELEASE</td><td>0</td><td>待发射时要求达到的静音时长，按原稿可受 <code>pc_hit</code> 影响</td></tr>
+<tr><td class="c">SOPHON_MIN_RELEASE_AFTER</td><td>1.0</td><td>启用上述静音门槛所需的发声时长，具体守卫以部署代码为准</td></tr>
+<tr><td class="c">SOPHON_PERIODIC_CHECK / _MIN / _THR / _DYN</td><td>0 / 1.0 / 0.9 / 4.0</td><td>持续说话中的周期性话轮检查（噪声场景）</td></tr>
+<tr><td class="c">SOPHON_VAD_MINSTAT</td><td>0</td><td>用近 2 s 最小 RMS 做噪声底（电话/街道）</td></tr>
+<tr><td class="c">SOPHON_IGNORE_SHORT</td><td>0</td><td>兜底时忽略短附和声，避免对「嗯」作答</td></tr>
+<tr><td class="c">SOPHON_RES_TIMEOUT / RETRY_MAX</td><td>15 / 3</td><td>预留回滚的超时门槛与被拒 reply 的重试上限</td></tr>
+<tr><td class="c">SOPHON_FENCE_FLOOR</td><td>1</td><td>原稿中的兼容补丁开关，适用性见 <a href="#contract">§7</a></td></tr>
+<tr><td class="c">SOPHON_LEAD_TRIM / REP_GUARD</td><td>1.0 / 0</td><td>裁掉 talker 前导静音、重复退化守卫</td></tr>
+</tbody>
+</table>
+<span class="tag p2">P2 · 特殊场景</span>
+<table>
+<thead><tr><th style="width:210px">环境变量</th><th style="width:80px">默认</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td class="c">SOPHON_HIST_TURNS / HIST_SEC</td><td>8 / 120</td><td>历史上限</td></tr>
+<tr><td class="c">SOPHON_FRAME_TTL / IMG_MAX</td><td>3.0 / 448</td><td>摄像头帧有效期与缩放</td></tr>
+<tr><td class="c">SOPHON_DEBUG_DIR / DEBUG_WAV</td><td>空 / 0</td><td>落盘完整上下文与 wav，用于复现</td></tr>
+<tr><td class="c">SOPHON_WARMUP / SOPHON_BRIDGE_PORT</td><td>1 / 0</td><td>冷启动自检、跨进程工具桥</td></tr>
+</tbody>
+</table>
+
+<h2 id="debug">10 · 排障、观测与验收</h2>
+<h3>日志里最有用的三行</h3>
+<pre><code>sophon duplex: user barged in at %.1fs of %.1fs reply   # 打断：服务端记录的播放位置
+sophon timing: reply emitted %.3fs after silence start  # 回复发射时间与触发路径
+sophon turn check #%d P(finished)=%.2f P(backchannel)=%.2f thr=%.2f -&gt; reply|wait</code></pre>
+<p>在 <code>reply emitted</code> 对应的发射路径查找 <code>fallback</code> 标记。频繁触发时先区分检查分数低、检查调用失败、排队延迟或结果过期。首音延迟另记首个音频块及客户端首播时间。</p>
+
+<h3>常见症状与状态字段对照</h3>
+<table>
+<thead><tr><th style="width:220px">症状</th><th>先看哪个字段/日志</th><th>可能原因</th></tr></thead>
+<tbody>
+<tr><td>会话突然变聋，再也不回复</td><td>fence mismatch 日志</td><td>重叠 turn 可能导致框架拒收 append。比较请求 fence 和已接受 fence，再核对部署依赖和兼容补丁</td></tr>
+<tr><td>总是等满 2 秒才回答</td><td><code>P(finished)</code> 日志、<code>max_pf</code></td><td>先确认回调路径、调度时间、返回时间、分数和有效性，再决定是否调整阈值</td></tr>
+<tr><td>用户停顿就抢话</td><td><code>reply emitted</code> 时间、<code>pc_hit</code></td><td>检查点过早 / 阈值过松；加大 <code>MIN_RELEASE</code></td></tr>
+<tr><td>对「嗯嗯」也作答</td><td><code>last_pb</code>、<code>IGNORE_SHORT</code></td><td>开 <code>SOPHON_IGNORE_SHORT=1</code> 或调 <code>BC_THR</code></td></tr>
+<tr><td>回复被打断后上下文错乱</td><td><code>cut.said</code>、history 里的「被用户打断」</td><td>检查 <code>last_play</code> 时间轴是否与实际播放一致</td></tr>
+<tr><td>首音延迟高</td><td><code>SPEC_AT</code>、<code>spec_id</code> 是否 release</td><td>对照调度、release、生成首个音频块、网关投递和客户端首播的时间</td></tr>
+<tr><td>append 重发循环</td><td><code>retry</code>、<code>RETRY_MAX</code></td><td>框架持续拒收；查 reservation 是否 timeout</td></tr>
+</tbody>
+</table>
+<p>复现工具：<code>SOPHON_DEBUG_DIR</code> + <code>SOPHON_DEBUG_WAV=1</code> 会把每次回复的完整上下文（system prompt + history + 音频 fp16）与文本落盘，配合 <code>_dump()</code>（原稿 L1143）可以做轨迹前缀回归。</p>
+
+<h3>状态机验收轨迹</h3>
+<p>按单调时间记录输入帧和回调，并用会话、代际、检查请求、reservation、回复和委托的 ID 串联事件。以下是验收期望，需在目标版本执行。</p>
+<table>
+<thead><tr><th scope="col">注入事件</th><th scope="col">应观察到的结果</th></tr></thead>
+<tbody>
+<tr><td>用户说完后持续送静音 6 秒，令最后一个 check 晚于 2 秒 fallback 返回</td><td>本段输入只有一个有效处置。旧 <code>finished</code> 或 <code>backchannel</code> 不会触发第二次播报。仅静音持续也不会重开同一话轮。</td></tr>
+<tr><td>连续讲话，中间短停顿后继续说。另测仅达 onset 的短输入与客户端暂停发送音频</td><td>短停顿后的旧检查和草稿失效。未达最小发声门槛的输入能退出或继续收音。跟踪补静音的来源，并确认输出与本地时钟推进符合当前入口配置。</td></tr>
+<tr><td><code>gen_done</code> 已到，客户端仍在播，此时用户开口</td><td>旧音频及时停止。若有 ACK，记录 ACK 对应的回复与位置。若使用估算，记录估算来源。历史保留本次确认或估算的前缀，迟到事件不恢复其余文本。</td></tr>
+<tr><td>分别在默认 <code>MERGE_WINDOW</code> 内说「还有一个条件」「嗯」「算了，换一款」</td><td>日志可识别原稿启发式的实际判定。根据目标业务策略验证补充、附和和改口各自的合并、续说及委托处置。</td></tr>
+<tr><td>让回调跨越 <code>clear</code>、reservation 超时或 session close</td><td>旧回调无法重新放行输出、覆盖当前输入或让已关闭会话重新登记。每个预留只有一个结算结果。</td></tr>
+<tr><td>Mario 的原查询未完成时用户明确改口，随后旧结果到达或重复到达</td><td>旧结果无法自动进入本次播报。当前请求正常处理。已提交的业务动作由 Mario 保留真实执行结果。</td></tr>
+</tbody></table>
+
+<h2 id="mario">11 · Live × Mario 的话轮与委托状态</h2>
+<p>上游 Live 路径通过 <code>session.delegation.created</code> 发出任务，后端通过 <code>session.commentary.append</code> 返回可播报结果。下面的关联、有效性和去重属于 Sophon × Mario 的集成约定。Sophon 管理话轮与音频 I/O，Mario 保有业务状态、技能执行与提交权限。<a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Sophon Live 协议说明</a></p>
+
+<h3>标识与作用域</h3>
+<table>
+<thead><tr><th scope="col">标识</th><th scope="col">作用域</th><th scope="col">如何使用</th></tr></thead>
+<tbody>
+<tr><td class="c">call_id</td><td>应用侧整通电话</td><td>将同一电话内的输入、播放和委托关联起来。网关会话 ID 或重连映射由实际接入层记录。</td></tr>
+<tr><td class="c">turn_id</td><td>通话内已提交的逻辑输入话轮</td><td>记录委托的来源话轮。对接时显式映射到框架的 <code>turn_id</code> 或相应输入标识，注明取值点与作用域。</td></tr>
+<tr><td class="c">gen</td><td>插件内部输入代际</td><td>识别过时的检查和投机回复。跟踪框架时另外记录 <code>epoch</code> 与 fence。</td></tr>
+<tr><td class="c">delegation_id</td><td>一次 Live 客户端委托</td><td>为委托记录 <code>call_id</code>、发起时的 <code>turn_id</code> 和交付状态。部署入口若只提供其他事件或任务标识，在适配层明确映射。</td></tr>
+<tr><td class="c">rid / request_id</td><td>一条输出回复或一次生成请求</td><td>将输出分块、播放切断和历史裁剪指向目标回复。多阶段请求记录各自的关联 ID。</td></tr>
+</tbody></table>
+<p>一通电话可以有多个话轮，一个话轮可以没有委托或发起一个以上的委托。每个 <code>delegation_id</code> 绑定发起时的 <code>(call_id, turn_id)</code>。结果返回时当前话轮可以已经变化，是否仍能播报由委托状态与业务策略决定。只用当前 <code>turn_id</code> 或插件 <code>gen</code> 判定会误伤仍有效的后台查询。</p>
+
+<h3 id="delegation-transitions">Live × Mario 委托的状态迁移</h3>
+<p class="note">下图描述建议的集成层交付状态。网关的接收确认与业务操作提交分别结算。已接收的音频是否仍可播，由对应回复的播放链决定。</p>
+<figure class="state-figure">
+<figcaption>Live 委托交付状态迁移图</figcaption>
+<div class="state-canvas" tabindex="0" role="region" aria-label="Live 委托交付状态迁移图，窄屏可横向滚动">
+<svg xmlns="http://www.w3.org/2000/svg" class="state-chart" viewBox="0 68 876 226" role="img" aria-labelledby="sm-delegation-title sm-delegation-desc">
+<title id="sm-delegation-title">Live 委托交付状态迁移图</title>
+<desc id="sm-delegation-desc">委托创建后待决，Mario 返回有效结果进入就绪，发送 commentary 进入交付中，收到匹配确认后已交付。明确改口、取消或结束时可使待处理的委托失效。</desc>
+<defs><marker id="sm-delegation-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#a9b9b5"/></marker></defs>
+<g transform="translate(-1 0)">
+<path class="state-edge " data-from="pending" data-to="ready" d="M 192 112 L 250 112" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="221" y="100">结果</text>
+<path class="state-edge " data-from="ready" data-to="sending" d="M 410 112 L 468 112" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="439" y="100">发送</text>
+<path class="state-edge " data-from="sending" data-to="delivered" d="M 628 112 L 686 112" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="657" y="100">确认</text>
+<path class="state-edge exception" data-from="pending" data-to="obsolete" d="M 112 139 L 112 246 L 360 246" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="236" y="234">结果返回前失效</text>
+<path class="state-edge exception" data-from="ready" data-to="obsolete" d="M 330 139 L 330 185 L 425 185 L 425 218" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="389" y="173">交付前失效</text>
+<path class="state-edge exception" data-from="sending" data-to="obsolete" d="M 548 139 L 548 246 L 520 246" marker-end="url(#sm-delegation-arrow)"/>
+<text class="state-edge-label" x="613" y="211">交付中撤销资格</text>
+<g class="state-node pending" data-state="pending"><rect x="32" y="85" width="160" height="54" rx="9"/><text class="state-label" x="112" y="107">待决</text><text class="state-sub" x="112" y="126">等待 Mario 结果</text></g>
+<g class="state-node active" data-state="ready"><rect x="250" y="85" width="160" height="54" rx="9"/><text class="state-label" x="330" y="107">结果就绪</text><text class="state-sub" x="330" y="126">等待交付条件</text></g>
+<g class="state-node active" data-state="sending"><rect x="468" y="85" width="160" height="54" rx="9"/><text class="state-label" x="548" y="107">交付中</text><text class="state-sub" x="548" y="126">已尝试发送 commentary</text></g>
+<g class="state-node good" data-state="delivered"><rect x="686" y="85" width="160" height="54" rx="9"/><text class="state-label" x="766" y="107">已交付</text><text class="state-sub" x="766" y="126">接入层确认接收</text></g>
+<g class="state-node closed" data-state="obsolete"><rect x="360" y="218" width="160" height="54" rx="9"/><text class="state-label" x="440" y="240">已失效</text><text class="state-sub" x="440" y="259">记录过期或取消原因</text></g>
+</g>
+</svg>
+</div>
+</figure>
+<div class="state-table-wrap" tabindex="0" role="region" aria-label="Live 委托交付状态迁移表 · 每个 delegation_id，窄屏可横向滚动">
+<table class="state-table">
+<caption>Live 委托交付状态迁移表 · 每个 delegation_id</caption>
+<thead><tr><th scope="col">当前状态</th><th scope="col">事件</th><th scope="col">守卫</th><th scope="col">下一状态</th><th scope="col">动作</th></tr></thead>
+<tbody>
+<tr><th scope="row">尚未登记</th><td><code>session.delegation.created</code></td><td>正式委托事件有效，通话与委托身份可关联。</td><td class="state-target">待决</td><td>登记 <code>(call_id, turn_id, delegation_id)</code> 并路由给 Mario。</td></tr>
+<tr><th scope="row">待决</th><td>Mario 返回结果</td><td>结果与原委托匹配，且委托仍具备自动交付资格。</td><td class="state-target">结果就绪</td><td>保存已校验结果。重复结果按原委托身份归并。</td></tr>
+<tr><th scope="row">待决或结果就绪</th><td>用户附和或短插话</td><td>业务策略仍保持原委托有效。</td><td class="state-target">保持原状态</td><td>可独立处理音频打断，等待合适的交付时机。</td></tr>
+<tr><th scope="row">结果就绪</th><td>取得交付资格</td><td>通话仍有效，委托未过期，当前交付窗口允许发起。按 ID 保护并发发送。</td><td class="state-target">交付中</td><td>提交 <code>session.commentary.append</code>，记录交付尝试。</td></tr>
+<tr><th scope="row">交付中</th><td>收到匹配的接收确认</td><td>确认关联原始尝试。确认语义以部署协议为准。</td><td class="state-target">已交付</td><td>记录网关已接收。后续生成、播放和停播分别跟踪。</td></tr>
+<tr><th scope="row">交付中</th><td>发送失败或未收到确认</td><td>确认未入网关时可重新评估。结果不确定时先保留交付中状态。</td><td class="state-target">结果就绪／交付中</td><td>保留 ID 和发送记录。只在确认可安全重试时再次发送。</td></tr>
+<tr><th scope="row">待决、结果就绪或交付中</th><td>明确改口／取消／结束通话</td><td>事件命中原委托，且现有交付尚未结算。</td><td class="state-target">已失效</td><td>撤销后续自动交付资格。若音频已进入输出链，用目标回复的播放与取消路径处置。Mario 独立结算业务动作。</td></tr>
+<tr><th scope="row">已失效或已交付</th><td>重复或迟到的结果／确认</td><td>按委托 ID 与交付尝试归属原记录。</td><td class="state-target">保持原终态</td><td>记录迟到事件，后续自动交付保持关闭。</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="card g">
+<h3 style="margin-top:0">车销售场景中的委托归属</h3>
+<p class="note" style="margin:0">通话 <code>C41</code> 的话轮 <code>T17</code> 问「A 款有现车吗」，产生委托 <code>D9</code>。用户中途说「嗯」时，播放可以暂停或续说，<code>D9</code> 仍保留 <code>T17</code> 的来源。用户下一轮 <code>T18</code> 明确说「算了，查 B 款」时，新查询登记为 <code>D10</code>，按改口策略使 <code>D9</code> 失去自动交付资格。即使旧结果晚于新结果到达，也按各自的委托 ID 结算。</p>
+</div>
+
+<h2 id="terms">术语表</h2>
+<table>
+<thead><tr><th style="width:180px">术语</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>VAD（Voice Activity Detection，语音活动检测）</td><td>判断音频里有没有人在说话。sophon 用 20 ms 帧 RMS + 自适应噪声底，称能量 VAD</td></tr>
+<tr><td>话轮（turn）</td><td>一次说话权。话轮切换 = 谁来说下一句</td></tr>
+<tr><td>话轮检查（turn check）</td><td>静音期间向 stage-0 发的四选一问题，让模型判断用户是否说完</td></tr>
+<tr><td>backchannel（附和）</td><td>「嗯」「对」这类短反馈，表示在听但不接话</td></tr>
+<tr><td>speculative reply（投机回复）</td><td>话轮未判定前先起草的回复，判完成后 release、用户继续说则 drop</td></tr>
+<tr><td>gen（generation，代际）</td><td>用户重新开口或回复发出时递增的编号，用于作废过期的异步决策</td></tr>
+<tr><td>barge-in（插话）</td><td>用户在助手说话时开口；触发播放侧切断，并按部署规则处理旧输出、推理和历史</td></tr>
+<tr><td>merge &amp; abort</td><td>判定「助手抢话了」：撤销上一条回复，把用户语音并回本轮重答</td></tr>
+<tr><td>resume</td><td>判定「用户只是附和」：把已播内容作前缀，续说被截断的回复</td></tr>
+<tr><td>append</td><td>vLLM-Omni 的目标入请求；sophon 用 <code>sophon_kind</code> 区分 check / reply / bind 等</td></tr>
+<tr><td>reservation（预留）</td><td>append 发出后等待框架 commit/rollback 的凭据；超时 15 s 自动回滚</td></tr>
+<tr><td>fence（栅栏）</td><td>框架的会话/轮次版本号；不匹配则 append 被拒</td></tr>
+<tr><td>stage-0 / stage-1 / stage-2</td><td>Tag 的三阶段为 thinker → talker → vocoder。Thinker 承担听音、话轮判断和文本生成，后两级负责语音与波形输出</td></tr>
+<tr><td>data plane（数据面）</td><td>负责把 stage 产出的文本、音频事件送给客户端的通道，由 <code>project()</code> 实现</td></tr>
+<tr><td>LEAD_TRIM</td><td>裁掉 talker 每条回复开头的数字静音，让首词立即播出</td></tr>
+</tbody>
+</table>
+
+<h2 id="sources">版本与来源</h2>
+<p>文中的函数名、常量和行号沿用原稿所读版本，以 <code>tag/plugin/sophon_realtime/duplex.py</code> 为主，涉及 <code>proc.py</code>、<code>tools.py</code>、<code>bridge.py</code>、<code>mac/engine.py</code> 与 <code>live/sophon_live/</code>。原稿未注明准确 commit。复核记录应包含 Sophon commit、vLLM-Omni 版本或 commit、构建类型、模型与网关入口、实际环境参数及回归结果。</p>
+<ul class="links">
+<li>Tag 的模型阶段与部署入口。<a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">Sophon-Realtime Tag README</a></li>
+<li>Live 事件与客户端委托。<a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Sophon Live README</a></li>
+<li>播放游标、取消、历史结算和 session 状态。<a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.32.0/design/fullduplex/">vLLM-Omni Full-Duplex Framework 设计</a></li>
+<li>已接受 fence 的会话与 epoch 边界。<a href="https://github.com/vllm-project/vllm-omni/pull/11032">vLLM-Omni #11032</a></li>
+<li><code>clear()</code>、close 与在途请求的移植评审记录。<a href="https://github.com/vllm-project/vllm-omni/pull/11149">vLLM-Omni #11149</a></li>
+</ul>
+<p class="foot">修订日期 2026-12-03。验收轨迹描述本地部署应验证的结果。</p>
+
+</main>
+</div>
+</body>
+</html>

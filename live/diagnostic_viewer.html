@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; media-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; img-src 'none'; font-src 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sophon diagnostic evidence viewer</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;background:#121923;color:#e2e8f0}*{box-sizing:border-box}body{max-width:1500px;margin:auto;padding:24px}h1,h2,h3{line-height:1.25}h1{margin-bottom:8px}h2{margin-top:0}p{margin:8px 0}button,input{font:inherit}button{padding:5px 10px;border:1px solid #7c8ba2;background:#243349;color:inherit;border-radius:5px;cursor:pointer}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #a5cfff}header,.panel,.report{background:#1a2534;border:1px solid #526076;border-radius:8px;padding:18px;margin:16px 0}label{display:block;margin:14px 0}input{max-width:100%}.muted{color:#bac5d4}.notice{min-height:28px;color:#ffc78e}.chain{display:grid;grid-template-columns:repeat(9,minmax(130px,1fr));gap:8px;overflow-x:auto;padding:8px 0 16px}.stage{border:2px solid #718096;border-top-width:7px;border-radius:5px;padding:10px;min-height:215px;position:relative}.stage h3{font-size:15px;margin:0 0 8px}.stage .badge{font-weight:700;font-size:13px}.stage p{font-size:12px;overflow-wrap:anywhere}.stage button{font-size:12px;margin:4px 2px}.stage:not(:last-child)::after{content:'→';position:absolute;right:-10px;top:35px;z-index:1;background:#1a2534}.stage[data-state=observed]{border-color:#65c79f}.stage[data-state=negative]{border-color:#fa9690;background:#3c242a}.stage[data-state=missing]{border-color:#d5bb70;border-style:dashed}.stage[data-state=conflict]{border-color:#d6a0ff;background:#382342}.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.tracks section{padding:12px;border:1px solid #66758b;border-radius:5px}ul{padding-left:22px}li{overflow-wrap:anywhere}.alignment,.gaps,.identity{margin-top:18px;border-top:1px solid #526076;padding-top:14px}.issues{color:#ffd0aa}.event-list{list-style:none;padding:0}.event{padding:8px;border-bottom:1px solid #536278;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}.event.selected{outline:3px solid #a5cfff;background:#2a3e57}.pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.legend span{display:inline-block;padding:3px 8px;margin:3px;border:2px solid #718096}.legend .yes{border-color:#65c79f}.legend .no{border-color:#fa9690}.legend .gap{border:2px dashed #d5bb70}.legend .conflict{border-color:#d6a0ff}summary{cursor:pointer;font-weight:600}#comparison:empty{display:none}@media(max-width:700px){body{padding:10px}.chain{grid-template-columns:repeat(9,155px)}header,.report{padding:12px}}
+</style></head><body>
+<header><h1>Sophon diagnostic evidence viewer</h1>
+<p>Passive, local-file inspection of source claims — not a business executor or live console.</p>
+<p class="muted">ACK ≠ native attachment. Fact transcript ≠ factual audio. Received audio ≠ device playback. Cleanup ≠ qualification.</p>
+<label>Explicitly select one or two authorized JSON reports <input id="files" type="file" accept=".json,application/json" multiple></label>
+<button id="clear" type="button">Clear reports</button>
+<p id="notice" class="notice" role="status" aria-live="polite"></p>
+<p class="muted">At most 2 files · 8 MiB/file · 4096 entries/array · 8192 combined/gateway · 100 rows/page. No persistence, exports, network or audio.</p>
+<div class="legend"><span class="yes">Observed as reported</span><span class="no">Reported negative</span><span class="gap">Missing / unobserved</span><span class="conflict">Conflicting / divergent</span></div>
+<p>No stall/drop inferred from absent telemetry. A reported rejection, failure or timeout is not the same as missing observation.</p>
+</header><section id="comparison"></section><main id="reports"></main>
+<script>
+'use strict';
+// Pure selection/validation and analysis first; FileReader/DOM actions below.
+const S1='sophon-model-diagnostic-v30', S2='sophon-s2-model-diagnostic-v18', DUAL='sophon-dual-path-diagnostic-v1';
+const MAX_BYTES=8*1024*1024, MAX_ENTRIES=4096, PAGE_SIZE=100;
+const token=v=>typeof v==='string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(v) && !v.startsWith('bk_');
+const hash=v=>typeof v==='string' && /^[a-f0-9]{64}$/.test(v);
+const number=v=>typeof v==='number' && Number.isFinite(v) && v>=0 && v<=Number.MAX_SAFE_INTEGER;
+const object=v=>v!==null && typeof v==='object' && !Array.isArray(v);
+const safeKey=v=>/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(v)?v:'[unsafe field name omitted]';
+const words=s=>new Set(s.split(' '));
+const BOOL=words('diagnostic_only business_admission full_mario_engine test_loopback handshake_validated public_delegation_observed query_validated mock_http_completed terminal_sent gateway_ack post_ack_known_fact_answer continuation_completed sophon_closed model_http_closed mock_listener_closed engine_task_closed websocket_closed eof_sent result_received frontend_eof');
+const NUM=words('input_sent_bytes tail_sent_bytes output_audio_bytes events_received metadata_bytes wire_received_bytes terminal_attempts upstream_connections cleanup_pending function_outputs_sent response_create_sent duplicate_calls duplicate_delegations elapsed_s tool_dispatches pid parent_pid gateway_pid transport_close_code network_connections frontend_frames');
+const LABEL=words('status error error_class protocol mario_mode mario_reason sophon_identity mario_identity identity semantic_commit native_attachment device_playback thinker_proposal first_unverified_boundary answer_observation_boundary query_binding_status');
+const IDS=words('public_session_id public_delegation_id ack_event_id');
+const HASHES=words('fixture_sha256 fixture_receipt_sha256 contract_sha256 utterance_sha256 requested_handshake_sha256 acknowledged_handshake_sha256 tool_contract_sha256 query_sha256 task_sha256 terminal_content_sha256 post_ack_answer_sha256');
+const S1_ONLY=words('wire_received_bytes function_outputs_sent response_create_sent continuation_completed fixture_sha256 correlation duplicate_calls mario_identity mario_reason');
+const S2_ONLY=words('handshake_validated public_delegation_observed query_validated mock_http_completed terminal_sent gateway_ack post_ack_known_fact_answer semantic_commit native_attachment device_playback thinker_proposal public_session_id public_delegation_id ack_event_id first_unverified_boundary answer_observation_boundary query_binding_status terminal_attempts duplicate_delegations fixture fixture_provenance fixture_receipt_sha256 contract_sha256 utterance_sha256 requested_handshake_sha256 acknowledged_handshake_sha256 tool_contract_sha256 query_sha256 task_sha256 terminal_content_sha256 post_ack_answer_sha256');
+const FRONT_FIELDS=words('protocol pid parent_pid gateway_pid status error error_class diagnostic_only input_sent_bytes tail_sent_bytes eof_sent tool_dispatches websocket_closed cleanup_pending handshake_validated identity result_received transport_close_code elapsed_s');
+// Recognized private/compound payloads are never serialized to the DOM.
+const OMIT=words('original_asr proposed_task observed_asr observed_tasks post_ack_answer_transcript recognized_synthetic_transcripts proposed_tasks observed_handshakes observed_handshake acknowledged_handshake query_authority query_sources query_input_horizon query_clock tool_contract_basis continuation_metadata returned_continuation_metadata');
+const EVENT_IDS=words('event_id session_id delegation_id client_event_id call_id response_id item_id name session_name response_name delegation_name item_name session_call_id response_call_id delegation_call_id item_call_id query_session_id');
+const EVENT_NUM=words('elapsed_s offset_ms start_ms end_ms timestamp audio_start_ms audio_end_ms event_seq emitted_ns');
+const EVENT_PRIVATE=words('arguments result results transcript text delta audio proposal task query original_asr');
+function issueSink(){return {items:[],count:0,add(path,message){this.count++;if(this.items.length<100)this.items.push(path+': '+message);}};}
+function checked(v,kind,path,issues){
+ const good=kind==='boolean'?typeof v==='boolean':kind==='number'?number(v):kind==='integer'?number(v)&&Number.isSafeInteger(v):kind==='hash'?hash(v):token(v);
+ if(!good){issues.add(path,kind==='token'?'invalid metadata (expected safe token, max 128 characters)':'expected '+kind);return undefined;}
+ return v;
+}
+function nested(raw,kinds,path,issues){
+ const out={};if(!object(raw)){issues.add(path,'expected object');return out;}
+ for(const [key,value] of Object.entries(raw)){
+  if(!Object.hasOwn(kinds,key)){issues.add(path+'.'+safeKey(key),'unknown field (value omitted)');continue;}
+  const v=checked(value,kinds[key],path+'.'+key,issues);if(v!==undefined)out[key]=v;
+ }return out;
+}
+function parseEvents(raw,name,issues){
+ if(!Array.isArray(raw))throw new Error(name+' must be an array');
+ if(raw.length>MAX_ENTRIES)throw new Error(name+' exceeds 4096 entries');
+ const entries=[],exact=new Set(),identities=new Map();let duplicates=0,conflicts=0,previous=-1,outOfOrder=false;
+ for(let i=0;i<raw.length;i++){
+  const source=raw[i],path=name+'['+i+']';
+  if(!object(source)){issues.add(path,'expected event object');continue;}
+  const ev={};
+  for(const required of ['type','direction','elapsed_s','disposition'])if(!Object.hasOwn(source,required))issues.add(path+'.'+required,'missing required field');
+  for(const [key,value] of Object.entries(source)){
+   const field=path+'.'+safeKey(key);let v;
+   if(EVENT_PRIVATE.has(key))continue;
+   if(EVENT_IDS.has(key)||key==='type'||key==='disposition'||key==='direction')v=checked(value,'token',field,issues);
+   else if(EVENT_NUM.has(key))v=checked(value,'number',field,issues);
+   else if(key==='query_evidence_present')v=checked(value,'boolean',field,issues);
+   else if(key==='clock')v=nested(value,{input_domain:'token',asr_domain:'token',unit:'token',input_rate:'number',asr_rate:'number',origin:'number'},field,issues);
+   else if(key==='input_horizon')v=nested(value,{input_samples:'number',input_frames:'number',asr_samples:'number'},field,issues);
+   else if(key==='source'){
+    if(!object(value)){issues.add(field,'expected object');continue;}v={};
+    for(const [k,x] of Object.entries(value)){
+     if(k==='source_id'){const id=checked(x,'token',field+'.source_id',issues);if(id!==undefined)v[k]=id;}
+     else if(k==='accepted_ns'){const n=checked(x,'number',field+'.accepted_ns',issues);if(n!==undefined)v[k]=n;}
+     else if(['input_range','frame_range','asr_range'].includes(k)){
+      if(Array.isArray(x)&&x.length===2&&x.every(number)&&x[0]<=x[1])v[k]=x.slice();else issues.add(field+'.'+k,'expected ordered two-number range');
+     }else issues.add(field+'.'+safeKey(k),'unknown field (value omitted)');
+    }
+   }else{issues.add(field,'unknown field (value omitted)');continue;}
+   if(v!==undefined)ev[key]=v;
+  }
+  if(ev.direction&&!['incoming','outgoing'].includes(ev.direction)){issues.add(path+'.direction','expected incoming or outgoing');delete ev.direction;}
+  if(number(ev.elapsed_s)){if(ev.elapsed_s<previous)outOfOrder=true;previous=ev.elapsed_s;}
+  // Exact means equality of the complete source entry serialization, not a hash
+  // or sanitized projection. These private temporary strings die with parsing.
+  const full=JSON.stringify(source);
+  if(exact.has(full)){duplicates++;continue;}exact.add(full);
+  const record={index:i,event:ev,conflict:false};
+  if(ev.event_id){
+   const identity=JSON.stringify([ev.session_id||null,ev.event_id]);
+   if(identities.has(identity)){conflicts++;record.conflict=true;for(const old of identities.get(identity))old.conflict=true;identities.get(identity).push(record);}
+   else identities.set(identity,[record]);
+  }
+  entries.push(record);
+ }
+ return {name,entries,total:raw.length,duplicates,conflicts,outOfOrder};
+}
+function parseReport(text){
+ let raw;try{raw=JSON.parse(text);}catch{throw new Error('Invalid JSON; report values are not echoed');}
+ if(!object(raw))throw new Error('Expected a JSON report object');
+ const transportOnly=raw.schema===undefined&&raw.transport_schema===DUAL&&Object.hasOwn(raw,'transport_timeline');
+ if(!transportOnly&&![S1,S2,DUAL].includes(raw.schema))throw new Error('Unsupported schema/version; supported: '+S1+', '+S2+', '+DUAL);
+ const issues=issueSink(),out={},arrays=[];let route,source;
+ const gateway=Object.hasOwn(raw,'transport_schema');
+ if(gateway&&raw.transport_schema!==DUAL)throw new Error('Unsupported transport_schema/version');
+ if(transportOnly){
+  if(!['s1','s2'].includes(raw.protocol)||Object.hasOwn(raw,'timeline')||Object.hasOwn(raw,'events'))throw new Error('Transport-only gateway shape/protocol disagreement');
+  route=raw.protocol;source='gateway';issues.add('schema','engine schema unavailable in transport-only gateway failure; no guessed upgrade');
+ }else if(raw.schema===DUAL){
+  if(gateway||Object.hasOwn(raw,'timeline')||Object.hasOwn(raw,'transport_timeline'))throw new Error('Contradictory transport source/arrays');
+  if(!['s1','s2'].includes(raw.protocol)&&!(raw.protocol===undefined&&!Object.hasOwn(raw,'events')))throw new Error('Transport protocol must be s1 or s2');
+  route=raw.protocol||'unknown';if(route==='unknown')issues.add('protocol','not recorded in transport summary; route unknown');source=Object.hasOwn(raw,'events')?'frontend':'transport summary';
+ }else{
+  route=raw.schema===S1?'s1':'s2';source=gateway?'gateway':'process';
+  const allowed=route==='s1'?(gateway?['s1']:['s1',undefined]):(gateway?['s2']:['live',undefined]);
+  if(!allowed.includes(raw.protocol))throw new Error('Schema/protocol/source disagreement');
+  if(Object.hasOwn(raw,'events')||(route==='s1'&&Object.hasOwn(raw,'timeline'))||(!gateway&&Object.hasOwn(raw,'transport_timeline')))throw new Error('Contradictory source arrays');
+ }
+ if(Object.hasOwn(raw,'source')&&raw.source!==source)throw new Error('Declared source disagrees with producer shape');
+ if(!Object.hasOwn(raw,'status'))issues.add('status','missing required field');
+ if(raw.schema===S2&&raw.status!=='offline'&&!Object.hasOwn(raw,'protocol'))issues.add('protocol','missing required field');
+ for(const [key,value] of Object.entries(raw)){
+  if(['schema','transport_schema','source','timeline','transport_timeline','events'].includes(key))continue;
+  if(OMIT.has(key)){
+   const arrayField=['observed_asr','observed_tasks','recognized_synthetic_transcripts','proposed_tasks','observed_handshakes','query_sources','continuation_metadata','returned_continuation_metadata'].includes(key);
+   const objectField=['observed_handshake','acknowledged_handshake','query_input_horizon','query_clock'].includes(key);
+   if(value!==null&&(arrayField?!Array.isArray(value):objectField?!object(value):typeof value!=='string'))issues.add(key,'expected '+(arrayField?'array':objectField?'object':'string')+' (private values omitted)');
+   continue;
+  }
+  if(source==='frontend'&&!FRONT_FIELDS.has(key)||route==='s1'&&S2_ONLY.has(key)&&!(gateway&&['native_attachment','semantic_commit','device_playback'].includes(key))||route==='s2'&&S1_ONLY.has(key)){
+   issues.add(safeKey(key),'field not in current '+route.toUpperCase()+' '+source+' shape (value omitted)');continue;
+  }
+  let v;
+  if(BOOL.has(key))v=checked(value,'boolean',key,issues);
+  else if(NUM.has(key)){if(value===null&&key==='transport_close_code')continue;v=checked(value,key==='elapsed_s'?'number':'integer',key,issues);}
+  else if(IDS.has(key))v=checked(value,'token',key,issues);
+  else if(HASHES.has(key))v=checked(value,'hash',key,issues);
+  else if(LABEL.has(key)){if(value===null)continue;v=key==='first_unverified_boundary'&&value==='session.started/capability'?value:checked(value,'token',key,issues);}
+  else if(key==='fixture')v=nested(value,{sha256:'hash',pcm_sha256:'hash',file_bytes:'integer',sample_rate:'number',channels:'number',sample_width:'number',frames:'number',duration_s:'number',pcm_bytes:'number',bytes:'number',rate:'number',samples:'number'},key,issues);
+  else if(key==='fixture_provenance'){if(token(value))v=value;else issues.add(key,'invalid metadata');}
+  else if(key==='model_counts')v=nested(value,{availability_get:'integer',real_post:'integer',mock_post:'integer'},key,issues);
+  else if(key==='correlation'){
+   if(!object(value)){issues.add(key,'expected object');continue;}v={};
+   for(const [k,x] of Object.entries(value)){
+    if(['original_asr_sha256','task_sha256'].includes(k))continue;
+    if(['call_id_sha256','response_id_sha256','function_item_id_sha256','user_item_id_sha256'].includes(k)){
+     const h=checked(x,'hash',key+'.'+k,issues);if(h!==undefined)v[k]=h;
+    }else issues.add(key+'.'+safeKey(k),'unknown field (value omitted)');
+   }
+  }else{issues.add(safeKey(key),'unknown field (value omitted)');continue;}
+  if(v!==undefined)out[key]=v;
+ }
+ for(const name of ['timeline','transport_timeline','events'])if(Object.hasOwn(raw,name))arrays.push(parseEvents(raw[name],name,issues));
+ if(arrays.reduce((n,a)=>n+a.total,0)>8192)throw new Error('Combined arrays exceed 8192 entries');
+ for(const key of ['native_attachment','semantic_commit','device_playback'])if(out[key]&&!['UNVERIFIED','UNKNOWN'].includes(out[key]))issues.add(key,'unsupported claim; no authoritative evidence in supported reports');
+ for(const [key,expected] of [['diagnostic_only',true],['business_admission',false],['full_mario_engine',false]])if(Object.hasOwn(out,key)&&out[key]!==expected)issues.add(key,'deviates from diagnostic producer boundary; expected '+expected);
+ const invalidFlags=new Set([...BOOL].filter(k=>Object.hasOwn(raw,k)&&!Object.hasOwn(out,k)));
+ return {schema:raw.schema||'unknown engine schema',transport:gateway?DUAL:null,route,source,fields:out,arrays,issues,invalidFlags};
+}
+const STAGES=[['handshake','1 · Handshake','handshake_validated'],['input','2 · Input / query binding','query_validated'],['public','3 · Public call / delegation','public_delegation_observed'],['mock','4 · Mock execution','mock_http_completed'],['send','5 · Result send','terminal_sent'],['receipt','6 · Gateway receipt','gateway_ack'],['attachment','7 · Native attachment',null],['answer','8 · Answer observation','post_ack_known_fact_answer'],['playback','9 · Device playback',null]];
+const STATE={observed:'Observed as reported',negative:'Reported negative',missing:'Missing / unobserved',conflict:'Conflicting / divergent'};
+const rejection=ev=>typeof ev.disposition==='string'&&/(reject|fail|fenced|unmatched|timeout|stalled|dropped)/.test(ev.disposition);
+function refsFor(report,key){
+ const result=[];
+ for(const array of report.arrays)for(const record of array.entries){
+  const e=record.event,t=e.type||'';
+  const include=key==='input'?e.query_evidence_present===true:key==='handshake'?['session.started','session.updated','diagnostic.ready'].includes(t):key==='public'?(t==='session.delegation.created'||t.startsWith('response.function_call')||t==='response.output_item.done'&&(e.item_name==='mario_request'||e.item_name==='delegate')):key==='send'?(t==='session.commentary.append'||t==='conversation.item.create'&&e.item_call_id):key==='receipt'?t==='session.commentary.appended':key==='answer'?t.includes('transcript')||t==='response.done':false;
+  if(include)result.push({array,record});
+ }return result;
+}
+function ackAnalysis(report,ref){
+ const a=ref.record.event;
+ const sends=ref.array.entries.filter(r=>r.event.type==='session.commentary.append'&&r.event.direction==='outgoing');
+ const candidates=sends.filter(r=>a.client_event_id&&r.event.event_id===a.client_event_id);
+ const send=candidates.find(r=>a.session_id&&a.delegation_id&&r.event.session_id===a.session_id&&r.event.delegation_id===a.delegation_id)||candidates[0];
+ if(!a.client_event_id||!send){return {state:a.client_event_id&&sends.some(r=>r.event.event_id)?'conflict':'missing',reason:'ACK identity unverified: missing or unmatched client_event_id / send endpoint'};}
+ const s=send.event;
+ if(!a.session_id||!s.session_id||!a.delegation_id||!s.delegation_id)return {state:'missing',reason:'ACK identity unverified: session/delegation IDs absent'};
+ if(a.session_id!==s.session_id||a.delegation_id!==s.delegation_id||report.fields.public_session_id&&a.session_id!==report.fields.public_session_id)return {state:'conflict',reason:'ACK identity divergence: session/delegation mismatch'};
+ if(ref.record.conflict||send.conflict||rejection(a))return {state:'conflict',reason:'ACK identity/disposition conflict'};
+ return {state:'observed',reason:'Matching public IDs within '+ref.array.name+' only; receipt, not attachment',send};
+}
+function analyze(report){
+ const f=report.fields;
+ return STAGES.map(([key,title,flag])=>{
+  const refs=refsFor(report,key),acks=key==='receipt'?refs.map(ref=>ackAnalysis(report,ref)):[];
+  let claimed=flag?f[flag]:undefined;
+  if(key==='mock'&&report.schema===S1&&f.status==='completed-mock')claimed=true;
+  if(key==='send'&&claimed===undefined&&f.function_outputs_sent>0)claimed=true;
+  if(key==='answer'&&claimed===undefined&&f.continuation_completed!==undefined)claimed=f.continuation_completed;
+  const positives=refs.some(({record})=>{
+   const e=record.event;
+   if(rejection(e))return false;
+   if(key==='handshake')return e.disposition==='handshake-capability-validated';
+   if(key==='public')return true;
+   if(key==='send')return e.direction==='outgoing'&&e.disposition==='sent';
+   return false;
+  })||acks.some(a=>a.state==='observed');
+  const negatives=refs.some(({record})=>rejection(record.event));
+  const divergent=report.invalidFlags.has(flag)||refs.some(({record})=>record.conflict)||acks.some(a=>a.state==='conflict');
+  let state=divergent||claimed===false&&positives||claimed===true&&negatives?'conflict':claimed===false||negatives?'negative':claimed===true||positives?'observed':'missing';
+  if(key==='attachment'||key==='playback')state='missing';
+  let detail=flag?(Object.hasOwn(f,flag)?'Summary claim '+flag+' = '+String(f[flag]):'Summary field '+flag+' absent or invalid'):'No authoritative evidence in supported report versions';
+  if(key==='handshake'&&refs.length)detail+='; public handshake events exist, but receipt alone is not capability validation';
+  if(key==='input'&&refs.length)detail+='; raw query metadata present, not an independent commitment or validation proof';
+  if(key==='mock'&&report.schema===S1&&f.status==='completed-mock')detail='S1 status claims completed-mock; diagnostic API completion, not authoritative business effects';
+  if(key==='answer'&&refs.length)detail+='; output/transcript records present, but result attachment/association is unknown; no temporal join';
+  if(report.invalidFlags.has(flag))detail='Schema/type deviation for '+flag+'; events do not repair the malformed summary. '+detail;
+  if(key==='send')detail+='; send-attempt is not successful send';
+  if(key==='receipt')detail+='; '+(acks.length?acks.map(a=>a.reason).filter((v,i,all)=>all.indexOf(v)===i).slice(0,3).join('; '):'No source ACK events; summary claim only if present');
+  if(key==='answer')detail+='; transcript/continuation is not grounded factual audio or semantic commitment';
+  return {key,title,flag,state,detail,refs};
+ });
+}
+function intervals(report){
+ const result=[];
+ for(const ref of refsFor(report,'receipt')){
+  const a=ackAnalysis(report,ref),end=ref.record.event,start=a.send?.event;
+  if(a.state!=='observed'||!start||start.disposition!=='sent'||!number(start.elapsed_s)||!number(end.elapsed_s)||end.elapsed_s<start.elapsed_s||JSON.stringify(start.clock)!==JSON.stringify(end.clock))continue;
+  result.push({array:ref.array.name,from:a.send.index,to:ref.record.index,seconds:Number((end.elapsed_s-start.elapsed_s).toFixed(6)),session:end.session_id,delegation:end.delegation_id});
+ }return result;
+}
+// DOM construction never interprets imported strings as markup or URLs.
+function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
+function add(parent,tag,text,className){const n=node(tag,text,className);parent.append(n);return n;}
+function listing(parent,items,className){const ul=add(parent,'ul',undefined,className);for(const text of items)add(ul,'li',text);return ul;}
+function fieldText(value){return value===undefined?'unknown':typeof value==='object'?JSON.stringify(value):String(value);}
+function eventText(record){const e=record.event;return '#'+record.index+' · '+Object.entries(e).map(([k,v])=>k+'='+fieldText(v)).join(' · ')+(record.conflict?' · CONFLICTING IDENTITY REUSE':'');}
+function renderArray(parent,array,source){
+ const section=add(parent,'section');
+ add(section,'h3','Source events · '+array.name);
+ add(section,'p',array.total+' source entries; '+array.entries.length+' displayed unique entries. Exact duplicates: '+array.duplicates+'; Conflicting identity reuse: '+array.conflicts);
+ const clock=array.name==='events'?'gateway-origin relayed event elapsed_s, not frontend report-duration clock':array.name==='transport_timeline'?'gateway transport local monotonic elapsed_s':'S2 engine/process local monotonic elapsed_s';
+ add(section,'p','Clock: '+clock+'. Preserve original arrival indices; no sorting, clock fusion or cross-source subtraction. Source: '+source,'muted');
+ if(array.outOfOrder)add(section,'p','out-of-order elapsed_s observed; arrival sequence retained, not a dropped-event inference.','issues');
+ const pager=add(section,'div',undefined,'pager'),prev=add(pager,'button','Previous'),label=add(pager,'span'),next=add(pager,'button','Next','next');prev.type=next.type='button';
+ const rows=add(section,'ol',undefined,'event-list');let page=0,selected=null;
+ function draw(){
+  rows.replaceChildren();const start=page*PAGE_SIZE;
+  for(const r of array.entries.slice(start,start+PAGE_SIZE)){
+   const row=add(rows,'li',eventText(r),'event'+(r.index===selected?' selected':''));row.dataset.index=String(r.index);row.tabIndex=0;
+  }
+  label.textContent='Page '+(page+1)+' / '+Math.max(1,Math.ceil(array.entries.length/PAGE_SIZE))+' · at most 100 rows';prev.disabled=page===0;next.disabled=start+PAGE_SIZE>=array.entries.length;
+ }
+ prev.addEventListener('click',()=>{page--;draw();});next.addEventListener('click',()=>{page++;draw();});draw();
+ return index=>{const position=array.entries.findIndex(r=>r.index===index);if(position<0)return;selected=index;page=Math.floor(position/PAGE_SIZE);draw();const row=rows.querySelector('.selected');row?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest'});};
+}
+function renderAlignment(parent,report){
+ const panel=add(parent,'section',undefined,'alignment');add(panel,'h3','Current report alignment');
+ add(panel,'p','Supported report versions: '+S1+' (S1 process); '+S2+' (S2 process); '+DUAL+' (gateway transport wrapper / frontend / transport summary).');
+ add(panel,'p','Recognized: '+report.schema+(report.transport?' + transport_schema '+report.transport:'')+' · source variant: '+report.source+' · route: '+report.route.toUpperCase());
+ add(panel,'p','These are existing diagnostic source shapes, not a negotiated protocol conformance test. No legacy auto-upgrade. Unknown fields are not interpreted as proposed extensions.');
+ if(report.issues.count){listing(panel,report.issues.items,'issues');if(report.issues.count>report.issues.items.length)add(panel,'p',(report.issues.count-report.issues.items.length)+' further structural deviations omitted by 100-item display cap; correct source shape before relying on it.','issues');}
+ else add(panel,'p','No detected field/type deviations within the inspected metadata contract. Omitted private payloads are not validated or displayed.');
+}
+function renderGaps(parent,report){
+ const p=add(parent,'section',undefined,'gaps');add(p,'h3','v21 integration evidence gaps');
+ add(p,'p','v21 is not a negotiated JSON schema. These document concepts and candidate requirements are separate from current report field/type deviations. No producer extension or runtime conformance is implied.');
+ listing(p,[
+  'Input / turn commitment — GAP: query_validated is a source binding claim, not committed turn/input revision attestation. Integration §2 “Input and identity at each join”; Protocol §“异步执行与结果关联”.',
+  'Native / public mapping — GAP: public call/delegation IDs or correlation hashes do not attest native session/call origin or result attachment. Integration §2 “Return and playback”; Protocol §“S1 命名函数与事实播报时序” / “S2 委托与事实播报时序”.',
+  'Operation / revisions — GAP: logical operation key, session epoch, input/state/Mario revision, deadline and authoritative business receipt are unknown. Integration §2 “Task record and result attachment detail”, §3 and §4; Protocol §“异步执行与结果关联”.',
+  'Output generation — GAP: output owner, attachment, release eligibility, generation and interruption fencing are unattested. Integration §3 “Check eligibility”; Protocol §“最终输出策略” and “改口、插话、音频取消与确认语重播”.',
+  'Consumed playback ranges — GAP: received bytes and cleanup cannot attest device-consumed generation/sample ranges or factual audio. Integration §3 / §4; Protocol §“设计测试与通过条件”.',
+  'Candidate requirement — versioned native/input/operation/output/playout evidence only after confirming gaps and negotiating owner-controlled fields. Protocol §“先复用现有协议，再对缺口做版本化扩展” / “确认缺口后再扩展的接口”. No guessed joins or fabricated metrics.',
+  'Target documents: doc/todo/Sophon_Mario_Integration_Plan_v21_T0-T2.html (§2–4, T0/T1/T2 acceptance); doc/todo/Sophon_Mario_v21_Protocol_Guide_zh-CN.html (joins, output, extensions, T0 acceptance). Historical blocked states are not a verdict on later v44/v44R evidence.'
+ ]);
+}
+function renderIdentity(parent,report){
+ const p=add(parent,'section',undefined,'identity'),f=report.fields;add(p,'h3','Identity and provenance · no guessed joins');
+ const items=['public_session_id = '+fieldText(f.public_session_id),'public_delegation_id = '+fieldText(f.public_delegation_id),'ack_event_id = '+fieldText(f.ack_event_id)];
+ for(const k of ['fixture_sha256','fixture_receipt_sha256','contract_sha256','requested_handshake_sha256','acknowledged_handshake_sha256','tool_contract_sha256'])if(f[k])items.push(k+' = '+f[k]);
+ if(f.fixture?.sha256)items.push('fixture.sha256 = '+f.fixture.sha256);
+ if(f.correlation)for(const [k,v] of Object.entries(f.correlation))items.push('correlation.'+k+' = '+v+' (hash only; original ID unknown)');
+ items.push('native session / native call mapping = unknown','operation key / session epoch / input and state revisions = unknown','output owner / generation / consumed playback ranges = unknown','model checkpoint / loaded build / configuration = unknown unless independently evidenced outside these supported report contracts');
+ listing(p,items);
+}
+function renderReport(parent,report,index){
+ const f=report.fields,article=add(parent,'article',undefined,'report');
+ add(article,'h2','Report '+(index+1)+' · '+report.route.toUpperCase()+' '+report.source);
+ const mock=f.mario_mode==='mock'||['completed-mock','observed-mock-roundtrip'].includes(f.status);
+ add(article,'p','Source claims · '+(mock?'MOCK / diagnostic execution':'mode '+fieldText(f.mario_mode)+' — not independently qualified')+' · status: '+fieldText(f.status));
+ add(article,'p','Diagnostic-only boundary. IDs, flags, counts and outcome labels are report claims; this viewer does not attest them. No business admission or native/playback qualification.','muted');
+ if(f.error)add(article,'p','Reported error label: '+f.error+' (reported negative; not inferred from missing telemetry)','issues');
+ add(article,'p','No stall/drop inferred from absent telemetry. Missing is not a reported timeout or rejection.','muted');
+ const stages=analyze(report),chain=add(article,'div',undefined,'chain');chain.setAttribute('aria-label','Ordered handshake to device playback evidence chain');
+ const selectors=new Map(),pending=[];
+ for(const stage of stages){
+  const card=add(chain,'section',undefined,'stage');card.dataset.stage=stage.key;card.dataset.state=stage.state;
+  add(card,'h3',stage.title);add(card,'p',STATE[stage.state],'badge');add(card,'p',stage.detail);
+  if(stage.flag&&Object.hasOwn(f,stage.flag))add(card,'p','Evidence: report summary field '+stage.flag);
+  for(const ref of stage.refs.slice(0,3)){
+   const b=add(card,'button',ref.array.name+' #'+ref.record.index);b.type='button';b.dataset.evidence='true';pending.push([b,ref]);
+  }
+  if(stage.refs.length>3)add(card,'p',(stage.refs.length-3)+' further supporting events in paginated source list');
+ }
+ add(article,'p','Reported boundary: '+fieldText(f.first_unverified_boundary));
+ const first=stages.find(s=>s.state!=='observed');
+ add(article,'p','Viewer hint: first unverified boundary in this report = '+(first?first.title+' ['+STATE[first.state]+']':'unknown')+'; derived from this source only, not the reported boundary, a drop/stall diagnosis, or a qualification update.');
+ const tracks=add(article,'div',undefined,'tracks'),business=add(tracks,'section',undefined,'business-track'),speech=add(tracks,'section',undefined,'speech-track');
+ add(business,'h3','Business track · independent of speech');listing(business,['Mock completion claim = '+fieldText(f.mock_http_completed)+'; status = '+fieldText(f.status),'Authoritative business effect / operation receipt = unknown','model_counts = '+fieldText(f.model_counts)+' (attempt counts do not prove completed business work)','cleanup_pending = '+fieldText(f.cleanup_pending)+'; client result_received = '+fieldText(f.result_received)+'; cleanup is resource evidence only']);
+ add(speech,'h3','Speech / delivery track · independent of business');listing(speech,['native_attachment = '+fieldText(f.native_attachment)+'; semantic_commit = '+fieldText(f.semantic_commit)+' (unattested)','Answer observation claim = '+fieldText(f.post_ack_known_fact_answer)+'; continuation_completed = '+fieldText(f.continuation_completed),'output_audio_bytes = '+fieldText(f.output_audio_bytes)+' (received, never consumed)','device_playback = '+fieldText(f.device_playback)+'; consumed ranges unknown']);
+ const timing=add(article,'section');add(timing,'h3','Source-supported timing only');
+ add(timing,'p','Report duration claim: '+fieldText(f.elapsed_s)+(f.elapsed_s!==undefined?' s':'')+' · report-local monotonic elapsed_s; not device/factual-audio latency.');
+ const times=intervals(report);
+ if(times.length)listing(timing,times.slice(0,100).map(t=>t.seconds+' s · successful-send → matching ACK · '+t.array+' #'+t.from+' → #'+t.to+' · session '+t.session+' · delegation '+t.delegation));
+ else add(timing,'p','Send/ACK interval unavailable: require successful send, matching session/delegation/event IDs, valid nondecreasing elapsed_s and same source/clock.');
+ if(times.length>100)add(timing,'p',(times.length-100)+' further intervals omitted by display cap.');
+ add(timing,'p','No cross-process subtraction, factual-audio latency, percentiles or route winner. Query clock/offset metadata retain their own provenance; no implicit conversion.','muted');
+ renderAlignment(article,report);renderGaps(article,report);renderIdentity(article,report);
+ if(!report.arrays.some(a=>a.total))add(article,'p','Summary-only / no timeline observations. The chain shows known claims and missing boundaries, not invented events.');
+ add(article,'h3','Source arrival records · '+report.arrays.reduce((n,a)=>n+a.total,0)+' total entries');
+ for(const array of report.arrays)selectors.set(array,renderArray(article,array,report.source));
+ for(const [button,ref] of pending)button.addEventListener('click',()=>selectors.get(ref.array)(ref.record.index));
+}
+function renderComparison(reports){
+ const p=document.getElementById('comparison');p.replaceChildren();if(reports.length!==2){p.className='';return;}p.className='panel';
+ add(p,'h2','Two-report comparison · not merged');add(p,'p','No automatic session join, pooled timing or route ranking. Same-looking IDs do not establish cross-file ownership.');
+ const provenance=r=>({route:r.route,mode:r.fields.mario_mode,fixture:r.fields.fixture_sha256||r.fields.fixture?.sha256,schema:r.schema,contract:r.fields.contract_sha256,backend:undefined,model:undefined,adapter:undefined,build:undefined,configuration:undefined});
+ const a=provenance(reports[0]),b=provenance(reports[1]);
+ listing(p,Object.keys(a).map(k=>k+': '+(a[k]===undefined||b[k]===undefined?'missing — comparison is not matched evidence':a[k]===b[k]?'matching source claims':'mismatch — not a controlled comparison')));
+ for(let i=0;i<reports.length;i++){
+  const f=reports[i].fields;add(p,'p','Report '+(i+1)+': '+reports[i].source+' · counts '+fieldText(f.model_counts)+' · cleanup_pending '+fieldText(f.cleanup_pending)+' · output bytes '+fieldText(f.output_audio_bytes)+' · native attachment / playback unattested');
+ }
+ add(p,'p','Protocol §“同一 32B Tag 上的协议对照” / “离线回放与视频”: fixture, backend, model, adapter/build and tool configuration must be matched independently. Missing provenance prevents a fair performance conclusion.');
+}
+// One selection owns all readers, sanitized data, closures and DOM. Superseding or
+// clearing aborts readers and fences callbacks; never accumulate session maps.
+let generation=0,readers=new Set(),reports=[];
+const files=document.getElementById('files'),notice=document.getElementById('notice'),container=document.getElementById('reports');
+function release(resetInput){
+ generation++;for(const r of readers)if(r.readyState===FileReader.LOADING)r.abort();readers.clear();reports=[];container.replaceChildren();document.getElementById('comparison').replaceChildren();document.getElementById('comparison').className='';notice.textContent='';notice.dataset.busy='false';if(resetInput)files.value='';return generation;
+}
+function readFile(file,owner){
+ return new Promise((resolve,reject)=>{
+  const r=new FileReader();readers.add(r);
+  const finish=()=>{readers.delete(r);r.onload=r.onerror=r.onabort=null;};
+  r.onerror=()=>{finish();reject(new Error('File read failed; select a readable authorized local JSON report'));};
+  r.onabort=()=>{finish();reject(new Error('Superseded file selection'));};
+  r.onload=()=>{const text=r.result;finish();if(owner!==generation){reject(new Error('Superseded file selection'));return;}try{resolve(parseReport(text));}catch(e){reject(e);}};
+  r.readAsText(file,'UTF-8');
+ });
+}
+async function importFiles(selection){
+ const owner=release(false);notice.dataset.busy='true';
+ try{
+  if(selection.length<1||selection.length>2)throw new Error('Select at most 2 authorized reports (at least 1)');
+  for(const f of selection)if(f.size>MAX_BYTES)throw new Error('Each report must be <= 8 MiB');
+  const next=[];for(const file of selection){next.push(await readFile(file,owner));if(owner!==generation)return;}
+  if(owner!==generation)return;reports=next;
+  for(let i=0;i<reports.length;i++)renderReport(container,reports[i],i);renderComparison(reports);
+  notice.textContent='Imported '+reports.length+' report(s). Source claims only; no live activity.';
+ }catch(error){if(owner!==generation)return;reports=[];container.replaceChildren();document.getElementById('comparison').replaceChildren();notice.textContent='Rejected selection: '+(error instanceof Error?error.message:'Invalid report');}
+ finally{if(owner===generation)notice.dataset.busy='false';}
+}
+files.addEventListener('change',()=>{void importFiles(Array.from(files.files));});
+document.getElementById('clear').addEventListener('click',()=>{release(true);notice.textContent='Cleared; prior report data and DOM released.';});
+</script></body></html>

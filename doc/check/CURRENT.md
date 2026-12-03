@@ -1,5 +1,34 @@
 # Current Plan
 
+## Completed v46 — mock-Mario multi-turn S1/S2 diagnostics DONE
+
+- Existing [plan](../plan/2026-11-26-sophon-mario-native-harness-v11.md) / [CHECK](2026-11-26-sophon-mario-native-harness-v11-CHECK.md), section46, retain actual user continuation and P1-P5 evidence. Not all v21 T0-T2 or real Mario integration completion.
+- Linux CPython3.12.16:12audio-tooling +6mock +78runner/query/witness +4default gateway tests PASS; focused compile/default/help PASS. Both private originals fully decoded/verified, unchanged;11selected source files uploaded/verified with mandatory exclusions.
+- Runtime:1gateway/ASR startup ready13.620s;1S1 then1S2 session, each same-WS hello/get_car. Both observed-mock-roundtrip/CLI0: greeting0proposals/0mock; business1genuine proposal/1validated jump/1terminal/revision0->1, separate answer. S1 metadata continuation and S2 exact ACK/private source-event joins passed; public/native wire unchanged.
+- Owned cleanup complete: no surviving owned processes/listener, product pending0/0. Private binding stopped-after-v46-tests; v46 startup/ASR1/1,S1 1/1,S2 1/1 consumed. Historical claims retained; no automatic additional runtime authority.
+- Native attachment/semantic commitment/playback/resident loaded identity and model/bridge pending unverified. No real Qwen/Mario/business call, install/download/native restart. Independent completed display/user specifications preserved; deferred unapproved v45 remains below.
+
+## Historical v46 proposal — superseded by recorded continuation above
+
+- Original presentation awaited approval; actual subsequent user continuation and IN_PROGRESS ownership are recorded above and in section46 of the existing plan/CHECK. Do not use historical pre-approval descriptions as current state.
+- Initial metadata established two AAC48kHz stereo inputs and installed decoder, not decoded content or semantic intent. Current conversion/offline/runtime results belong to later dated section46 entries.
+- Existing Qwen API is selected for future authorized real-planner work; explicit mock modes remain unchanged and inference is not authorized by selection.
+- Prior completed diagnostics/display, consumed claims and user specification edits remain preserved.
+
+## Deferred unapproved scope - v21-guided Linux T0 provider integration v45
+
+- Existing native-harness plan/CHECK section45 owns proposed v45, AWAITING_USER_CONFIRMATION. User explicitly maps v21 Windows process roles to Linux on selected Sophon server; no new implementation/live approval yet.
+- Native/ASR/S1/S2 diagnostic baseline remains DONE below. Current Mario reference has application/scripts/skills but not expected guarded BusinessLibrary/RequestBudget API; current Linux session lacks that legacy provider binding. This is a provider/config compatibility task, not proof missing server Python/models.
+- Proposal: opt-in headless current-reference provider, shared guarded S1/S2 read execution, closed-mock state/fault tests, then explicitly bounded one-S1/one-S2 native integration diagnostics and owned cleanup after approval. Reference read-only; no full Mario app/TTS/forwarding startup, real planner/business effects, installs/downloads/native restart or T1/T2.
+- Preserve independent completed display-migration v2, its dirty/untracked files, historical outcomes/claims and other plans. No implementation writer active for v45; parent owns canonical records.
+
+## Completed independent scope — Target-driven diagnostic display migration v2 DONE
+
+- [Plan v2](../plan/2026-12-03-live-console-display-migration-v1.md) / [CHECK v2](2026-12-03-live-console-display-migration-v1-CHECK.md): actual v2 approval recorded before implementation; P1-P3 and parent acceptance complete.
+- Passive local diagnostic_viewer.html: nine-stage handshake-to-playback chain and separate current-report deviations/v21 gaps; no false schema/attachment/playback/performance claims. README and focused test delivered; no producer/runtime changes.
+- windows-test CPython3.12.16/Windows11/Edge158.0.4370.45:10tests/113browser assertions PASS, compile PASS, whitespace checked. User-local validation.log retained; owned profiles/temp removed. Synthetic offline evidence, not T0/T1/T2 qualification.
+- No active implementation owner, upload/install/service/model/real-microphone/private-report discovery/new runtime budget/Git lifecycle. Earlier plans/results/blockers and unrelated untracked HTML preserved.
+
 ## Latest completed scope - Linux-native S1/S2 diagnostics DONE
 
 - Same plan/CHECK section44 and actual-approved v44R: original S1 PASS; corrected S2 retest PASS/observed-mock-roundtrip, genuine delegation/query/mock/ACK and separately observed known-fact answer(27deltas/28chars). Empty-tail correction exercised once;16source hashes match before/after.

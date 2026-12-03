@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>sophon-realtime 只读审计：Mario 集成 & 多说话人就绪度</title>
+<style>
+  :root{--bg:#1b1b19;--panel:#242422;--line:#3a3a37;--tx:#f1efe8;--tx2:#b4b2a9;--tx3:#888780;
+    --sup:#97c459;--par:#ef9f27;--mis:#e24b4a;--blue:#85b7eb;--purple:#afa9ec;--teal:#5dcaa5}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7}
+  .wrap{display:flex;max-width:1400px;margin:0 auto}
+  nav{width:250px;flex:0 0 250px;padding:32px 14px 32px 24px;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line)}
+  nav h4{font-size:11px;letter-spacing:.08em;color:var(--tx3);margin:0 0 12px;font-weight:500}
+  nav a{display:block;color:var(--tx2);text-decoration:none;font-size:12.5px;padding:4px 8px;border-radius:6px}
+  nav a:hover{background:var(--panel);color:var(--tx)}
+  nav .grp{margin:14px 0 4px;font-size:11px;color:var(--tx3);padding-left:8px}
+  main{flex:1;min-width:0;padding:36px 44px 80px}
+  h1{font-size:23px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:13px;margin:0 0 24px}
+  h2{font-size:19px;font-weight:600;margin:42px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;font-weight:600;margin:24px 0 10px}
+  p{margin:0 0 12px}
+  code{font-family:Consolas,"Cascadia Code",monospace;font-size:12px;background:var(--panel);padding:1px 5px;border-radius:4px;color:#d8d5cc}
+  pre{background:#161615;border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font-size:11.5px;line-height:1.6;color:#d8d5cc;margin:0 0 14px}
+  table{width:100%;border-collapse:collapse;margin:0 0 20px;font-size:12px}
+  th{text-align:left;color:var(--tx3);font-weight:500;font-size:11px;padding:8px;border-bottom:1px solid var(--line)}
+  td{padding:8px 10px;border-bottom:1px solid #2e2e2b;vertical-align:top;line-height:1.55}
+  tr:last-child td{border-bottom:none}
+  .s{color:var(--sup);font-weight:500}.p{color:var(--par);font-weight:500}.m{color:var(--mis);font-weight:500}
+  .ev{font-family:Consolas,monospace;font-size:11px;color:var(--teal)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 18px}
+  .card.a{border-left:3px solid var(--par)}.card.g{border-left:3px solid var(--sup)}.card.r{border-left:3px solid var(--mis)}
+  .lbl{font-size:11px;letter-spacing:.06em;color:var(--tx3);margin-bottom:6px}
+  .svgbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 20px}
+  .note{color:var(--tx2);font-size:12.5px}
+  ul{margin:0 0 14px;padding-left:22px}li{margin-bottom:5px}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:20px;margin-right:6px;background:var(--panel);color:var(--tx2)}
+  hr{border:none;border-top:1px solid var(--line);margin:34px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+<h4>目录</h4>
+<a href="#scope">0 · 范围与方法</a>
+<a href="#overview">1 · 结论总览</a>
+<div class="grp">Part 1 · Mario</div>
+<a href="#p1matrix">2 · Readiness Matrix</a>
+<a href="#p1detail">3 · 逐条证据</a>
+<div class="grp">Part 2 · 多说话人</div>
+<a href="#p2matrix">4 · Readiness Matrix</a>
+<a href="#p2detail">5 · 逐条证据</a>
+<div class="grp">落地</div>
+<a href="#t0">6 · T0 三个最高优先改动</a>
+<a href="#next">7 · 多说话人下一步</a>
+<a href="#terms">术语表</a>
+</nav>
+<main>
+
+<h1>sophon-realtime 只读审计：Mario 集成 & 多说话人话轮就绪度</h1>
+<p class="sub">审计对象：sophon-realtime-main（tag / flash / e2e / live / mac / sophon_expressive / finetune）。全程只读，未修改任何仓库文件。行号基于本次快照；三构建 duplex.py 同源。</p>
+
+<h2 id="scope">0 · 范围与方法</h2>
+<p>扫描 166 个文本文件，对协议事件、Mario 语义字段、revision/operation_key、evidence 屏障、说话人模型、AEC、VAD 等关键词做全仓检索，再逐文件核对运行时行为。<strong>判定标准</strong>：Support = 有完整可运行路径；Partial = 有底层能力但缺语义/约束；Missing = 全仓无对应符号。</p>
+<div class="card r">
+<div class="lbl">一句话结论</div>
+<p style="margin:0">协议传输层（session.started / delegation / commentary / function_call_output / response.say）<span class="s">已具备</span>；但 Mario 特有的<strong>语义层</strong>（模式协商、证据字段、等待屏障、版本栅栏、单槽任务）<span class="m">几乎全部缺失</span>。多说话人侧只有 mac 端 WeSpeaker 声纹锁定可用，服务端 VAD 对任何能量<span class="p">一视同仁</span>触发 barge-in。</p>
+</div>
+
+<h2 id="overview">1 · 结论总览</h2>
+<div class="svgbox">
+<svg viewBox="0 0 680 430" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>就绪度总览</title><desc>两部分能力状态</desc>
+<text x="40" y="26" font-size="14" font-weight="500" fill="#f1efe8" font-family="sans-serif">审计结论：协议底座在，Mario 语义与多说话人语义几乎全缺</text>
+<text x="40" y="56" font-size="12" font-weight="500" fill="#85b7eb" font-family="sans-serif">Part 1 · Sophon × Mario 集成</text>
+<rect x="40" y="66" width="600" height="34" rx="6" fill="#173404" stroke="#639922" stroke-width="0.5"/><text x="52" y="83" font-size="11" fill="#c0dd97" dominant-baseline="central" font-family="sans-serif">Support：session.started / commentary / delegation.created / response.say / function_call_output</text>
+<rect x="40" y="104" width="600" height="34" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="121" font-size="11" fill="#fac775" dominant-baseline="central" font-family="sans-serif">Partial：单 call_id 委派槽、200ms barge-in 清缓冲、按进度裁历史、附和续说</text>
+<rect x="40" y="142" width="600" height="34" rx="6" fill="#501313" stroke="#e24b4a" stroke-width="0.5"/><text x="52" y="159" font-size="11" fill="#f7c1c1" dominant-baseline="central" font-family="sans-serif">Missing：S1/S2 模式、query_evidence_v1、WAITING_FOR_EVIDENCE、revision/operation_key、单任务锁</text>
+<text x="40" y="204" font-size="12" font-weight="500" fill="#afa9ec" font-family="sans-serif">Part 2 · 多说话人 / 受话人话轮</text>
+<rect x="40" y="214" width="600" height="34" rx="6" fill="#173404" stroke="#639922" stroke-width="0.5"/><text x="52" y="231" font-size="11" fill="#c0dd97" dominant-baseline="central" font-family="sans-serif">Support：mac 端 WeSpeaker 声纹锁定 + bystander 门控（仅本地 MLX 路径，20ms 帧）</text>
+<rect x="40" y="252" width="600" height="34" rx="6" fill="#633806" stroke="#ef9f27" stroke-width="0.5"/><text x="52" y="269" font-size="11" fill="#fac775" dominant-baseline="central" font-family="sans-serif">Partial：能量 VAD / Silero、附和识别（L vs S 雏形）、echoCancellation 在浏览器端</text>
+<rect x="40" y="290" width="600" height="34" rx="6" fill="#501313" stroke="#e24b4a" stroke-width="0.5"/><text x="52" y="307" font-size="11" fill="#f7c1c1" dominant-baseline="central" font-family="sans-serif">Missing：服务端 diarization/OSD/DoA、primary_speaker 状态、[Spk1]/[Spk2] ASR 格式</text>
+<rect x="40" y="344" width="600" height="66" rx="8" fill="#26215c" stroke="#7f77dd" stroke-width="0.5"/>
+<text x="52" y="362" font-size="12" font-weight="500" fill="#cecbf6" font-family="sans-serif">T0 三个最高优先改动</text>
+<text x="52" y="381" font-size="11" fill="#afa9ec" font-family="sans-serif">1 · handshake 白名单校验 + S1 BackOffice-off 隔离（gateway.on_start L183）</text>
+<text x="52" y="397" font-size="11" fill="#afa9ec" font-family="sans-serif">2 · 单槽 call_id 状态机 + revision fencing（gateway.deleg L161 / realtime._call L580）</text>
+<text x="52" y="413" font-size="11" fill="#afa9ec" font-family="sans-serif">3 · ASR final 与 tool 回执的证据屏障（asr_wait 目前只在注释里）</text>
+</svg>
+</div>
+
+<h2 id="p1matrix">2 · Part 1 Readiness &amp; Gap Matrix</h2>
+<table>
+<thead><tr><th style="width:150px">Capability</th><th style="width:70px">Status</th><th style="width:250px">Code Evidence</th><th>Architectural Risks &amp; Next Steps</th></tr></thead>
+<tbody>
+<tr><td>S1 vs S2 协议模式</td><td class="m">Missing</td><td class="ev">全仓无 \bS1\b/\bS2\b 语义符号（仅 e2_model.py:54 的 S2 神经网络类、static/index.html:112 的局部变量 s2）</td><td>两套模式无法隔离。需在 handshake 引入显式 mode 字段并据此分支；否则 S1 的请求会走 S2 的委派路径。</td></tr>
+<tr><td>Handshake / 能力协商</td><td class="p">Partial</td><td class="ev">gateway.on_start L183–229；duplex.validate_client_extra_body L731 直接 return None</td><td>on_start 只校验 audio.format 和 input role/type，其余未知字段静默忽略（on_event L271–272 直接报 unknown event）；extra_body 完全不校验。需白名单 + 拒绝未知字段，避免 Mario 私有字段被透传到引擎或被吞掉。</td></tr>
+<tr><td>query_evidence_v1</td><td class="m">Missing</td><td class="ev">全仓 0 命中；gateway INPUT_CONTENT_TYPES L90 仅允许 input_text/output_text/text</td><td>证据字段无处挂载。需定义 evidence item 类型、校验 schema，并决定它是进 history 还是走单独通道。</td></tr>
+<tr><td>session.started</td><td class="s">Support</td><td class="ev">gateway.on_start L223–225（返回 id/model/status/audio/delegation/store）</td><td>未回传协商后的 capabilities/mode。建议扩展 response 字段，让客户端确认实际生效的模式。</td></tr>
+<tr><td>session.delegation.created</td><td class="s">Support</td><td class="ev">gateway._delegate L512–526；realtime._delegate L600–628；live_test.py L31</td><td>每项委派新建 did 并存入 self.deleg dict（L521），可并存多项——与单槽假设冲突，见第 3 项。</td></tr>
+<tr><td>session.commentary.append / thinking.append</td><td class="s">Support</td><td class="ev">gateway.on_event L251–262；_flush_deleg L274；_flush_rules L314–355</td><td>已有 progress/result 区分（短 commentary 视为进度、thinking 不触发语音、RESULT_MERGE_S 合并），是很有价值的现成语义。</td></tr>
+<tr><td>function_call_output</td><td class="s">Support</td><td class="ev">realtime.on_event L306–317；bk_wait L199/309/613；pending_outputs L188/313/331</td><td>call_id → Future 关联后台工具；非后台结果进 pending_outputs，等 response.create 才回放。回执与 revision 无绑定。</td></tr>
+<tr><td>response.create / response.say</td><td class="s">Support</td><td class="ev">realtime._say L350–369（structured_outputs choice=[text]，L871）；adapters.say L77–84；bridge /say POST</td><td>verbatim 播报已可用（整句约束解码 + 写入 history）。但仅在 OpenAI Realtime face；GPT-Live face 无对应事件。</td></tr>
+<tr><td>audio_generation / 播放区间追踪</td><td class="m">Missing</td><td class="ev">无 audio_generation / playback_range 符号；gateway._pump L529–559 只有 play/play_buf 与 rid 级 resp 字段</td><td>无法把某段 PCM 映射到某次 say/task。若 Mario 需要「这句话播到哪了」，需新增 generation id + start/end offset。</td></tr>
+<tr><td>200ms Tag vs 500ms 网关 VAD</td><td class="p">Partial</td><td class="ev">CHECKS L36 首个 0.2s；realtime.VAD_STOP_MS L44=500；gateway.BARGE_MS L140=200；duplex SPEC_AT L39=0.05</td><td>三套时间常数并存但语义不同（话轮检查 / 端点 / 打断），口径未统一。S1 若要求 200ms 端点，需明确用哪一套并同步。</td></tr>
+<tr><td>WAITING_FOR_EVIDENCE 屏障</td><td class="m">Missing</td><td class="ev">asr_wait 仅出现在 gateway.py:156 的注释字段列表中，代码从未读写；realtime._guard L556–578 只等 pending ASR task（asyncio.wait 2.5s）</td><td>工具调用早于 ASR final 时，可带着未落地参数进入 context。需在 tool_call 到达时置等待位，ASR final 后再放行。</td></tr>
+<tr><td>active call_id 追踪 / 并发锁</td><td class="p">Partial</td><td class="ev">gateway.deleg dict L161（按 did 可多项）；realtime.calls L193 / bk_wait L199；duplex.call_entry L299</td><td>有多张表但没有「每会话仅 1 个活动任务」的锁。多项委派可并发触发 follow-up，抢占 tool_followup 单一标志位。</td></tr>
+<tr><td>revision / operation_key 栅栏</td><td class="m">Missing</td><td class="ev">全仓无 revision_id / operation_key；只有框架级 fence（_fence_floor_patch L55–81）与 gen 代际（L282）</td><td>用户改口后旧查询仍会 attach 到 context 或触发 TTS。需在 delegation/tool_call 上带 revision，回执时校验并丢弃过期项。</td></tr>
+<tr><td>verbatim 绕过 Thinker 直连 TTS</td><td class="s">Support</td><td class="ev">realtime._say L350 + duplex.plan_append L865–880（choice 约束）；bridge /say；_bridge_say L1111–1126</td><td>已能原样播报并进 history。缺 generation/区间追踪，且 GPT-Live face 未暴露。</td></tr>
+<tr><td>interim progress 是否占用主 call_id</td><td class="p">Partial</td><td class="ev">gateway._progress L385–391 / _post L393–403 用 engine.tool_result(d["call_id"], ...)，与主结果同槽</td><td>进度与结果共用同一 call_id 回执槽；model 模式下多次 _post_update 也复用。若 Mario 要求主槽保留给 final，需分离 progress 通道。</td></tr>
+<tr><td>barge-in 取消 Talker + 清缓冲 + 通知客户端</td><td class="s">Support</td><td class="ev">gateway._barge_check L417–433 → _drop_playback L435–439；adapters._recv L110 audio.cancelled；realtime._engine_events L689；duplex._undo_merge L340 / mute_rid L829</td><td>链路完整。引擎侧只按「实际播放进度」裁 history（L390–399），不是 KV cache 回滚——若 Mario 要求 KV 级撤销需另做。</td></tr>
+<tr><td>客户端 AEC</td><td class="p">Partial</td><td class="ev">static/index.html L106 getUserMedia({echoCancellation:true,...})；mac/aec.py L15–40 WebRTC AEC3 + 参考流</td><td>浏览器与 mac 有；服务端网关、flash/tag 客户端示例无 AEC。免提场景 TTS 易自触发 barge-in。</td></tr>
+</tbody>
+</table>
+
+<h2 id="p1detail">3 · Part 1 关键运行时行为（逐条）</h2>
+
+<h3>3.1 Handshake 实际做了什么</h3>
+<pre><code>gateway.on_start (L183-229)
+  L187  audio.format 必须是 audio/pcm + 16000/24000，否则 error 并关闭
+  L191-204 input items：role ∈ {developer,user,assistant}、type 白名单；developer 文本并入 instructions
+  L208-211 语言探测（CJK 比例）或环境变量覆盖
+  L213-214 delegation.type=="client" 才把 delegate 工具塞进 tools
+  L215-218 起 VllmOmniAdapter；extra_body = {auto_response, language, tools, tool_mode:"client", bridge_key, history}
+  L223    发 session.started
+  L271-272 其他任何事件 → "Unknown event type"（不静默透传）
+
+duplex.validate_client_extra_body (L731-732): return None    # 无校验
+duplex.runtime_config_for_update (L742-752): 读取 tools/tool_mocks/bridge_key/history
+  及 turn_fallback_s/min_release_s/min_release_after_s；其余忽略</code></pre>
+<p class="note">结论：Mario 若发送 <code>query_evidence_v1</code> 或 mode 字段，会被静默忽略（session.start 内层字段不在白名单）或触发 unknown event（若作为顶层事件）。没有能力协商回合。</p>
+
+<h3>3.2 ASR 证据时序</h3>
+<pre><code>gateway._cut_user L441-456     闭合用户片段、异步跑 ASR（_asr L458-470）
+realtime._delegate L606-609    await asyncio.wait(pend, timeout=3.0) 等侧信道 ASR
+realtime._guard L556-561       await asyncio.wait(pend, timeout=2.5) 等 ASR 再 grounding
+realtime._guard L572-573       同一调用被拒 2 次后放行（避免死循环）
+gateway.resp["asr_wait"]       ← 仅注释（L156），无实现</code></pre>
+<p class="note">有「等 ASR」的动作，但它是 tool_call 到达时的被动 wait，不是状态机里的 WAITING_FOR_EVIDENCE 状态；也没有把 final transcript 与 revision 绑定。</p>
+
+<h3>3.3 单槽任务与过期回执</h3>
+<pre><code>gateway.deleg[did] = {call_id, chunks, timer, task, t0}   L521
+  → 多个 did 可共存；每个都有独立 DELEG_QUIET_S 定时器
+  → 回执统一走 engine.tool_result(d["call_id"], out, speak=True)  L305/L402
+duplex._bridge_result L1128-1140
+  → entry = buf.history[-1]（总是最新一轮）
+  → entry.chain.append({results:[output]}); tool_followup=True
+  → 无 revision 校验；旧结果到达仍会 attach 并触发 TTS
+duplex._run_tools L1082-1096  MAX_STEPS=3 仅限制轮数，不限制并发任务数</code></pre>
+
+<h3>3.4 证据与风险对照</h3>
+<div class="card a">
+<div class="lbl">最危险的组合</div>
+<p class="note" style="margin:0">用户在工具执行中改口（"不是周三，是周五"）→ 新话轮开始 → 旧查询返回 → <code>_bridge_result</code> 把它挂到 <code>history[-1]</code>（新话轮）→ <code>tool_followup=True</code> → Thinker 用旧结果回答新问题。现有 gen 代际只保护「话轮检查异步结果」，不保护工具回执。</p>
+</div>
+
+<h2 id="p2matrix">4 · Part 2 Readiness &amp; Gap Matrix</h2>
+<table>
+<thead><tr><th style="width:150px">Capability</th><th style="width:70px">Status</th><th style="width:250px">Code Evidence</th><th>Architectural Risks &amp; Next Steps</th></tr></thead>
+<tbody>
+<tr><td>声学说话人分离 / diarization</td><td class="m">Missing</td><td class="ev">服务端 0 命中；mac/speaker.py 是 WeSpeaker 单说话人比对（embed L44–48），非 diarizer</td><td>无法区分 Spk1/Spk2。需要流式 diarizer 或至少「owner vs other」二分类。</td></tr>
+<tr><td>Overlap / OSD / DoA</td><td class="m">Missing</td><td class="ev">无 OSD/DoA 符号；sophon_expressive/engine.py:773 T32_OVERLAP 是语音生成端的 overlap，非输入侧</td><td>两人同时说话时无法判定谁在说、是否该打断。需 OSD 或麦克风阵列 DoA。</td></tr>
+<tr><td>PCM 帧率 / 接入点</td><td class="s">Support</td><td class="ev">duplex.prepare_append L362–374（320 样本=20ms）；gateway._barge_check L421（同 320）；mac.Session.feed L438</td><td>20ms 帧是天然的轻量 diarizer 接入点；mac 的 _speaker_worker L307–329 已在独立线程做 embedding，可复用该模式。</td></tr>
+<tr><td>主线程模型</td><td class="p">Partial</td><td class="ev">duplex._start_check L542 用 daemon thread；gateway 用 asyncio；mac speaker 用独立 queue+thread</td><td>三种并发模型混用。新增 diarizer 应沿用 mac 的 queue+thread，避免阻塞 20ms 主循环。</td></tr>
+<tr><td>primary_speaker / 声纹锚定</td><td class="p">Partial</td><td class="ev">mac.Session L297 owner/owner_n/spk_uid；_speaker_worker L317–327；_bystander L331–336</td><td>仅 mac + 可选 WeSpeaker ONNX（mac/serve.py L33）；服务端 LiveSession L144–169 无任何 speaker 字段。</td></tr>
+<tr><td>barge-in 门控</td><td class="m">Missing</td><td class="ev">gateway._barge_check L424–433：r &gt; max(0.015, noise×3.5) 连续 200ms 即停播，不辨别说话人</td><td>旁人说话、电视声都会打断。需把声纹判定接入 barge-in 条件（仅 owner 可打断）。</td></tr>
+<tr><td>控制 token L/S/I/Tool</td><td class="p">Partial</td><td class="ev">turn_question L118 + TURN_Q L103–107（四选一含 backchannel）；decide_output L993–1009 返回 "listen"；无独立 L/S/I/Token 生成</td><td>L/S 雏形在「四选一 + P(backchannel)」，但提示词不含「谁在说」，只问「用户是否说完」。需扩展为 addressee-aware 问题。</td></tr>
+<tr><td>多说话人 ASR 格式</td><td class="m">Missing</td><td class="ev">gateway.ASR L133–137 返回单个 str；_asr L458–470 按句子切片为 session.input_transcript.delta；无 [Spk1] 格式</td><td>两人对话被压成一条无人称 transcripts，Thinker 无法知道哪句对谁说。需带 speaker label 的 transcript 结构。</td></tr>
+<tr><td>证据字段与说话人绑定</td><td class="m">Missing</td><td class="ev">query_evidence_v1 全仓 0 命中；backend.DELEGATE_TOOL L42–51 的 task 只有自由文本</td><td>即使有 evidence 字段也无法标注说话人。需与第 1 部分一起设计。</td></tr>
+<tr><td>客户端 AEC</td><td class="p">Partial</td><td class="ev">static/index.html L106；mac/aec.py L15–40；flash/tag client_example.py 无</td><td>免提场景服务端无法防止扬声器回授触发 barge-in。</td></tr>
+</tbody>
+</table>
+
+<h2 id="p2detail">5 · Part 2 关键运行时行为</h2>
+<h3>5.1 barge-in 是「能量驱动、不认人」的</h3>
+<pre><code>gateway._barge_check (L417-433)
+  每 20ms 计算 RMS → thr = max(0.015, bi_noise × 3.5)
+  超阈 bi_voiced += 20；连续 BARGE_MS(200ms) 且正在播放
+      → _drop_playback("barge-in (gateway VAD)")  L433
+  _drop_playback L435-439：清空 play deque / play_buf，
+      把未播文本截断为已 released 部分并标 dropped
+
+mac.Session.feed L453: thr = max(0.012, noise × 3.5, k × max(far_hist))
+  → 有回声参考抑制；但非 owner 语音仍会 _bystander() 后被忽略 L454-457</code></pre>
+<p class="note">服务端没有等价的 <code>far</code> 参考信号，也没有 owner 判定——任何人声 200ms 都能打断。</p>
+
+<h3>5.2 mac 是唯一有说话人语义的路径</h3>
+<pre><code>mac/serve.py L33         --speaker-model WeSpeaker voxceleb_resnet34_LM.onnx（文件存在才启用）
+mac/speaker.py Speaker.embed L44-48   单位向量，&lt;0.8s 返回 None
+mac/engine.py _speaker_worker L307-329
+  首个听到的声音登记为 owner（L317-318）
+  后续 score ≥ 0.5 判为 owner 并累积（L319-326），否则 _bystander()（L327）
+mac/engine.py feed L474-475   说够 SPK_CHECK_MS(900ms) 才送 embedding，避免噪声样本</code></pre>
+
+<h3>5.3 L / S 的现有形态</h3>
+<pre><code>TURN_Q L103-107（四选一）
+  A 话说完了可以接话 / B 没说完 / C 简短附和不接话 / D 组织语言中先等
+turn_prob_http L197-220 → P(选A)=P(finished), P(选C)=P(backchannel)
+decide_output L1007-1009 → metadata {"duplex_native_decision": "listen", ...}
+</code></pre>
+<p class="note">问题措辞只针对「用户」单数，没有 addressee 维度；两人对话时 C 选项（附和）会被误用来解释对另一人的回应。</p>
+
+<hr>
+
+<h2 id="t0">6 · T0 三个最高优先代码改动</h2>
+<div class="card r">
+<div class="lbl">P0-1 · Handshake 模式隔离 + 字段白名单（安全边界）</div>
+<p class="note" style="margin:0">位置：<code>gateway.on_start L183–229</code>、<code>gateway.on_event L235–272</code>、<code>duplex.validate_client_extra_body L731</code>。动作：① 在 session.start 显式声明 <code>mode ∈ {S1,S2}</code> 并写入 session.started 回执；② S1 BackOffice-off 时强制 tools=[]、禁止 delegation.created 路径；③ 对 query_evidence_v1 等私有字段建 schema 校验，未知字段 reject 而非静默忽略。风险：不做则 S1 请求会误走委派、私有字段丢失且无法追踪。</p>
+</div>
+<div class="card r">
+<div class="lbl">P0-2 · 单槽 call_id 状态机 + revision fencing（正确性）</div>
+<p class="note" style="margin:0">位置：<code>gateway.LiveSession.deleg L161</code>、<code>gateway._delegate L512–526</code>、<code>realtime._call L580</code>、<code>duplex._bridge_result L1128–1140</code>。动作：① 每会话只允许 1 个 active task，新委派先取消旧 task（含 timer）；② 每个 task 带 <code>revision_id</code>，回执时校验 revision，过期直接丢弃且不置 tool_followup；③ <code>_bridge_result</code> 不再盲挂 <code>history[-1]</code>，而是按 call_id 找 <code>call_entry</code>（该字段已存在于 L299，但当前未用于结果路由）。风险：不做则「用户改口 + 旧结果迟到」会生成错误答复，这是 T0 最致命的失败模式。</p>
+</div>
+<div class="card r">
+<div class="lbl">P0-3 · ASR final 证据屏障（时序）</div>
+<p class="note" style="margin:0">位置：<code>gateway.LiveSession.resp L156</code>（asr_wait 仅注释）、<code>gateway._asr L458</code>、<code>realtime._guard L541–578</code>。动作：把注释里的 <code>asr_wait</code> 落成真实状态——tool_call 到达时若 ASR 未 final，进入 WAITING 状态，缓存调用但不 attach；ASR final 后再校验参数是否落地（复用 grounding.check）并放行；超时则回 guard_message 而不是放行。同时移除「拒 2 次后无条件放行」（L572–573）或改为仅对非证据字段放行。风险：不做则工具会带着错听的名字/号码执行。</p>
+</div>
+
+<h2 id="next">7 · 多说话人下一步（T1）</h2>
+<ol>
+<li><strong>服务端加 owner 锁定</strong>：把 mac 的 <code>Speaker.embed</code>（CPU ONNX，独立线程）移植到网关，在 <code>LiveSession</code> 加 <code>owner_embedding</code>；<code>_barge_check L417</code> 的触发条件加「声纹匹配 owner」门禁。这样先解决「旁人打断」这个最高频问题，不需要完整 diarizer。</li>
+<li><strong>transcript 带 speaker 标签</strong>：扩展 <code>session.input_transcript.delta</code> 为带 <code>speaker_id</code> 的结构，ASR 输出改为 <code>[Spk1]: ...</code> 格式；同步扩展 <code>query_evidence_v1</code>（与 P0-1 一起设计）。</li>
+<li><strong>Addressee-aware 话轮问题</strong>：在 <code>TURN_Q L103–107</code> 增加「句末是否有对助手的称呼/指令」维度，并单独输出 <code>P(addressed_to_bot)</code>，与 <code>P(finished)</code> 共同决定 S token。</li>
+<li><strong>PCM 接入点</strong>：20ms/320 帧已是统一入口（duplex L362 / gateway L421 / mac L438），diarizer 可挂在这里；务必沿用 mac <code>queue+thread</code> 模型，别阻塞 20ms 主循环。</li>
+</ol>
+
+<h2 id="terms">术语表</h2>
+<table>
+<thead><tr><th style="width:180px">术语</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>S1 / S2</td><td>审计需求中的两种协议模式（S1 = BackOffice-off 单槽任务执行；S2 = 委派模式）。当前代码无此概念。</td></tr>
+<tr><td>query_evidence_v1</td><td>需求中的证据字段，用于携带已核实的 ASR/工具证据。当前代码无此字段。</td></tr>
+<tr><td>WAITING_FOR_EVIDENCE</td><td>需求中的等待状态：工具调用早于 ASR final 时挂起。当前仅有注释中的 asr_wait 字段。</td></tr>
+<tr><td>revision / operation_key</td><td>需求中的版本栅栏，用于丢弃过期回执。当前只有框架 fence 和 gen 代际（用途不同）。</td></tr>
+<tr><td>delegation</td><td>sophon 的委派机制：模型调 delegate → session.delegation.created → 客户端 commentary.append 回填 → 模型说出结果。</td></tr>
+<tr><td>call_id</td><td>工具调用标识；realtime 用 bk_wait 关联 Future，duplex 用 call_entry 关联 history 条目。</td></tr>
+<tr><td>barge-in</td><td>用户插话打断。服务端按 200ms 能量触发，不辨别说话人。</td></tr>
+<tr><td>WeSpeaker ONNX</td><td>mac 端可选声纹模型（voxceleb_resnet34_LM），输出单位向量做 owner/other 二分类。</td></tr>
+<tr><td>OSD / DoA</td><td>Overlapped Speech Detection（重叠语音检测）/ Direction of Arrival（声源定位）。当前仓库均无。</td></tr>
+<tr><td>AEC</td><td>Acoustic Echo Cancellation（回声消除）。浏览器端 getUserMedia 开启；mac 用 WebRTC AEC3；服务端网关无。</td></tr>
+</tbody>
+</table>
+
+<p class="foot">审计依据：sophon-realtime-main 快照，166 个文本文件关键词扫描 + 逐文件核对。未修改任何仓库文件。</p>
+</main>
+</div>
+</body>
+</html>

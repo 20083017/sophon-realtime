@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophon-Realtime 进程与线程架构</title>
+<style>
+:root{--paper:#f4f3ed;--white:#fffefa;--ink:#142528;--muted:#43565a;--line:#c2cfcb;--teal:#075d51;--wash:#e3f3eb;--blue:#244d73;--bluewash:#edf3f8;--amber:#765219;--amberwash:#fbf3e2;--dark:#173439}
+*{box-sizing:border-box}
+html{scroll-margin-top:20px}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-underline-offset:.18em}
+a:focus-visible,summary:focus-visible{outline:3px solid #128775;outline-offset:4px}
+a:hover{text-decoration-thickness:2px}
+code,pre{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+code{font-size:.88em;background:#e8efeb;padding:.08em .29em;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:12px 0 0;background:var(--dark);color:#f1f9f4;padding:16px 18px;border-radius:9px;overflow:auto;font-size:12.5px;line-height:1.68}
+pre code{background:none;padding:0;font-size:inherit;color:inherit;overflow-wrap:normal}
+.hero{background:var(--dark);color:#f3faf4;border-bottom:5px solid #8acbb5}
+.hero-inner,.layout{max-width:1460px;margin:0 auto}
+.hero-inner{padding:40px 5% 36px}
+.hero p{max-width:800px}
+.kicker{margin:0 0 8px;color:#a5d9c8;font-size:.81rem;letter-spacing:.055em}
+h1{font-size:clamp(30px,4.4vw,56px);letter-spacing:-.04em;line-height:1.12;margin:0 0 15px}
+.subtitle{font-size:1.03rem;color:#daeee5;margin:0}
+.layout{display:grid;grid-template-columns:215px minmax(0,1fr);gap:clamp(20px,3.2vw,48px);padding:28px 5% 64px}
+nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding:12px 12px 16px 0}
+nav strong{display:block;font-size:.84rem;margin-bottom:10px;color:var(--muted)}
+nav a{display:block;padding:6px 7px;margin-left:-7px;font-size:.88rem;color:var(--ink);border-radius:6px;text-decoration:none}
+nav a:hover{background:var(--wash);color:var(--teal)}
+main{min-width:0}
+section{margin-bottom:38px;scroll-margin-top:18px}
+h2{font-size:clamp(20px,2.6vw,29px);line-height:1.3;margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:1.05rem;margin:20px 0 6px;line-height:1.45}
+p{margin:0 0 13px}
+ol,ul{margin:8px 0 13px;padding-inline-start:1.4em}
+li{margin-bottom:6px}
+.note{font-size:.88rem;color:var(--muted)}
+.ref{font-size:.84rem;margin:-2px 0 14px}
+.callout{background:var(--wash);border:1px solid #bacfc6;border-inline-start:4px solid var(--teal);border-radius:8px;padding:12px 15px;margin:12px 0 18px}
+.callout p:last-child{margin:0}
+.callout.version{background:var(--amberwash);border-color:#d5c6a1;border-inline-start-color:var(--amber)}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--white);margin:12px 0 16px}
+table{width:100%;border-collapse:collapse;font-size:.9rem;text-align:left;min-width:555px}
+th,td{vertical-align:top;padding:9px 12px;border-bottom:1px solid #dbe3dd}
+th{background:#e7efeb;font-weight:670}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:630}
+figure{margin:12px 0 20px}
+figcaption{font-size:.88rem;color:var(--muted);margin:7px 0 0}
+.topology{border:1px solid var(--line);border-radius:10px;background:var(--white);padding:16px;display:grid;gap:0}
+.outside{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.13fr);gap:12px}
+.host{border:1.5px dashed #597775;border-radius:9px;padding:11px;display:grid;gap:0}
+.boundary{color:var(--teal);font-weight:690;font-size:.83rem;margin:0 0 8px}
+.box{border:1px solid #aebfbb;border-radius:7px;background:#f5f9f6;padding:10px 12px;min-width:0}
+.box b{display:block;margin-bottom:3px}
+.box small{display:block;color:var(--muted);font-size:.79rem;line-height:1.55}
+.gateway{background:var(--bluewash);border-color:#b7cadb}
+.spi{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px;margin-top:8px}
+.execution{border-color:#b4cfc2;background:#eef8f2}
+.path{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:20px}
+.path .box{position:relative}
+.path .box:not(:last-child)::after{content:"→";position:absolute;top:50%;left:100%;width:20px;text-align:center;transform:translateY(-50%);color:var(--teal)}
+.arrow{color:var(--muted);font-size:.82rem;text-align:center;margin:5px 0}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.flow .box{background:var(--white);border-top:3px solid var(--teal)}
+.source-list a{overflow-wrap:anywhere}
+details{margin:10px 0;background:var(--white);border:1px solid var(--line);border-radius:8px;padding:9px 13px}
+summary{font-weight:650;cursor:pointer}
+details p{margin:10px 0}
+@media(max-width:930px){.layout{grid-template-columns:162px minmax(0,1fr);padding-inline:3.5%}}
+@media(max-width:730px){.layout{display:block;padding:12px 4% 36px}nav{position:static;max-height:none;padding-bottom:13px;margin-bottom:18px;border-bottom:1px solid var(--line)}nav a{display:inline-block;margin-left:0;padding:5px 7px}.hero-inner{padding:24px 4%}.topology{padding:10px}}
+@media(max-width:535px){.outside,.spi,.flow{grid-template-columns:1fr}.path{grid-template-columns:1fr}.path .box:not(:last-child)::after{content:"↓";left:50%;top:100%;height:20px;line-height:20px;transform:translateX(-50%)}.box{padding:8px 10px}.host{padding:8px}}
+@media print{body{background:white;font-size:10pt}.layout{display:block;padding:0}.hero{color:var(--ink);background:white}.hero-inner{padding:0 0 15px}.hero p{color:var(--muted)}nav{display:none}.topology,.flow,pre{break-inside:avoid}.table-wrap{overflow:visible}table{min-width:0}th,td{padding:5px}pre{white-space:pre-wrap;color:var(--ink);background:#f0f3ef}section{margin-bottom:22px}}
+</style>
+</head>
+<body>
+<header class="hero">
+<div class="hero-inner">
+<p class="kicker">Linux · 32B-Tag · Live 网关 · 2026-12-03</p>
+<h1>Sophon-Realtime<br>进程与线程架构</h1>
+<p class="subtitle">从一帧音频进入网关，到会话编排、GPU 推理、客户端播放与 Mario 委托。以 Tag 的公开启动方式和 vLLM-Omni v0.30.0 的框架文档为主线。</p>
+</div>
+</header>
+<div class="layout">
+<nav aria-label="文档目录">
+<strong>目录</strong>
+<a href="#topology">部署拓扑与端口</a>
+<a href="#execution">线程、协程与 Worker</a>
+<a href="#turn">一次话轮如何跨边界</a>
+<a href="#interrupt">跨边界取消与播放</a>
+<a href="#mario">Live 委托、ASR 与视频</a>
+<a href="#replay">回放与部署变体</a>
+<a href="#observe">进程树与延迟诊断</a>
+<a href="#sources">来源与版本</a>
+</nav>
+<main>
+<section id="topology">
+<h2>部署拓扑与端口</h2>
+<p><strong>Tag 引擎由一条命令启动，内部包含 API 入口、编排线程和 Stage 运行单元。</strong> Live 网关由另一条命令启动，和引擎可以使用同一个 Python 环境，各有进程和监听端口。三个模型阶段共同使用选定的 GPU。实际 PID 数量需按启动配置和进程树确认。</p>
+<figure aria-labelledby="topology-caption">
+<div class="topology">
+<div class="outside">
+<div class="box"><b>语音客户端</b><small>采集音频、发送 WebSocket 帧、接收并播放。client-delegation 模式下，应用适配器接收委托并回送 commentary。</small></div>
+<div class="box"><b>Mario 业务执行边界</b><small>适配器调用既有 Mario harness。Mario 可作为同进程业务库或独立服务，依实际部署确定。</small></div>
+</div>
+<div class="arrow">客户端 ⇄ Live WebSocket <code>:8780/v1/live/sessions</code></div>
+<div class="host">
+<div class="boundary">Linux 推理机 · Tag + Live 部署示意</div>
+<div class="box gateway"><b>Live Gateway 进程</b><small>客户端协议、上游 Realtime 连接、播放投递、Live 委托。公开实现还提供用户转写 ASR。</small></div>
+<div class="arrow">网关 ⇄ 引擎 Realtime <code>:8000</code> · 网关 ⇄ 本机工具桥 <code>127.0.0.1:8700</code></div>
+<div class="box">
+<b>vLLM-Omni 前端进程 · Tag 默认线程式编排</b>
+<div class="spi">
+<div class="box execution"><b>API I/O</b><small>HTTP 和 WebSocket，命令与事件转译。</small></div>
+<div class="box execution"><b>Orchestrator 线程</b><small>独立 asyncio loop，会话 mailbox、Stage 调度与输出投影。</small></div>
+<div class="box execution"><b>CPU 线程池</b><small>框架卸载解码、重采样、VAD 等工作。会话账本仍在编排 loop 更新。</small></div>
+</div>
+</div>
+<div class="arrow">StageClient ⇄ Stage Core IPC · v0.30.0 的 Stage core 路径使用 ZMQ</div>
+<div class="path">
+<div class="box execution"><b>Stage 0 · Thinker</b><small>听音、话轮判断、流式文本与工具提案。</small></div>
+<div class="box execution"><b>Stage 1 · Tag Talker</b><small>消费文本块，生成语音 token。</small></div>
+<div class="box execution"><b>Stage 2 · Vocoder</b><small>Flow + HiFT 将语音 token 变成音频波形。</small></div>
+</div>
+<div class="arrow">模型阶段共用选定 GPU · Tag 启动脚本启用 CUDA MPS</div>
+</div>
+</div>
+<figcaption id="topology-caption">虚线框表示主机边界。Stage 框表示逻辑流水线和执行职责，各 Stage 的 core、GPU worker、副本和父子 PID 需按实际 executor 核对。网关职责框也包含其内部 I/O 与 ASR 工作，ASR 的线程或进程归属需核对部署。</figcaption>
+</figure>
+<div class="table-wrap"><table><thead><tr><th scope="col">入口</th><th scope="col">默认示例</th><th scope="col">请求由谁接收</th></tr></thead><tbody>
+<tr><td>GPT-Live WebSocket</td><td><code>ws://HOST:8780/v1/live/sessions</code></td><td>Live 网关。适用于 client-delegation。</td></tr>
+<tr><td>网关 Realtime WebSocket</td><td><code>ws://HOST:8780/v1/realtime</code></td><td>同一 Live 网关的 Realtime 兼容入口，支持函数调用。</td></tr>
+<tr><td>引擎 Realtime WebSocket</td><td><code>ws://HOST:8000/v1/realtime</code></td><td>Tag 引擎 API，可绕过 Live 网关。原生 vLLM-Omni 版本另有 <code>?duplex=1</code> 或 <code>/v1/duplex</code> 入口形式，按实例验证。</td></tr>
+<tr><td>HTTP 回放</td><td><code>POST http://127.0.0.1:8000/v1/chat/completions</code></td><td>带 chat capability 的 Tag 引擎 API。回放客户端发完整请求。</td></tr>
+<tr><td>内部工具桥</td><td><code>127.0.0.1:(PORT + 700)</code>，默认示例 <code>8700</code></td><td>引擎侧启动的本机工具通信路径。监听套接字属于哪个 PID，要以 <code>ss</code> 为准。</td></tr>
+</tbody></table></div>
+<p class="ref">参考 <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Live README</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">Tag README</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/design/fullduplex/">vLLM-Omni v0.30.0 Duplex 设计</a></p>
+</section>
+<section id="execution">
+<h2>线程、协程与 Worker</h2>
+<p><strong>每个会话有一个逻辑 Runner 和 mailbox。</strong> 多个 Runner 在同一个编排事件循环上推进。会话的读写、定时器和 Stage 回调表现为协程或队列事件。业务并发数、OS 线程数和 GPU 批大小是三个不同的观测量。</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">执行位置</th><th scope="col">工作与所有权</th><th scope="col">跨边界方式</th></tr></thead><tbody>
+<tr><td>Live 网关 I/O</td><td>客户端收包、上游 WebSocket 收发、下行音频节奏、工具与 ASR 事件。每项是逻辑工作通道，实际 task、线程池和进程布局需按 <code>live/sophon_live/</code> 复核。</td><td>WS、工具桥、会话输出队列。CPU 密集工作若阻塞所在事件循环，收发都受影响。</td></tr>
+<tr><td>引擎 API I/O</td><td>读取 WS/HTTP，校验和转译消息，管理连接及 <code>DuplexSessionHandle</code>。它有传输状态，业务话轮账本由 Runner 维护。</td><td>通过框架队列把命令交给编排线程，读取已投影的事件并写回连接。</td></tr>
+<tr><td>Orchestrator 后台线程</td><td>运行专用 <code>asyncio</code> loop。<code>DuplexSessionManager</code> 管准入和生命周期，<code>DuplexSessionRunner</code> 是单会话账本的写入方。Stage 输出回到该会话的 mailbox 后再排序处理。</td><td>同一会话的 append 按 append tail 保序。耗时步骤在后台任务或线程池完成，回到 loop 后检查 <code>epoch</code> / <code>turn_id</code> 再提交。</td></tr>
+<tr><td>CPU 卸载线程 / 插件后台检查</td><td>框架文档明确将解码、重采样、VAD 卸载到线程池。插件另有检查和草稿状态。<code>prepare_append()</code>、<code>plan_append()</code> 和 <code>_start_check()</code> 的具体 TID 以调用点为准。移植 PR 记录过在工作线程运行的 <code>plan_append()</code>。</td><td>线程池结果由异步任务接收。独立话轮检查可发本机 HTTP，请求仍进入同一引擎的调度路径。</td></tr>
+<tr><td>Stage Core 进程 / GPU worker</td><td>运行引擎循环、排队与模型执行。Tag 将 Thinker、Talker、Vocoder 作为三个逻辑阶段。副本、张量并行和 executor 配置影响实际进程树。</td><td>StageClient 与 Core 的控制及结果走 IPC。阶段间的流式载荷按 deploy 配置的 connector 和 <code>async_chunk</code> 转交。</td></tr>
+</tbody></table></div>
+
+<p>线程池可把工作移出事件循环。纯 Python CPU 工作仍受同一 CPython 进程的 GIL 约束，原生库和 GPU 的执行另行观察。扩展到多个 GPU 实例时，连接通常固定在已选引擎上。用通话关联记录实例归属，才能继续定位该会话的输入账本、请求和 KV cache。</p>
+
+<h3>从代码定位执行边界</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">代码位置</th><th scope="col">沿着哪条边追</th></tr></thead><tbody>
+<tr><td><code>live/start_live.sh</code> · <code>live/sophon_live/gateway.py</code></td><td>查网关启动命令、监听端口、上游连接，以及 <code>create_task</code>、线程池和 ASR 的创建位置。</td></tr>
+<tr><td><code>tag/start.sh</code> · <code>tag/config/</code></td><td>查选用的部署 YAML、GPU、工具桥、Stage ID、worker / executor 配置和 MPS。</td></tr>
+<tr><td><code>tag/plugin/sophon_realtime/duplex.py</code> · <code>proc.py</code> · <code>bridge.py</code></td><td>从 <code>prepare_append()</code>、<code>_start_check()</code>、<code>plan_append()</code> 到 <code>decide_output()</code> / <code>project()</code>，分别核对调用者和执行线程。<code>proc.py</code> 用于追阶段间数据处理，<code>bridge.py</code> 用于追桥接路径。</td></tr>
+<tr><td><code>vllm_omni/engine/duplex/session/runner.py</code> · <code>model_channel.py</code> · <code>stage_engine_core_proc.py</code></td><td>追会话 mailbox、append 计划提交、从 Stage 回来的事件，以及 Core 子进程。v0.30.0 的 <code>ModelChannel.decide_output()</code> 文档标明在编排 loop 内执行，可与生成输出的 Stage 进程区分。</td></tr>
+</tbody></table></div>
+<div class="callout version">
+<p><strong>版本分界。</strong> 后续 vLLM-Omni 文档还描述了 <code>--duplex-engine-backend-as-process</code>：编排 runtime 获得独立进程和 GIL，Stage 后端配置另算。该文档所述模式仅服务会话路由，<code>/v1/chat/completions</code> 不可用。若 Sophon 版本的话轮检查走 loopback Chat API，切换前需验证可用检查路径与回放入口。</p>
+</div>
+<p class="ref">参考 <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/api/vllm_omni/engine/orchestrator/">v0.30.0 Orchestrator</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/api/vllm_omni/engine/stage_engine_core_proc/">Stage Core 进程</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/api/vllm_omni/engine/duplex/session/model_channel/">ModelChannel</a> · <a href="https://github.com/vllm-project/vllm-omni/pull/11149">Sophon 移植 PR</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/latest/serving/full_duplex_api/#run-the-duplex-runtime-in-a-separate-process">独立进程模式</a></p>
+</section>
+<section id="turn">
+<h2>一次话轮如何跨边界</h2>
+<p>以下按一条普通回复描述。静音检测、检查请求、投机草稿和播放可以重叠，埋点应记录各自的触发与完成时间。</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">事件</th><th scope="col">执行位置与下一跳</th><th scope="col">追踪字段</th></tr></thead><tbody>
+<tr><td>收到连续 PCM</td><td>客户端 → Live I/O → 引擎 API → Runner。框架接收 append 并按输入额度准入。Sophon 插件按 20 ms 分析帧推进其输入 VAD，接收调用可以携带多帧。网关的输入分块、空闲补帧和 Live 下行节奏需分别观察。</td><td><code>call_id</code>、引擎 <code>session_id</code>、输入序号、收包与转发时间</td></tr>
+<tr><td>达到静音门槛</td><td>插件按连续静音安排检查。原读码稿列有 <code>_start_check()</code> → <code>turn_prob_http()</code> 的 loopback HTTP 路径，也列有 <code>sophon_kind="check"</code> 的框架路径。前者会回到 API 再入调度，后者按框架 append 走 Stage。部署时沿调用栈确认实际路径。</td><td><code>gen</code>、检查序号、排队时间、分数、fallback 原因</td></tr>
+<tr><td>投机与正式发射</td><td>投机请求可以早于检查结果提交。Stage 结果进入输出投影后暂存，直到同一代际的话轮条件允许放行。正常回复则经 append 规划、fence 校验和 Stage 接收。输入恢复时，过时检查或草稿必须失效。</td><td><code>spec_id</code>、reservation ID、<code>epoch / turn_id</code>、提交及放行时间</td></tr>
+<tr><td>阶段流式衔接</td><td>Thinker 产出文本块，Talker 可随到随合成 token，Vocoder 输出音频块。编排线程协调请求推进，GPU worker 执行模型计算。连续多会话可在各阶段形成批处理。</td><td><code>stage_id</code>、stage request ID、入队／首次运行／首产出时间</td></tr>
+<tr><td>返回与播放</td><td>Stage 输出 → 编排线程与会话投影 → 引擎 API 输出 → Live 投递 → 客户端缓冲和首次播放。生成完成、首音到达和播放结束各自结算。</td><td><code>response_id</code> 或 <code>rid</code>、首音分块序号、发送时间、首播时间与游标</td></tr>
+</tbody></table></div>
+<div class="callout"><p>话轮检查只生成很短的答案，仍可能消耗音频上下文处理和 Stage 调度资源。排查「总等到 2 秒才回」时，分开记录静音帧推进、检查实际入队、检查返回和最终发射，才能定位迟到结果与 fallback 的交错。</p></div>
+<p class="ref">参考 <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/design/fullduplex/#concurrency-and-ordering-model-of-the-runner">v0.30.0 Runner 时序</a> · <a href="https://github.com/vllm-project/vllm-omni/pull/11149">Sophon 话轮检查移植记录</a></p>
+</section>
+<section id="interrupt">
+<h2>跨边界取消与播放</h2>
+<p>用户一开口，客户端可能还缓存着旧音频，同时 Talker 或 Vocoder 还在运行。一个打断事件会引出三种不同的完成条件。</p>
+<div class="flow">
+<div class="box"><b>播放停止</b><small>网关与客户端按回复 ID 清理各自的队列。记录真正停播时刻和最后已播位置。没有回执的路径应标记估算来源。</small></div>
+<div class="box"><b>旧结果失效</b><small>插件代际 <code>gen</code> 约束旧检查与投机输出。框架 <code>epoch</code>、fence 和请求 ID 约束旧 Stage 事件及挂起提交。</small></div>
+<div class="box"><b>推理退出</b><small>会话收到支持的取消命令后，经 StagePort 对目标请求发 abort。记录目标 Stage 和终态，也记录释放以后仍在运行的时间。</small></div>
+</div>
+<p>v0.30.0 设计中的已投递音频可能先于取消事件进入出站 FIFO。较新的 v0.34.0 框架文档描述了按响应和 epoch 移除尚未发送的音频块。两种部署都需要客户端处置已经收到的音频。Live 网关的实际事件映射和客户端停播逻辑应单独验证。</p>
+<p><strong>验证轨迹</strong>　让 A 的 <code>gen_done</code> 已到、客户端仍在播放，然后用户开始说 B。应能在日志中看到 A 的播放终止、A 的历史前缀、B 的输入持续被接收，以及旧 A 输出无法恢复到新回复。若另测 A 生成未完成的情况，再观察 Stage abort 是否完成。</p>
+<p class="ref">参考 <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/design/fullduplex/#concurrency-and-ordering-model-of-the-runner">v0.30.0 取消顺序</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.34.0/design/fullduplex/#concurrency-and-ordering-model-of-the-runner">v0.34.0 输出缓冲</a></p>
+</section>
+<section id="mario">
+<h2>Live 委托、ASR 与视频</h2>
+<h3>客户端委托跨过业务执行边界</h3>
+<ol>
+<li>Thinker 流式处理语音并生成工具提案。引擎与 Live 网关通过本机工具桥交互。Live 在现有客户端 WebSocket 上发出 <code>session.delegation.created</code>。在图示部署中，业务适配器沿本连接接收委托并回送结果。</li>
+<li>应用适配器按所属通话路由到 Mario，登记来源话轮和委托 ID。Mario 的 SessionState、脚本、技能引擎和执行器照常推进。若 Mario 作为业务库加载，阻塞调用需安排到合适的执行上下文，避免卡住语音收发 loop。</li>
+<li>Mario 返回结果。适配器校验委托仍可交付，通过原 Live WebSocket 发送 <code>session.commentary.append</code>。Live 将内容交回引擎生成语音，客户端收到新的输出块。</li>
+</ol>
+<div class="table-wrap"><table><thead><tr><th scope="col">标识</th><th scope="col">跟到哪里</th></tr></thead><tbody>
+<tr><td><code>call_id</code> / <code>session_id</code></td><td>前者作为应用层通话关联。后者是框架会话键。连接或部署发生变化时用显式映射关联。</td></tr>
+<tr><td><code>turn_id</code> / <code>gen</code> / <code>epoch</code></td><td>分别记录话轮归属、插件异步有效性和框架取消边界。业务侧记录来源话轮，当前引擎代际变化时仍检查委托自己的有效期。</td></tr>
+<tr><td><code>delegation_id</code></td><td>贯穿网关事件、适配器派发、Mario 执行与结果交付。明确改口可以取消旧结果的播报资格。Mario 单独结算已经提交的业务动作。</td></tr>
+</tbody></table></div>
+<h3>ASR 与图像沿各自的数据入口传递</h3>
+<ul>
+<li><strong>Live 转写</strong>　公开 Live 版本记录了 Qwen3-ASR-0.6B 用户转写分支。原生话轮判断仍由 Sophon 的音频路径完成。若启用该 ASR，把它的排队延迟和显存支出纳入部署记录。用户转写所用的 ASR 与 WTP184 的 0.6B NLU 是两个组件。</li>
+<li><strong>控制命令</strong>　在预定集成方案中，平行 ASR 产出的文本可送规则或 NLU 处理「停止」「取消」等控制意图。明确的控制结果提交给对应的播放、推理或委托控制点，并用 ID 指定作用对象。</li>
+<li><strong>视频或图像</strong>　原读码稿在插件输入中记录了 <code>video_frames</code>，常规回复计划可携带可选图像。走 Live 网关时需要核对所用协议和网关版本是否转发该内容，以及图像是否进入 Thinker 的请求。Tag 的 4B 文档明确标注为无图像输入。</li>
+</ul>
+<p class="ref">参考 <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Live 协议与用户 ASR</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">Tag 模型与输入能力</a></p>
+</section>
+<section id="replay">
+<h2>回放与部署变体</h2>
+<h3>两种回放分别覆盖两条执行链</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">验证目标</th><th scope="col">经过的执行链</th><th scope="col">能验证的现象</th></tr></thead><tbody>
+<tr><td>模型与训练样本回放</td><td><code>POST /v1/chat/completions</code> → API → 模型 stages → 按请求返回文本或音频流</td><td>固定输入下的模型输出、情感标签渲染、首个音频块、训练前后样本差异。</td></tr>
+<tr><td>全双工会话回放</td><td><code>WS /v1/live/sessions</code> → Live → 引擎 duplex session → 播放与可选 Mario</td><td>帧时序、静音检查、投机、插话、客户端播停、迟到委托和会话清理。用带相对时间的音频帧和注入事件测试。</td></tr>
+</tbody></table></div>
+<h3>模型构建与进程拓扑的对应关系</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">构建</th><th scope="col">进程与线程视角</th></tr></thead><tbody>
+<tr><td>32B-Tag + vLLM-Omni</td><td>本文主线。流式 Thinker → Tag Talker → Vocoder，一个选定 GPU。Live 是单独启动的协议进程，可按需运行。</td></tr>
+<tr><td>Flash + vLLM-Omni</td><td>共享文本生成侧设计，语音生成改用轻量的自回归阶段。对接相同公开入口时，用 Flash 的配置和进程树核对实际 stage 数与 IPC。</td></tr>
+<tr><td>E2E 自有引擎</td><td>公开部署文档列出三项本机服务：Thinker <code>:8300</code>、speaking engine <code>:8120</code>、WebSocket 网关 <code>:8000</code>。speaking engine 内含自己的合成批处理循环。</td></tr>
+<tr><td>E2E + vLLM-Omni</td><td>另一个部署入口。运行边界以 <code>e2e/</code> 的 vLLM-Omni 配置为准。</td></tr>
+<tr><td>macOS / MLX</td><td>Mac 可本地采集与播放，也能替换成 WebSocket I/O。原读码稿记录 <code>mac/engine.py</code> 的 <code>Session.feed()</code> 和 <code>jobs</code> 队列。音频回调、worker 和 MLX 计算归属按 Mac 入口检查。</td></tr>
+</tbody></table></div>
+<p class="ref">参考 <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/README.md#builds">构建总览</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/flash/README.md">Flash README</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/docs/deploy.md">E2E 自有引擎部署</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/mac/README.md">Mac README</a></p>
+</section>
+<section id="observe">
+<h2>进程树与延迟诊断</h2>
+<p>先找监听 PID，再沿引擎进程树识别 Stage Core 与 worker，最后用日志中的 PID、原生 TID 和请求身份将线程与阶段对齐。以下命令仅用于在目标 Linux 主机的相应 PID／网络命名空间内查看状态。</p>
+<details open>
+<summary>确认端口、进程树与线程</summary>
+<pre><code># 按实际端口替换。ss 的进程归属受运行账户权限影响。
+ss -ltnp '( sport = :8780 or sport = :8000 or sport = :8700 )'
+
+# 将示例数值替换为 ss 输出中对应的 PID。
+engine_pid=12345
+gateway_pid=12346
+
+pstree -p "$engine_pid"
+pstree -p "$gateway_pid"
+ps -L -p "$engine_pid,$gateway_pid" -o pid,tid,comm,psr,stat,wchan:24
+ps -e -o pid,ppid,nlwp,comm --forest
+
+# pidstat 来自 sysstat。可将确认过的 Stage PID 加到列表。
+pidstat -t -p "$engine_pid,$gateway_pid" 1 5
+nvidia-smi
+nvidia-smi pmon -c 3</code></pre>
+<p class="note">若使用 Docker，先明确拿到的是宿主还是容器内 PID。启用 MPS 时，GPU 监控可能显示 MPS server PID，单靠 GPU 进程列表难以映射全部 Stage。将 <code>stage_id</code> 和 <code>replica_id</code> 的启动日志与 OS 进程树交叉核对。<a href="https://docs.nvidia.com/deploy/mps/latest/appendix-tools-and-interface-reference.html">NVIDIA MPS 进程可见性</a></p>
+</details>
+<details open>
+<summary>给一次真实通话补齐时间轴</summary>
+<pre><code>记录字段
+  mono_ns | host | pid | tid | task | event
+  call_id | session_id | turn_id | gen | epoch
+  stage_id | request_id | response_id | delegation_id
+
+关键事件
+  client_capture → gateway_rx → engine_rx → runner_accept
+  vad_silence → check_submit → check_result → reply_release
+  stage_submit → stage_first_run → stage_first_output
+  engine_audio_send → gateway_audio_send → client_first_play
+  barge_detect → cancel_accept → stage_abort_done → client_play_stop
+  delegation_created → mario_start → mario_done → commentary_sent</code></pre>
+<p class="note">Python 埋点可用 <code>os.getpid()</code>、<code>threading.get_native_id()</code> 和 <code>time.monotonic_ns()</code>。同一主机可按公共单调时钟关联。跨主机先处理时钟对齐，或分别计算各端耗时。图中的事件是建议埋点名称。实际先后由因果依赖和调度决定，例如停播可以早于 Stage abort 完成。</p>
+</details>
+
+<div class="table-wrap"><table><thead><tr><th scope="col">现象</th><th scope="col">先比较的时间戳或状态</th><th scope="col">定位方向</th></tr></thead><tbody>
+<tr><td>从说完到首音慢</td><td>VAD 静音 → check 返回 → 回复放行 → Stage 首输出 → 首播</td><td>时间主要停在判轮、Stage 排队／计算，还是网关／客户端缓冲。</td></tr>
+<tr><td>高并发时断续</td><td>Stage 入队到首次运行、音频块间隔、网关出队和播放器欠载</td><td>区分模型阶段供给不足、CPU loop 被卡住和播放侧节奏异常。</td></tr>
+<tr><td>看似取消但仍在说</td><td>取消接收、最后一块旧音频发送、客户端停播、Stage abort 完成</td><td>分辨旧块仍在出站、旧块已在本地缓冲、推理仍在运行。</td></tr>
+<tr><td>插话后引擎不再接话</td><td>新音频到达、append 准入、被拒的 fence、当前 epoch</td><td>区分录音中断、队列背压和被旧的请求身份拒收。核对依赖中的 fence 修复。</td></tr>
+<tr><td>语音正常，业务回复很晚</td><td>委托发出、Mario 排队与执行、commentary 送达、第二次首音</td><td>区分业务等待、交付策略等待和回填后的再次生成。</td></tr>
+</tbody></table></div>
+</section>
+<section id="sources">
+<h2>来源与版本</h2>
+<p>本文使用 Tag README 中的启动方式，以 vLLM-Omni v0.30.0 文档解释主线框架。较新版本的运行方式单独标明。Sophon 插件内部函数和 Mac 队列沿用《Sophon-Realtime 全双工状态机梳理 v2》的代码索引。<a href="https://chatgpt.com/library?file_id=libfile_fde3_f-92b65f77bee08191b4c517b6e4b29245_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">打开状态机梳理 v2</a></p>
+<p>本文未读取目标机器的进程树。网关实际线程、已部署依赖、Stage PID 和本地模型配置需要用目标实例确认。</p>
+<ul class="source-list">
+<li>模型构建、Tag 的三阶段与 Live 协议。<a href="https://github.com/adventists-ai/sophon-realtime">Sophon-Realtime 仓库</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">Tag README</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">Live README</a></li>
+<li>会话线程、mailbox、Stage IPC 及框架调用点。<a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/design/fullduplex/">vLLM-Omni v0.30.0 Duplex 设计</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/api/vllm_omni/engine/orchestrator/">Orchestrator</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.30.0/api/vllm_omni/engine/stage_engine_core_proc/">Stage Core</a></li>
+<li>版本差异与移植证据。<a href="https://docs.vllm.ai/projects/vllm-omni/en/v0.34.0/design/fullduplex/">v0.34.0 Duplex 设计</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/latest/serving/full_duplex_api/">独立进程选项</a> · <a href="https://github.com/vllm-project/vllm-omni/pull/11149">Sophon 移植 PR #11149</a> · <a href="https://github.com/vllm-project/vllm-omni/pull/11032">append fence 修复 #11032</a></li>
+</ul>
+</section>
+</main>
+</div>
+</body>
+</html>

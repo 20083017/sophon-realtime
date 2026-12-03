@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Sophon × Mario v21 中文协议指南，包含 S1、S2 与 BackOffice 对照，改口、插话、音频取消、重播与协议验收。">
-<title>Sophon × Mario 中文协议指南 · v21</title>
+<meta name="description" content="Sophon × Mario v21.1 中文协议指南，包含 S1、S2 与 BackOffice 对照，改口、插话、音频取消、重播与协议验收。">
+<title>Sophon × Mario 中文协议指南 · v21.1</title>
 <style>
   :root {
     color-scheme: light;
@@ -183,51 +183,53 @@
   <nav aria-label="章节目录"><div class="nav-group"><p>开始</p><ol><li><a href="#topology">上下游边界</a></li><li><a href="#routes">端点与握手</a></li><li><a href="#synchronization">异步执行与结果关联</a></li></ol></div><div class="nav-group"><p>调用时序</p><ol><li><a href="#named-function">S1 命名函数</a></li><li><a href="#delegation">S2 客户端委托</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li></ol></div><div class="nav-group"><p>声音与验收</p><ol><li><a href="#turns">音频与话轮</a></li><li><a href="#output-policy">结果回传与播报</a></li><li><a href="#interruption">改口、插话、取消与重播</a></li><li><a href="#acceptance">联调验收与排查</a></li></ol></div><div class="nav-group"><p>参考</p><ol><li><a href="#replay">回放与视频</a></li><li><a href="#upstream-comparison">上游与 v21 拓扑对照</a></li><li><a href="#sources">来源与主计划</a></li></ol></div></nav>
 </aside>
 <main id="main">
+<!-- UPDATED v21.1: 单台 Linux GPU 服务器同机部署；保留历史测试证据。 -->
 <header class="hero">
-  <p class="scope">v21 配套协议 · T0–T2</p>
+  <p class="scope">v21.1 配套协议 · T0–T2</p>
   <h1>Sophon × Mario<br>实时语音协议</h1>
-  <p class="lead">按联调顺序查端点、握手、三条调用路线和语音结果。Windows 终结 S1/S2，远端引擎保留原生音频接口和工具桥。</p>
+  <p class="lead">按联调顺序查端点、握手、三条调用路线和语音结果。单台 Linux GPU 服务器同机部署（Single Linux GPU Server Co-Located Deployment）：Linux 网关终结 S1/S2，经回环地址连接原生引擎与工具桥；Thin Audio Client 仅连接一个加密外部端口（如 <code>:9001</code>）。</p>
   <a class="plan-link" href="Sophon_Mario_Integration_Plan_v21_T0-T2.html">打开独立 v21 主计划 →</a>
 </header>
 <details class="mobile-nav"><summary>章节目录</summary><nav aria-label="移动端章节目录"><div class="nav-group"><p>开始</p><ol><li><a href="#topology">上下游边界</a></li><li><a href="#routes">端点与握手</a></li><li><a href="#synchronization">异步执行与结果关联</a></li></ol></div><div class="nav-group"><p>调用时序</p><ol><li><a href="#named-function">S1 命名函数</a></li><li><a href="#delegation">S2 客户端委托</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li></ol></div><div class="nav-group"><p>声音与验收</p><ol><li><a href="#turns">音频与话轮</a></li><li><a href="#output-policy">结果回传与播报</a></li><li><a href="#interruption">改口、插话、取消与重播</a></li><li><a href="#acceptance">联调验收与排查</a></li></ol></div><div class="nav-group"><p>参考</p><ol><li><a href="#replay">回放与视频</a></li><li><a href="#upstream-comparison">上游与 v21 拓扑对照</a></li><li><a href="#sources">来源与主计划</a></li></ol></div></nav></details>
 <div class="intro" aria-label="常用入口">
-  <a href="#routes"><strong>核对绑定和握手</strong><span>Windows 公共协议与远端原生连接</span></a>
+  <a href="#routes"><strong>核对绑定和握手</strong><span>Linux 公共协议与同机回环原生连接</span></a>
   <a href="#named-function"><strong>看三条调用路线</strong><span>S1 命名函数、S2 委托、S1 BackOffice</span></a>
   <a href="#acceptance"><strong>按证据排查</strong><span>从握手、工具调用到事实实播</span></a>
 </div>
 <section id="topology" aria-labelledby="topology-title">
 <h2 id="topology-title">系统与模块边界</h2>
-<p><strong>目标拓扑。</strong> Windows 客户端连接本机 Sophon 协议／业务网关。Windows 网关终结 S1/S2、调用本地 Mario 或 mock，并经原生 WebSocket 和工具桥直接连接选定远端的推理服务。远端保留模型推理和语音生成。当前测试客户端负责音频输入和诊断观测，工具由 Windows 网关内的业务角色统一执行。业务状态、幂等恢复和上下文策略见<a href="Sophon_Mario_Integration_Plan_v21_T0-T2.html">v21 主计划</a>。</p>
+<!-- UPDATED v21.1: 外部单一加密端口；原生音频和工具／语音控制仅走本机回环。 -->
+<p><strong>目标拓扑。</strong> Thin Audio Client（薄音频客户端）通过单一加密外部端口（如 <code>:9001</code>）连接 Linux Sophon 协议／业务网关。网关、原生 Sophon 引擎和 Mario 适配器部署在同一 Linux GPU 服务器。网关通过 <code>127.0.0.1:8000</code> 原生音频 WebSocket 和 <code>127.0.0.1:8700</code> 工具／语音控制桥连接引擎，两个原生端口不对外暴露。客户端负责采音、AEC、播放与已消费样本范围回执；业务执行由 Linux 网关内的业务角色统一接入 Mario。业务状态、幂等恢复和上下文策略见<a href="Sophon_Mario_Integration_Plan_v21_T0-T2.html">v21 主计划</a>。</p>
 <figure>
-  <div class="scroll visual" tabindex="0" role="region" aria-label="Windows 替代拓扑图，可横向滚动">
+  <div class="scroll visual" tabindex="0" role="region" aria-label="Linux 同机部署拓扑图，可横向滚动">
     <div class="map">
       <div class="boundary">
-        <h3>Windows 客户端</h3>
+        <h3>Thin Audio Client</h3>
         <div class="block soft-blue"><strong>麦克风／测试 PCM</strong><span>一条 S1 或 S2 客户端会话</span></div>
         <div class="block soft-blue"><strong>播放器</strong><span>播放已放行的音频并记录实播</span></div>
       </div>
       <div class="boundary">
-        <h3>Windows 协议／业务网关</h3>
-        <div class="block"><strong>本机 S1/S2 与原生适配</strong><span>会话、PCM、原话证据、调用关联和音频放行</span></div>
+        <h3>Linux 协议／业务网关</h3>
+        <div class="block"><strong>加密 S1/S2 入口与本机原生适配</strong><span>会话、PCM、原话证据、调用关联和音频放行</span></div>
         <div class="join">⇅ 一次业务执行与核验结果</div>
         <div class="block soft-amber"><strong>本地 Mario／HTTP mock</strong><span>脚本、会话状态、技能和回执</span></div>
       </div>
       <div class="boundary">
-        <h3>选定远端推理部署</h3>
-        <div class="block soft-violet"><strong>原生引擎 WebSocket</strong><span>音频、话轮和语音输出</span></div>
-        <div class="block soft-violet"><strong>原生工具桥</strong><span>接收 Thinker 调用、关联回写结果</span></div>
+        <h3>同机 Linux GPU 推理部署</h3>
+        <div class="block soft-violet"><strong>原生引擎 WebSocket</strong><span><code>127.0.0.1:8000</code> · 音频、话轮和语音输出</span></div>
+        <div class="block soft-violet"><strong>原生工具／语音控制桥</strong><span><code>127.0.0.1:8700</code> · 调用、终态结果与原生 say</span></div>
       </div>
-      <div class="map-key"><span>客户端 ⇄ Windows 网关 · S1 或 S2</span><span>Windows 网关 ⇄ 远端引擎与工具桥 · 原生协议</span></div>
+      <div class="map-key"><span>薄客户端 ⇄ Linux 网关 · 加密 S1/S2，单一外部端口如 :9001</span><span>Linux 网关 ⇄ 同机引擎与工具桥 · 127.0.0.1 回环</span></div>
     </div>
   </div>
-  <figcaption><span><strong>图 1</strong>　目标替代拓扑。实际原生端点和 checkpoint 待确认。</span><button type="button" class="zoom" hidden>放大模块图</button></figcaption>
+  <figcaption><span><strong>图 1</strong>　v21.1 单台 Linux GPU 同机部署目标。实际回环绑定、构建与 checkpoint 仍须采证；目标不等于运行激活。</span><button type="button" class="zoom" hidden>放大模块图</button></figcaption>
 </figure>
 <div class="note"><p><strong>历史实测。</strong> Windows 应用中继连接的是选定远端的公开 <code>8780</code> 端口，S1 收发了音频但无公开工具事件，S2 在音频前停于证据能力握手。该记录用于诊断中继方案。目标替代链路尚未实测。</p></div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="调度职责表"><table>
 <thead><tr><th scope="col">调度环节</th><th scope="col">责任方</th><th scope="col">决定内容</th></tr></thead>
 <tbody>
 <tr><th scope="row">对话与工具选择</th><td>Thinker</td><td>直接回应、对话澄清，或在当前协议暴露的工具中发起业务调用。S1 选命名函数，S2 提出 <code>delegate(task)</code>。</td></tr>
-<tr><th scope="row">协议转发</th><td>Windows 协议／业务网关</td><td>按所选协议发布调用，关联原始输入和公开调用标识。应用验证当前输入与会话绑定后调用 Mario。</td></tr>
+<tr><th scope="row">协议转发</th><td>Linux 协议／业务网关</td><td>按所选协议发布调用，关联原始输入和公开调用标识。应用验证当前输入与会话绑定后调用 Mario。</td></tr>
 <tr><th scope="row">业务调度</th><td>Mario</td><td>结合原话、脚本和会话版本选择技能，校验授权、工具参数和状态迁移，保留结果与回执。</td></tr>
 <tr><th scope="row">播报策略与放行</th><td>应用决定，网关、引擎和播放器执行</td><td>根据已验证结果选择自然复述、逐字播报或暂缓。音频释放前检查当前轮次、代次与唯一输出所有者。</td></tr>
 </tbody></table></div>
@@ -239,24 +241,24 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="端点与事件对照"><table>
 <thead><tr><th scope="col">入口</th><th scope="col">协议来源及路径</th><th scope="col">开发用途</th></tr></thead>
 <tbody>
-<tr><th scope="row">Windows 监听 <code>/v1/live/sessions</code></th><td><strong>S2 · GPT‑Live 兼容</strong><br><code>session.start</code> 启用客户端委托。Sophon 发布 <code>session.delegation.created</code>，应用回传 <code>session.commentary.append</code>。</td><td>原生委托候选。Thinker 提出业务任务，Mario 解释任务并执行业务。先确认 <code>query_evidence_v1</code> 能力。</td></tr>
-<tr><th scope="row">Windows 监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 关闭</strong><br><code>session.update.tools</code> 注册命名函数。应用接收 <code>response.function_call_arguments.done</code>，通过 <code>conversation.item.create</code> 返回 <code>function_call_output</code>，再发 <code>response.create</code> 继续生成。</td><td>命名函数候选。此前的连接和音频证据来自公开中继测试，替代拓扑单独验收。对照测试关闭内置 BackOffice。</td></tr>
-<tr><th scope="row">Windows 监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 开启</strong><br>在网关配置后台模型。Thinker 委托后，网关可在内部处理调用和回送结果。</td><td>第三个对照候选。实测有效工具、是否还发客户端命名函数事件、后端规划及结果接入。</td></tr>
-<tr><th scope="row">选定部署的原生 WebSocket</th><td>Windows 原生适配器建立引擎会话，收发音频。已在服务端验证的完整地址待交付。</td><td>真实替代链路的部署绑定，使用实际引擎契约。</td></tr>
-<tr><th scope="row">同一部署的原生工具桥</th><td>提供调用事件和结果回写。桥接地址或传输方式、访问路径与鉴权待部署方确认。</td><td>用原生调用标识关联 Windows S1/S2 事件并验证结果附着。</td></tr>
+<tr><th scope="row">Linux 加密监听 <code>/v1/live/sessions</code></th><td><strong>S2 · GPT‑Live 兼容</strong><br><code>session.start</code> 启用客户端委托。Sophon 发布 <code>session.delegation.created</code>，应用回传 <code>session.commentary.append</code>。</td><td>原生委托候选。Thinker 提出业务任务，Mario 解释任务并执行业务。先确认 <code>query_evidence_v1</code> 能力。</td></tr>
+<tr><th scope="row">Linux 加密监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 关闭</strong><br><code>session.update.tools</code> 注册命名函数。应用接收 <code>response.function_call_arguments.done</code>，通过 <code>conversation.item.create</code> 返回 <code>function_call_output</code>，再发 <code>response.create</code> 继续生成。</td><td>命名函数候选。此前的连接和音频证据来自公开中继测试，替代拓扑单独验收。对照测试关闭内置 BackOffice。</td></tr>
+<tr><th scope="row">Linux 加密监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 开启</strong><br>在网关配置后台模型。Thinker 委托后，网关可在内部处理调用和回送结果。</td><td>第三个对照候选。实测有效工具、是否还发客户端命名函数事件、后端规划及结果接入。</td></tr>
+<tr><th scope="row"><code>127.0.0.1:8000/v1/realtime</code></th><td>Linux 原生适配器通过本机 WebSocket 建立引擎会话，收发音频；不对薄客户端开放。</td><td>同机原生音频契约，实际监听与会话绑定仍须验证。</td></tr>
+<tr><th scope="row"><code>127.0.0.1:8700</code> 原生工具／语音控制桥</th><td>仅限同机回环，提供调用事件、终态结果回写与原生 say 控制。Linux 网关适配器直接调用，不要求 S2 暴露公共 say 事件。</td><td>用原生调用标识关联 Linux S1/S2 事件并验证结果附着；保留会话绑定与本地访问控制。</td></tr>
 <tr><th scope="row"><code>POST http://127.0.0.1:8000/v1/chat/completions</code></th><td>参考部署中的模型 HTTP 入口。调试可提交固定音频或消息请求。</td><td>离线回放与训练样本对照，适用范围见后文。</td></tr>
 </tbody></table></div>
-<div class="note warning" id="native-binding"><p><strong>联调阻塞在原生绑定。</strong> 需要同一选定部署的原生引擎 WebSocket、工具桥、访问路径和鉴权方式，以及当前 engine／plugin 构建和 checkpoint 的证据。真实替代联调使用这一组已验证绑定。仓库端口默认值、旧公开端点和其他测试服务各自保留为参考。</p></div>
+<div class="note warning" id="native-binding"><p><strong>目标绑定与实测分开。</strong> 对外仅一个加密端口（如 <code>:9001</code>）；同机原生连接使用 <code>127.0.0.1:8000</code> / <code>:8700</code>。核对实际监听、会话绑定、本地访问控制和 engine／plugin 构建、checkpoint。使用 <code>taskset</code> 做 Linux CPU 核心绑核并实测争用；网关与引擎统一用内核 <code>CLOCK_MONOTONIC</code> 记录区间及启动／时钟来源。薄客户端仍是独立时钟域，不把其时间戳直接减服务器时间。保留客户端 AEC 和网关为 WAN 抖动补零／注入静音；旧公开端点只作历史参考。</p></div>
 <p><strong>协议与业务路径分别选定。</strong> Path A 逐字播报 Mario 已核验的文本，作为 T0 正确性对照和回退。Path B 是 S2 上的 Sophon 原生委托。Path C 允许受业务回接保护的闲聊。可选 Path D 在允许清单内执行已解析的只读查询，可省略 Mario 规划模型，继续复用状态校验和技能执行器。S1 命名函数也可以执行普通业务并让 Sophon 自然复述。T1 用同一语音后端对照三个方案，同时以 Path A 作为逐字播报对照。业务路径确定后仍单独选择输出策略。</p>
 <p class="sub">兼容事件沿用各自公开协议。<code>task</code> 是 Sophon 在 S2 委托中的扩展。<code>query_evidence_v1</code> 是 v21 集成要求验证的证据能力。操作键、原生附着观测和播放区间回执属于项目集成约定，实际传输字段需经版本协商。</p>
 </section>
 
 <section id="synchronization" aria-labelledby="synchronization-title">
 <h2 id="synchronization-title">异步执行与结果关联</h2>
-<p>音频会话持续收发，已准入的工具任务可以在后台运行。S1、S2 与 BackOffice 开启方案各有回包路径。Windows 在同一个已提交输入下维护调用关联，并在播放前复查业务版本和语音所有权。</p>
+<p>音频会话持续收发，已准入的工具任务可以在后台运行。S1、S2 与 BackOffice 开启方案各有回包路径。Linux 网关在同一个已提交输入下维护调用关联，并在播放前复查业务版本和语音所有权。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="从调用到播报的身份与观察点"><table>
 <thead><tr><th scope="col">观察点</th><th scope="col">记录</th><th scope="col">能证明什么</th></tr></thead><tbody>
-<tr><th scope="row">握手和原始输入</th><td>实际监听地址、会话代次、已提交输入、最终转写及输入范围。S2 另核实 <code>query_evidence_v1</code>。</td><td>Windows 可以识别、绑定本次输入。业务执行还需授权及当前版本校验。</td></tr>
+<tr><th scope="row">握手和原始输入</th><td>实际监听地址、会话代次、已提交输入、最终转写及输入范围。S2 另核实 <code>query_evidence_v1</code>。</td><td>Linux 网关可以识别、绑定本次输入。业务执行还需授权及当前版本校验。</td></tr>
 <tr><th scope="row">调用发布与准入</th><td>原生调用标识、S1 的 <code>call_id</code> 或 S2 的 <code>delegation_id</code>、Mario 操作键及状态版本。</td><td>调用和原话对齐。Mario 或受控执行器对已准入的业务执行一次。</td></tr>
 <tr><th scope="row">提交结果与接收</th><td>S1 结果事件、S2 commentary ACK，或 BackOffice 内部桥接的接收观测。</td><td>结果已到达相应边界。附着到原生调用仍需要独立证据。</td></tr>
 <tr><th scope="row">附着、事实音频和实播</th><td>原生附着、事实音频、语音输出代次及播放器消耗范围分别记录。</td><td>可以判断结果是否进入模型、是否生成事实语音，以及设备是否真正播出。</td></tr>
@@ -271,7 +273,7 @@
 <figure>
   <div class="scroll visual" tabindex="0" role="region" aria-label="S1 命名函数时序图，可横向滚动">
     <div class="seq" role="table" aria-label="S1 命名函数时序">
-      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>session.update</code><small>在 tools 注册 <code>mario_request</code>，启用部署支持的转写</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>input_audio_buffer.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>采集服务端已完成转写</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 选择命名工具<small>按有效 schema 生成参数</small></div></div>
@@ -281,7 +283,7 @@
       <div class="seq-row" role="row"><div class="step" role="cell">07</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← Tag 根据结果续答生成音频<small>分别核对结果接入、事实音频与设备实播</small></div></div>
     </div>
   </div>
-  <figcaption><span><strong>图 2</strong>　S1 命名函数的一次端到端业务查询。逐字播报另跑控制试验。</span><button type="button" class="zoom" hidden>放大 S1 时序图</button></figcaption>
+  <figcaption><span><strong>图 2</strong>　S1 命名函数的一次端到端业务查询。<code>EXACT_VERBATIM</code> 固定走本机原生 <code>response.say</code>；本图仅画普通事实自然复述。</span><button type="button" class="zoom" hidden>放大 S1 时序图</button></figcaption>
 </figure>
 <div class="code-pair">
   <div><strong>S1 · 回传原函数调用的核验结果</strong><pre><code>{
@@ -292,17 +294,17 @@
     "output": "虚构样车的后排座椅通风为选装。"
   }
 }</code></pre></div>
-  <div><strong>S1 · 按普通事实输出策略继续</strong><pre><code>{"type": "response.create"}</code></pre><p class="sub">示例采用自然复述策略。逐字模式使用经验证的 <code>response.say</code> 控制并抑制竞争音频。</p></div>
+  <div><strong>S1 · 按普通事实输出策略继续</strong><pre><code>{"type": "response.create"}</code></pre><p class="sub">示例采用自然复述策略。S1 与 S2 的 <code>EXACT_VERBATIM</code> 均由 Linux 网关直接调用本机原生 <code>response.say</code>，分配独立 <code>audio_generation</code> ID 并抑制竞争音频。</p></div>
 </div>
 </section>
 
 <section id="delegation" aria-labelledby="delegation-title">
 <h2 id="delegation-title">S2 委托与事实播报时序</h2>
-<p>用 <code>session.start</code> 启用 <code>session.delegation.type="client"</code>，请求 v21 所需的 <code>query_evidence_v1</code>，并设置部署接受的 PCM 格式及采样率。v21 允许 16 kHz 或 24 kHz。应用读取 <code>session.started</code>，确认所需能力后再接收业务委托。Windows 网关只有在具备真实的原话证据来源、完成范围及话轮／原生调用绑定时才宣告此能力。保留原始用户转写和模型任务两份数据，再根据已核验绑定准入业务。</p>
+<p>用 <code>session.start</code> 启用 <code>session.delegation.type="client"</code>，请求 v21 所需的 <code>query_evidence_v1</code>，并设置部署接受的 PCM 格式及采样率。v21 允许 16 kHz 或 24 kHz。应用读取 <code>session.started</code>，确认所需能力后再接收业务委托。Linux 网关只有在具备真实的原话证据来源、完成范围及话轮／原生调用绑定时才宣告此能力。保留原始用户转写和模型任务两份数据，再根据已核验绑定准入业务。</p>
 <figure>
   <div class="scroll visual" tabindex="0" role="region" aria-label="S2 委托时序图，可横向滚动">
     <div class="seq" role="table" aria-label="S2 委托时序">
-      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2"><code>session.start</code> → 网关　｜　应用 ← <code>session.started</code><small>协商客户端委托与输入证据</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>session.input_audio.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>网关另取 ASR 证据</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 释放 <code>delegate(task)</code><small>确认来源与话轮提交，记录原生 <code>call_id</code></small></div></div>
@@ -339,11 +341,11 @@
 
 <section id="backoffice" aria-labelledby="backoffice-title">
 <h2 id="backoffice-title">S1 开启 BackOffice 的调用时序</h2>
-<p>上游以 <code>SOPHON_LIVE_BACKEND</code> 配置后台模型。若在替代方案中保留此能力，由 Windows 网关集成并实测。S1 客户端继续用 <code>/v1/realtime</code> 传送音频。目标构建要分别确认实际注入的工具、网关是否消费原生调用，以及客户端能观察到哪些事件。内部消费的委托需要用网关、后台模型和原生引擎的关联日志确认。</p>
+<p>上游以 <code>SOPHON_LIVE_BACKEND</code> 配置后台模型。若在替代方案中保留此能力，由 Linux 网关集成并实测。S1 客户端继续用 <code>/v1/realtime</code> 传送音频。目标构建要分别确认实际注入的工具、网关是否消费原生调用，以及客户端能观察到哪些事件。内部消费的委托需要用网关、后台模型和原生引擎的关联日志确认。</p>
 <figure>
   <div class="scroll visual" tabindex="0" role="region" aria-label="S1 BackOffice 时序图，可横向滚动">
     <div class="seq" role="table" aria-label="S1 BackOffice 开启时序">
-      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Windows 业务角色／设备</div><div role="columnheader">Windows 协议网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">BackOffice／Mario 执行器</div></div>
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">BackOffice／Mario 执行器</div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → S1 会话与音频<small>记录网关的后台配置与有效工具</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 委托<small>绑定原话、话轮和调用标识</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">网关 → 配置的 BackOffice 模型 → Mario 受控技能执行器<small>后台模型是唯一规划者，Mario 校验脚本、会话状态和授权后才执行</small></div></div>
@@ -383,37 +385,40 @@
 
 <section id="output-policy" aria-labelledby="output-policy-title">
 <h2 id="output-policy-title">最终输出策略</h2>
+<!-- UPDATED v21.1: S1/S2 EXACT_VERBATIM 共用本机原生 response.say；进度不占终态槽。 -->
 <p>应用根据已配置的场景规则和 Mario 权威结果，在提交可能触发播报的内容之前选定输出方式。网关和原生适配器执行音频放行控制，播放器停止过期代次。所有启用的场景都应验证这个控制点在首段相关音频变得可听之前生效。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="播报结果决策表"><table>
 <thead><tr><th scope="col">输入与结果状态</th><th scope="col">播报方式</th><th scope="col">放行条件</th></tr></thead>
 <tbody>
 <tr><th scope="row">已核验的普通事实</th><td>S1 BackOffice 关闭时使用原 <code>call_id</code> 回传 <code>function_call_output</code>，S2 使用原 <code>delegation_id</code> 回传 <code>session.commentary.append</code>。S1 BackOffice 开启时，验证网关内部回传与原调用的绑定。原生 Thinker 用核验结果自然复述，Talker 和 原生语音解码器 从当前会话回传声音。</td><td>事实与当前输入、车型及会话版本一致，并可观察到原生附着和事实实播。</td></tr>
-<tr><th scope="row">关键价格、承诺或预约确认</th><td>通过已验证的同会话逐字控制，使用 Mario 批准的文本。先抑制与之竞争的普通生成，避免关键文本进入自然改写通道。</td><td>实际听到的内容与批准文本一致，只有一个语音输出所有者。关键数值、日期和承诺须有权威结果或回执。</td></tr>
+<tr><th scope="row">关键价格、预约 ID、日期或承诺 · <code>EXACT_VERBATIM</code></th><td>S1、S2 均由 Linux 网关适配器直接在同会话的本机 <code>127.0.0.1</code> 原生控制路径调用 <code>response.say</code>，使用 Mario 批准的文本和独立 <code>audio_generation</code> ID。绕过 Thinker 自然改写，抑制竞争生成。当前适配器通过本机工具桥传输 say，不虚构 S2 公共事件或向音频 WebSocket 发送未经定义的报文。</td><td>实播内容符合批准文本且只有一个输出所有者。验收 <code>I</code> token 插话停止、已消费样本精确范围及历史／KV 同步；数值、日期和承诺须有权威回执。</td></tr>
 <tr><th scope="row">缺少结果、能力不可用或轮次过期</th><td>暂缓事实播报。在适用时用已验证的中性说明或澄清。可选 Path A 回退在安全会话边界沿用已存业务结果。</td><td>过期或无依据的事实零播报。保留已完成的业务及回执，切换播报方式不重复执行业务。</td></tr>
 </tbody></table></div>
 <p class="sub">客户改口、插话或要求再说一遍时，按<a href="#interruption">改口、音频取消和确认语重播</a>的规则选择输出。</p>
-<div class="note warning"><p><strong>逐字控制单独验收。</strong> commentary 的 ACK 只证明网关接收。S1 可验证支持的 <code>response.create</code> / <code>response.say</code>，S2 的逐字控制需在选定部署实测，或以版本化扩展交付。同会话逐字能力待验证时，不能把含关键承诺的普通 commentary 回传作为逐字播报。</p></div>
+<div class="note warning"><p><strong>逐字路径已确定，运行验收不能省略。</strong> <code>response.say</code> 是 S1 与 S2 的标准 <code>EXACT_VERBATIM</code> 通道，不再探索另一种 S2 逐字方式。普通事实继续用 S1 <code>function_call_output</code> / S2 <code>session.commentary.append</code> 让 Thinker 自然表达。逐字终态仍关联原调用，但终态记账不得触发第二次普通播报。say 接收或 commentary ACK 均不证明设备实播或历史修正。当前控制契约仍报告历史截断 unsupported、设备播放 unknown；下述消费范围与 KV 同步是待交付的强制验收要求，而非已实现的能力。</p></div>
+<p><strong>上下文同步约束。</strong> <code>response.say</code> 完成播放或被打断后，Linux 网关必须按薄客户端回报的源音频已消费样本范围，将实际说出的文本幂等回注／校正到 Thinker 对话历史与 KV cache，且在后续推理前完成。可靠对齐文本与音频；不能按墙钟或字符比例猜精确前缀。若原生历史已有 say 条目，去重并移除未播后缀，失效／重建受影响的 KV 后缀。没有消费回执或可靠对齐时标为未验证，不能把整段请求文本当成用户已听到的内容。</p>
+<p><strong>600 ms 进度语音与严格槽位保留。</strong> 以业务派发为 <code>t</code>，Linux 网关启动一次单调时钟定时器。Mario 在 <code>t + 600 ms</code> 仍非终态且允许播报时，独立调用 <code>response.say</code> 或播放本地缓存音频（如“让我帮您查一下……”），标记 <code>interim_filler</code> 并分配独立 <code>audio_generation</code> ID。到期原子复查状态；Mario 提前返回终态立即取消定时器，终态播报接管前清除 filler，用户插话或改口时立即停播并清队列。严禁将进度文字写入原生 <code>call_id</code> 的 <code>function_call_output</code> 或 S2 背后的主要终态槽；只有 Mario 的核验终态 <code>succeeded</code> / <code>failed</code> 才可结算，pending、取消请求、未知结果均不伪装成终态。filler 的消费文本也按上述规则同步历史，但不占业务结果槽、不充当业务事实。</p>
 </section>
 
 <section id="interruption" aria-labelledby="interruption-title">
 <h2 id="interruption-title">改口、插话、音频取消与确认语重播</h2>
-<p>这四种操作分别影响<strong>当前业务意图、用户此刻的话轮、正在生成或播放的音频，以及一条已经核验的业务确认</strong>。Windows 网关对业务状态、原生调用和语音交付分别记账。S1、S2 与 BackOffice 开启方案共用这套状态判断，各自验证可用的语音控制。</p>
+<p>这四种操作分别影响<strong>当前业务意图、用户此刻的话轮、正在生成或播放的音频，以及一条已经核验的业务确认</strong>。Linux 网关对业务状态、原生调用和语音交付分别记账。S1、S2 与 BackOffice 开启方案共用这套状态判断，各自验证可用的语音控制。</p>
 <p class="sub"><a href="#interruption-semantics">处理规则</a> · <a href="#interruption-protocol">协议复用与扩展</a> · <a href="#interruption-tests">测试与通过条件</a></p>
 
 <h3 id="interruption-semantics">何时保留业务，何时停止音频</h3>
 <div class="table-scroll" tabindex="0" role="region" aria-label="改口、插话、音频取消与重播的处理规则"><table>
-<thead><tr><th scope="col">客户行为</th><th scope="col">Windows 与 Mario 怎么处理</th><th scope="col">语音结果</th></tr></thead>
+<thead><tr><th scope="col">客户行为</th><th scope="col">Linux 网关与 Mario 怎么处理</th><th scope="col">语音结果</th></tr></thead>
 <tbody>
 <tr><th scope="row">改口或修正<br>“我问的是远航版”</th><td>用户的修正提交后，推进相关输入或车型版本，将被替换的调用标为过期。尚未执行的旧操作按准入规则撤回。已写入的业务保留权威回执，后续修改在核验原状态和权限后单独处理。T0 每会话只准入一笔业务。</td><td>过期结果应止于附着检查。已经附着的旧结果在放行检查拦截。已进入播放器的旧代次由播放器切断。</td></tr>
 <tr><th scope="row">插话或附和<br>“等一下”／“嗯”</th><td>VAD 或话轮信号先帮助让开语音播放。等原话和上下文明确后，判断这是修正、新请求、取消意图还是附和。单个“嗯”有时也是业务确认，按当前脚本和上下文判断。无关插话或确认有效的附和可保留待决业务。</td><td>用户占用话轮时暂停或延后事实播报。重新获得播报权后，才释放仍有效的结果。</td></tr>
 <tr><th scope="row">取消音频<br>“别说了”或打断正在播的声音</th><td>播放器立即停止该音频代次、清理本地待播队列并记录已播放边界。网关撤销旧输出的播报权，再请求或观测当前构建支持的原生生成终止。业务取消另走 Mario 和服务方，以权威取消回执更新状态。</td><td>旧代次迟到的音频包直接丢弃。收到网关 ACK、原生停止和设备停止是独立的观测。</td></tr>
-<tr><th scope="row">重播确认语<br>“没听清，再说一遍”</th><td>按会话、权限和相关业务操作定位原权威回执，核对当前有效性。给这一次播报分配新的交付身份及音频代次，沿用原业务操作键和回执。若预约已变更或回执不适用于当前请求，先说明当前状态或澄清。</td><td>有逐字要求时走当前路线已验收的精确播报控制。按新的播报记录跟踪实播，业务执行次数保持一。已过期的结果槽留作历史，重播走播报控制路径。</td></tr>
+<tr><th scope="row">重播确认语<br>“没听清，再说一遍”</th><td>按会话、权限和相关业务操作定位原权威回执，核对当前有效性。给这一次播报分配新的交付身份及音频代次，沿用原业务操作键和回执。若预约已变更或回执不适用于当前请求，先说明当前状态或澄清。</td><td>有 <code>EXACT_VERBATIM</code> 要求时固定走本机原生 <code>response.say</code>。按新的播报记录跟踪实播，业务执行次数保持一。已过期的结果槽留作历史，重播走播报控制路径。</td></tr>
 </tbody></table></div>
 
 <figure>
   <div class="scroll visual" tabindex="0" role="region" aria-label="改口与迟到结果时序图，可横向滚动">
     <div class="seq" role="table" aria-label="旧车型结果与新车型结果乱序返回示例">
-      <div class="seq-head" role="row"><div role="columnheader">时间</div><div role="columnheader">客户／播放器</div><div role="columnheader">Windows 网关</div><div role="columnheader">远端原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-head" role="row"><div role="columnheader">时间</div><div role="columnheader">客户／播放器</div><div role="columnheader">Linux 网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12 audio-event" role="cell" aria-colspan="2">客户 → “星河版后排座椅通风是什么配置？”<small>输入与车型版本 r17 关联</small></div><div class="event business-event" role="cell" aria-colindex="4" aria-colspan="2" style="grid-column:4 / 6">查询 A 开始</div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12" role="cell" aria-colspan="2">客户 → “改成远航版”<small>修正提交为 r18，作废 A 的播报权</small></div><div class="event e3 model-event" role="cell" aria-colindex="4">撤销旧输出<small>迟到片段丢弃</small></div></div>
       <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">查询 B 经准入后返回“标配” → 绑定 r18 并附着<small>T0 等 A 退出有效准入槽之后再准入 B</small></div></div>
@@ -430,25 +435,25 @@
 <thead><tr><th scope="col">需求</th><th scope="col">可复用的上游机制</th><th scope="col">固定构建实测</th></tr></thead>
 <tbody>
 <tr><th scope="row">侦测插话，停止旧音频</th><td>S1 的打断／截断能力。用目标 S1 实际发出的语音开始事件，例如兼容参考中的 <code>input_audio_buffer.speech_started</code>，驱动播放器停播。S2 复用 Live 自带的服务端打断及 <code>session.output_audio.delta</code> 音频流。</td><td>职责编排优先在播放器本地清队列。分别注入迟到音频和打断通知，验证实际停播、旧输出拒绝以及新代次续播。S2 连续输出可能含静音帧，按设备及输出归属取证。</td></tr>
-<tr><th scope="row">结束旧生成并截断历史</th><td>用原生 VAD 打断和可用的响应终止事件。<code>response.cancel</code>、<code>conversation.item.truncate</code> 与 <code>audio_end_ms</code> 属于 Realtime 兼容参考。</td><td>在选定 Sophon S1 / 原生构建上分别实测显式取消、原生停止、历史截断。按源音频的实播位置换算截断时间。S2 按原生桥和实际支持的控制验证。播放器停播无需等待服务端确认。</td></tr>
-<tr><th scope="row">结果回到已提交话轮</th><td>S1 仍用原 <code>call_id</code> 的 <code>function_call_output</code>。S2 仍用原 <code>delegation_id</code> 的终态 <code>session.commentary.append</code>。BackOffice 开启时核对内部原生关联。</td><td>需同时通过原话、状态版本、会话和输出所有权检查。进度暂留应用侧。仅在独立机制验收后使用背景更新，例如 <code>session.thinking.append</code>，并保留终态结果槽。</td></tr>
-<tr><th scope="row">重播确定的批准语句</th><td>若 S1 构建已支持并通过验收，用 <code>response.create</code> 的 <code>response.say</code> 对原回执生成新的播报。普通事实可走已验收的复述路径。</td><td>逐字检查价格、日期和承诺，并测打断后的重播。S2 的同会话逐字能力单独证明。缺少能力时暂缓严格逐字输出，或在安全边界使用已验收的 Path A。</td></tr>
+<tr><th scope="row">结束旧生成并截断历史</th><td>用原生 VAD 打断和可用的响应终止事件。<code>response.cancel</code>、<code>conversation.item.truncate</code> 与 <code>audio_end_ms</code> 属于 Realtime 兼容参考。</td><td>在选定 Sophon S1 / 原生构建上分别实测显式取消、原生停止、历史截断。按源音频的实播位置换算截断时间。S2 按原生桥和实际支持的控制验证。播放器停播无需等待服务端确认。say 完播或打断后，按实际已消费样本同步历史／KV，移除未播后缀再处理追问。</td></tr>
+<tr><th scope="row">结果回到已提交话轮</th><td>S1 仍用原 <code>call_id</code> 的 <code>function_call_output</code>。S2 仍用原 <code>delegation_id</code> 的终态 <code>session.commentary.append</code>。BackOffice 开启时核对内部原生关联。</td><td>需同时通过原话、状态版本、会话和输出所有权检查。原槽仅接收 Mario 已核验的 <code>succeeded</code> / <code>failed</code> 终态。超过 <code>t + 600 ms</code> 的进度走独立 say／缓存 <code>interim_filler</code> 代次，不用 commentary、<code>function_call_output</code> 或其他主结果槽承载进度。</td></tr>
+<tr><th scope="row">重播确定的批准语句</th><td>S1、S2 均由 Linux 网关调用本机原生 <code>response.say</code>，沿用原回执但分配新的 <code>audio_generation</code> ID。普通事实仍可走自然复述路径。</td><td>逐字检查价格、预约 ID、日期和承诺，验证 <code>I</code> token 打断、消费范围、重播去重及历史／KV 同步。能力不可用时暂缓，不以自然改写代替逐字承诺。</td></tr>
 </tbody></table></div>
 <p class="sub"><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md#protocol-coverage">Sophon Live 协议覆盖与 say 扩展</a> · <a href="https://developers.openai.com/api/docs/guides/realtime-conversations#interruption-and-truncation">OpenAI Realtime WebSocket 打断参考</a> · <a href="https://developers.openai.com/api/docs/guides/live-delegation">GPT‑Live 委托与回传参考</a></p>
 
 <h4>确认缺口后再扩展的接口</h4>
-<p>下表是<strong>候选数据契约</strong>。优先在 Windows 网关内部存储原话、版本、操作键和回执。只有跨边界而现有接口缺少证据的字段，才进入项目扩展。沿用已存在的会话、调用或输出标识。发送扩展前用项目版本／能力协商确认双方支持，旧客户端继续使用已验证的基础行为。</p>
+<p>下表是<strong>候选数据契约</strong>。优先在 Linux 网关内部存储原话、版本、操作键和回执。只有跨边界而现有接口缺少证据的字段，才进入项目扩展。沿用已存在的会话、调用或输出标识。发送扩展前用项目版本／能力协商确认双方支持，旧客户端继续使用已验证的基础行为。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="待验证的最小协议扩展"><table>
 <thead><tr><th scope="col">缺失的证据</th><th scope="col">最小扩展数据</th><th scope="col">启用前的验收</th></tr></thead>
 <tbody>
 <tr><th scope="row">旧结果到了，原生侧无法证明附着到哪一轮</th><td>在确实缺失的桥接边界传递原生调用标识与原输入／已提交话轮关联，提供可对照该调用的附着观察。S2 继续使用项目的 <code>query_evidence_v1</code> 检查原话绑定。</td><td>正确目标附着可追踪，旧轮次、跨会话或映射缺失时停止放行。</td></tr>
-<tr><th scope="row">无法区分旧代次音频或判明实际播出位置</th><td>在 Windows 网关到播放器的边界携带交付身份、输出代次和必要的样本范围。播放器回报源音频坐标中的已消费区间或停止点。</td><td>迟到、乱序和重复范围可识别。若设备位置无法观测，记录实播未知并保留该验收缺口。</td></tr>
+<tr><th scope="row">无法区分旧代次音频或判明实际播出位置</th><td>在 Linux 网关到播放器的边界携带交付身份、输出代次和必要的样本范围。播放器回报源音频坐标中的已消费区间或停止点。</td><td>迟到、乱序和重复范围可识别。若设备位置无法观测，记录实播未知并保留该验收缺口。</td></tr>
 <tr><th scope="row">显式停止命令的 ACK 无法证明生效</th><td>用稳定的控制命令 ID、目标输出代次和明确的处理状态关联。命令接收、引擎生效、播放器停止分别采证。</td><td>相同命令的重传可去重。迟到 ACK 无法恢复旧播报权，重连后可重新核验真实状态。</td></tr>
 </tbody></table></div>
 <div class="note"><p><strong>重播多数可以先在应用层解决。</strong> 读取 Mario 原回执，生成新的受控播报，并复用当前已验收的播放接口。有足够的输出身份与实播观测时，可以沿用现有事件。</p></div>
 
 <h3 id="interruption-tests">设计测试与通过条件</h3>
-<p>先用固定语音、虚构车型事实和 mock 回执做可复现故障注入，再在同一 32B Tag 和 Windows 网关构建上做有播放器的联调。三条路线各记录可用控制与缺失证据。关键时点同时记录原生调用 ID、输入／状态版本、业务操作键、播放代次、网关接收、原生附着和实际播放边界。</p>
+<p>先用固定语音、虚构车型事实和 mock 回执做可复现故障注入，再在同一 32B Tag 和 Linux 网关构建上做有播放器的联调。三条路线各记录可用控制与缺失证据。关键时点同时记录原生调用 ID、输入／状态版本、业务操作键、播放代次、网关接收、原生附着和实际播放边界。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="改口、音频取消与重播测试矩阵"><table>
 <thead><tr><th scope="col">用例</th><th scope="col">故障或事件顺序</th><th scope="col">通过条件</th></tr></thead>
 <tbody>
@@ -456,17 +461,19 @@
 <tr><th scope="row">改口与业务提交竞争</th><td>分别在试驾预约提交前、提交后但业务回执响应丢失时改时间。</td><td>未准入的旧写入零执行。已提交的记录保留。按原操作键查询不确定结果。改期在确认原业务和新授权后执行。</td></tr>
 <tr><th scope="row">附和与明确打断</th><td>输入“嗯”和“等一下，换一个版本”，让工具仍处于待决。</td><td>附和时保留仍有效任务，并在合适话轮再播。改口时阻止旧结果。报告错误抑制和旧事实泄漏。</td></tr>
 <tr><th scope="row">附着后、播出前取消</th><td>让模型已经接入结果，用户在旧音频进入播放器前打断。</td><td>原生附着有记录，旧代次实际播出量为零。下一段音频对应新的有效回复。</td></tr>
-<tr><th scope="row">播报中途取消，迟到音频</th><td>正在播报价格或日期时打断，重复和乱序发送旧代次片段。</td><td>播放器停播并记录实播前缀或消费范围，越过停止边界的旧代次片段不再排播，业务回执保留。</td></tr>
+<tr><th scope="row">播报中途取消，迟到音频</th><td>正在播报价格或日期时打断，重复和乱序发送旧代次片段。</td><td>原生 <code>response.say</code> 在 <code>I</code> token 插话时干净停止；播放器记录独立 <code>audio_generation</code> ID 与精确已消费样本范围，停止边界后的旧片段不再排播。仅实播文本回注历史／KV，追问不继承未播承诺，业务回执保留。</td></tr>
 <tr><th scope="row">停止 ACK 丢失或迟返</th><td>重传相同停止命令，然后重连。让旧 ACK 在新一代音频开始后到达。</td><td>同一停止控制幂等，旧 ACK 不改变新代次。实际停止和可知实播各有证据，缺证据记为未知。</td></tr>
 <tr><th scope="row">按原回执重播</th><td>同一预约已确认，首次播到一半被打断。客户要求再说一遍，并模拟一次重播请求重复。</td><td>请求级去重只放行一次新播报。关联同一操作键和原回执，产生新交付身份与代次。预约写入总数为一。逐字内容实播符合批准话术。</td></tr>
 <tr><th scope="row">回执失效或精确控制不可用</th><td>预约已经修改，或当前路线缺少经过验收的逐字播报能力。</td><td>使用当前权威状态澄清，或执行已批准的暂缓／安全边界回退。旧承诺零播报，无额外业务写入。</td></tr>
-<tr><th scope="row">进度、终态与重复调用</th><td>先产生进度，再提交核验终态，重复送入已处理的调用或终态。</td><td>进度没有占用终态槽。终态附着成功，只有一个事实回复。不同参数混用相同操作键时拒绝，跨会话结果不附着。</td></tr>
+<tr><th scope="row">进度、终态与重复调用</th><td>先产生进度，再提交核验终态，重复送入已处理的调用或终态。</td><td>延迟超过 <code>600 ms</code> 时仅有独立 <code>interim_filler</code> 代次，原结果槽进度写入数为零。提前／到期竞争返回终态时取消并复查，插话／改口立即清除 filler。随后仅一次核验终态结算与事实回复，普通复述或 EXACT_VERBATIM 各走指定通道。不同参数混用相同操作键时拒绝，跨会话结果不附着。</td></tr>
 </tbody></table></div>
 <p>报告已入队和已实播的音频范围、用户开始打断到设备停止的延迟，以及过期事实播出数、重复业务写入数、误抑制数。调试客户端只有诊断事件时，可以验收事件与关联。实播测试需要带播放器的客户端。涉及原生控制和扩展的通过情况以选定部署回放结果为准。</p>
 </section>
 
 <section id="acceptance" aria-labelledby="acceptance-title">
 <h2 id="acceptance-title">T0 联调、对照与验收</h2>
+<!-- UPDATED v21.1: T0 明确验收 say 打断、代次、消费范围、历史和 filler 槽位隔离。 -->
+<p class="sub">下表保留原 v21 历史测试快照，不表示当前部署状态。v21.1 目标改为 Linux 同机部署；新增要求以本节清单和插话测试矩阵验收，不据旧测试推定已通过。</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="S1 S2 当前验证边界"><table>
 <thead><tr><th scope="col">测试</th><th scope="col">已观察</th><th scope="col">待验收</th></tr></thead>
 <tbody>
@@ -477,12 +484,14 @@
 </tbody></table></div>
 <p>目标替代链路尚未联调。此前从 Windows 连接真实 Mario 未成功。真实 harness 验收单独记录。对外协议别名 <code>gpt-live-1</code> 与实际权重由不同边界提供证据。</p>
 <h3 id="route-comparison">同一 32B Tag 上的协议对照</h3>
-<p>三组使用相同的音频、车型上下文、网关构建、Tag 插件、32B Tag checkpoint、声音和只读 mock 事实。先核实客户端使用 Windows 的 S1/S2 监听，Windows 上游使用已验证的原生引擎和工具桥。固定 Mario 规划与执行，再对照 S1 关闭 BackOffice 和 S2 的协议差异。再固定 S1 协议，开启 BackOffice，记录后台 checkpoint、规划次数和额外延迟。每次开新会话，普通复述和逐字控制分开测试。记录尝试数、准入数与阻塞阶段。</p>
+<p>三组使用相同的音频、车型上下文、网关构建、Tag 插件、32B Tag checkpoint、声音和只读 mock 事实。先核实薄客户端使用 Linux 网关单一加密外部端口（如 <code>:9001</code>）上的 S1/S2，Linux 上游仅使用同机 <code>127.0.0.1:8000</code> / <code>:8700</code>。固定 Mario 规划与执行，再对照 S1 关闭 BackOffice 和 S2 的协议差异。再固定 S1 协议，开启 BackOffice，记录后台 checkpoint、规划次数和额外延迟。每次开新会话，普通复述和逐字控制分开测试。记录尝试数、准入数与阻塞阶段。</p>
 <ol class="check">
 <li><strong>固定目标构建并检查证据。</strong> S1 关闭 BackOffice 时核对原话、已提交话轮和函数调用绑定。S2 核对 <code>session.started</code> 是否确认所需能力。S1 开启 BackOffice 时核对网关向后台传递的原话和调用身份，追踪工具实际由谁执行。T0 同时保留 Path A 的正确性对照与回退。</li>
-<li><strong>输入一条明确的虚构车型问题。</strong> 例如“请查询虚构样车 A 的星河版，后排座椅通风属于标配、选装还是没有？”口头输入保持车型与配置明确。把“选装”这一已知答案留在标明为 mock 的结果里。Windows 网关内的业务角色负责执行和回写，测试客户端记录相关事件。</li>
+<li><strong>输入一条明确的虚构车型问题。</strong> 例如“请查询虚构样车 A 的星河版，后排座椅通风属于标配、选装还是没有？”口头输入保持车型与配置明确。把“选装”这一已知答案留在标明为 mock 的结果里。Linux 网关内的业务角色负责执行和回写，测试客户端记录相关事件。</li>
 <li><strong>记录发布和执行。</strong> 记录 S1 <code>call_id</code> 或 S2 <code>delegation_id</code>、输入证据版本和原生来源。确认自然产生的调用驱动一次 mock 执行。合成事件用于离线测试。</li>
-<li><strong>记录结果与声音。</strong> 用原调用或委托 ID 发送终态。分别记录网关确认或对应接收事件、原生附着、正确事实的后续音频和设备实播。缺失记录标为“未验证”。首音与首事实音从最后一段用户语音结束计时，分别报告 p50、p95 和样本数。</li>
+<li><strong>记录结果与声音。</strong> 用原调用或委托 ID 发送终态。分别记录网关确认或对应接收事件、原生附着、正确事实的后续音频和设备实播。缺失记录标为“未验证”。首音与首事实音从最后一段用户语音结束计时，分别报告 p50、p95 和样本数。服务器区间用同一 <code>CLOCK_MONOTONIC</code>；客户端实播需独立时钟／样本证据。<code>t + 600 ms</code> 只是从派发开始的 filler 触发阈值，不是首事实或端到端实播保证。</li>
+<li><strong>验证标准逐字路径。</strong> S1、S2 的 <code>EXACT_VERBATIM</code> 均经 Linux 网关调用本机原生 <code>response.say</code>。验证 <code>I</code> token 插话时干净停止、分配独立 <code>audio_generation</code> ID，并在 Thin Audio Client 记录精确已消费样本范围。完播与打断分别验证实际已说文本回注 Thinker 历史／KV，后续追问保留已播记忆、不继承未播承诺。</li>
+<li><strong>验证进度槽位隔离。</strong> Mario 超过 <code>t + 600 ms</code> 未终态时，独立 say／缓存音频的 <code>interim_filler</code> 不占原 <code>call_id</code> 结果槽。注入提前终态、到期竞争、插话和改口，验证取消定时器／清除 filler、终态仅结算一次。分别测 filler 首音与终态首事实，不能把填充语当事实答复。</li>
 <li><strong>验收场景和音频放行。</strong> 重放普通闲聊、业务委托、漏委托、跨会话结果和客户修正。验证无业务闲聊零调用，漏委托零无依据事实播报。分别增加同会话逐字场景，并让普通草拟音频与关键结果竞争。核对设备只播出已批准文本，同时统计漏调用、误调用、Mario 与 BackOffice 的规划次数及后台超时。</li>
 <li><strong>验证不可用和重试。</strong> 当逐字控制不可用时，检查暂缓或安全边界回退。保留已验证业务回执，重复结果或播报切换不重复执行业务。另行验证真实 Mario harness 的脚本、状态、技能和回执。</li>
 </ol>
@@ -498,8 +507,8 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="三种方案的建议与采用条件"><table>
 <thead><tr><th scope="col">候选</th><th scope="col">本项目建议</th><th scope="col">采用条件</th></tr></thead>
 <tbody>
-<tr><th scope="row">S1 · BackOffice 关闭</th><td><strong>当前优先。</strong> 已在公开中继中验证音频交换。取得真实原生绑定后，在 Windows 替代拓扑上优先验证一条只读闭环。</td><td>原话与调用绑定，工具只执行一次，核验事实确实由设备播出。</td></tr>
-<tr><th scope="row">S2 · 客户端委托</th><td><strong>长期优先候选。</strong> 原生任务委托贴合 Mario 的脚本和状态分工。</td><td>Windows 网关提供并绑定真实 <code>query_evidence_v1</code>，用同一录音与事实跑通原生委托、回传和播报。</td></tr>
+<tr><th scope="row">S1 · BackOffice 关闭</th><td><strong>当前优先。</strong> 已在公开中继中验证音频交换。取得真实原生绑定后，在 Linux 同机拓扑上优先验证一条只读闭环。</td><td>原话与调用绑定，工具只执行一次，核验事实确实由设备播出。</td></tr>
+<tr><th scope="row">S2 · 客户端委托</th><td><strong>长期优先候选。</strong> 原生任务委托贴合 Mario 的脚本和状态分工。</td><td>Linux 网关提供并绑定真实 <code>query_evidence_v1</code>，用同一录音与事实跑通原生委托、回传和播报。</td></tr>
 <tr><th scope="row">S1 · BackOffice 开启</th><td><strong>第三组隔离实验。</strong> 评估由网关后台模型规划能否改善指定工作流。</td><td>量化成功率、首事实播报延迟与额外推理。保持单一业务规划者，且符合 Mario 的状态、授权、执行和播报控制。</td></tr>
 </tbody></table></div>
 <p class="sub">当前建议依据已观察到的联调阶段。三组仍需完成同条件测试，才能报告实测结果。</p>
@@ -518,8 +527,9 @@
 </section>
 
 <section id="upstream-comparison" aria-labelledby="upstream-comparison-title">
+<!-- UPDATED v21.1: 全局拓扑对照与标准逐字通道保持一致。 -->
 <h2 id="upstream-comparison-title">上游原版与 v21 拓扑对照</h2>
-<p>基线采用上游 <code>main</code> 的 32B Tag 和可选 Live 网关。原版网关通常和引擎同机。v21 把协议终结和业务分发迁到 Windows，原生引擎仍在选定远端。</p>
+<p>基线采用上游 <code>main</code> 的 32B Tag 和可选 Live 网关。原版网关通常和引擎同机。v21.1 将协议终结、业务分发与原生引擎同置一台 Linux GPU 服务器；Thin Audio Client 只访问一个加密外部端口。</p>
 <figure class="topology-comparison">
   <div class="topo-pair" role="group" aria-label="上游与 v21 两种拓扑对照">
     <div class="topo-card">
@@ -531,32 +541,32 @@
       <div class="topo-node engine"><strong>原生 Tag 引擎与桥 · 同一 GPU 主机</strong><span>参考引擎 <code>:8000/v1/realtime</code>、工具桥 <code>127.0.0.1:8700</code>。Thinker → Tag-TTS Talker → Flow + HiFT。</span></div>
     </div>
     <div class="topo-card">
-      <h4>v21 目标 · Windows 协议／业务网关</h4>
-      <div class="topo-node"><strong>Windows 客户端</strong><span>发送 PCM，接收音频或测试诊断。</span></div>
-      <div class="topo-link">⇅ S1 Realtime 或 S2 Live</div>
-      <div class="topo-node"><strong>Windows 网关</strong><span>终结 S1/S2，绑定原话、承接委托并执行播报策略。</span></div>
-      <div class="topo-link">⇩ 原生传输连接引擎 · 业务调用交给 Mario</div>
+      <h4>v21.1 目标 · 单台 Linux GPU 同机部署</h4>
+      <div class="topo-node"><strong>Thin Audio Client</strong><span>采音与 AEC，播放已放行音频并回报已消费样本范围。</span></div>
+      <div class="topo-link">⇅ 加密 S1/S2 · 单一外部端口，如 :9001</div>
+      <div class="topo-node"><strong>Linux 网关</strong><span>终结 S1/S2，绑定原话、承接委托并执行播报策略。</span></div>
+      <div class="topo-link">⇩ 同一 Linux GPU 主机 · 回环原生连接与 Mario 分发</div>
       <div class="topo-branches">
-        <div class="topo-node engine"><strong>选定远端的 Tag 引擎</strong><span>原生 WebSocket 与工具桥绑定待验证。</span></div>
+        <div class="topo-node engine"><strong>同机原生 Tag 引擎</strong><span>音频 <code>127.0.0.1:8000</code>；工具／语音控制桥 <code>127.0.0.1:8700</code>，均不对外暴露。</span></div>
         <div class="topo-node mario"><strong>本地 Mario／mock</strong><span>脚本、状态、授权、技能执行和回执。</span></div>
       </div>
     </div>
   </div>
   <figcaption>上游参考部署与 v21 目标。上游端口用于理解层次，真实联调以选定部署验证后的原生绑定为准。</figcaption>
 </figure>
-<p>上游客户端也可以直接连原生音频入口，或经 HTTP 对单段音频做回放。下表标明 v21 的设计职责。跨主机绑定、Windows 适配实现和实际部署能力各自保留验收证据。</p>
+<p>上游客户端也可以直接连原生音频入口，或经 HTTP 对单段音频做回放。下表标明 v21 的设计职责。Linux 同机回环绑定、<code>taskset</code> 核心分配、<code>CLOCK_MONOTONIC</code> 来源和实际部署能力各自保留验收证据。</p>
 <div class="table-scroll" role="region" aria-label="上游与 v21 沿用、调整和集成对照" tabindex="0"><table class="inheritance-matrix">
   <thead><tr><th scope="col">层次</th><th scope="col">变更类型</th><th scope="col">上游原版</th><th scope="col">v21 的职责</th></tr></thead>
   <tbody>
-      <tr><th scope="row">语音推理与合成</th><td><span class="change-label change-retained">沿用</span></td><td>Tag 听音频、判断话轮、生成回复，经 Tag-TTS 和 Flow + HiFT 合成波形。</td><td>保留远端引擎的原生语音推理。用启动记录确认实际 checkpoint 和插件版本。</td></tr>
-      <tr><th scope="row">客户端协议</th><td><span class="change-label change-retained">沿用</span></td><td>Live 提供 S1 <code>/v1/realtime</code> 命名函数及 S2 <code>/v1/live/sessions</code> 客户端委托。</td><td>沿用各自协议已验收的事件和 ID 语义，在 Windows 分别终结 S1 与 S2。</td></tr>
+      <tr><th scope="row">语音推理与合成</th><td><span class="change-label change-retained">沿用</span></td><td>Tag 听音频、判断话轮、生成回复，经 Tag-TTS 和 Flow + HiFT 合成波形。</td><td>保留同机 GPU 引擎的原生语音推理。用启动记录确认实际 checkpoint 和插件版本。</td></tr>
+      <tr><th scope="row">客户端协议</th><td><span class="change-label change-retained">沿用</span></td><td>Live 提供 S1 <code>/v1/realtime</code> 命名函数及 S2 <code>/v1/live/sessions</code> 客户端委托。</td><td>沿用各自协议已验收的事件和 ID 语义，在 Linux 网关同一加密外部端口分别终结 S1 与 S2。</td></tr>
       <tr><th scope="row">原生连接与回放</th><td><span class="change-label change-retained">沿用</span></td><td>原生 <code>/v1/realtime</code> 收发音频，工具桥交换调用和结果，<code>POST /v1/chat/completions</code> 支持单轮回放。</td><td>复用原生音频和工具桥契约。离线回放与实时闭环各自验收。</td></tr>
-      <tr><th scope="row">网关位置与访问路径</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 与 GPU 引擎通常同机，默认通过回环地址访问工具桥。</td><td>Windows 承担协议适配。远端原生 WebSocket 和工具桥须各自验证，且绑定同一选定部署。</td></tr>
-      <tr><th scope="row">ASR 与原话证据</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 提供用户转写，Thinker 经原生链路接收音频。</td><td>Windows 以可信的已完成转写绑定已提交输入和原生调用。<code>query_evidence_v1</code> 是项目 S2 要求。模型任务单独保存。</td></tr>
-      <tr><th scope="row">调用、结果与播放关联</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 在公开事件和工具桥之间转发原生调用及结果。</td><td>Windows 维护 ID 映射和当前输入校验，分别记录结果接收、原生附着和设备实播。</td></tr>
+      <tr><th scope="row">网关位置与访问路径</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 与 GPU 引擎通常同机，默认通过回环地址访问工具桥。</td><td>Linux 网关承担协议适配；原生音频与工具／语音控制通过 <code>127.0.0.1:8000</code> / <code>:8700</code> 留在同一 GPU 主机，仅对外开放一个加密端口（如 <code>:9001</code>）。</td></tr>
+      <tr><th scope="row">ASR 与原话证据</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 提供用户转写，Thinker 经原生链路接收音频。</td><td>Linux 网关以可信的已完成转写绑定已提交输入和原生调用。<code>query_evidence_v1</code> 是项目 S2 要求。模型任务单独保存。</td></tr>
+      <tr><th scope="row">调用、结果与播放关联</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 在公开事件和工具桥之间转发原生调用及结果。</td><td>Linux 网关维护 ID 映射和当前输入校验，分别记录结果接收、原生附着和设备实播。</td></tr>
       <tr><th scope="row">业务权威与执行</th><td><span class="change-label change-mario">Mario 集成</span></td><td>外部应用处理命名函数或客户端委托。</td><td>Mario 提供脚本、会话状态、技能、车型知识检索、权限校验和操作回执。本地 mock 用于可控验收。</td></tr>
       <tr><th scope="row">BackOffice 模式</th><td><span class="change-label change-updated">调整／扩展</span></td><td>可选后台模型在网关内规划和调用工具。</td><td>保留 S1 关闭、S2 和 S1 开启三组对照。接入 Mario 的业务保持授权控制和唯一规划者。</td></tr>
-      <tr><th scope="row">最终播报</th><td><span class="change-label change-mario">Mario 集成</span></td><td>Tag 播报工具结果，上游 Realtime 文档列出 <code>response.say</code> 扩展。</td><td>Windows 按 Mario 核验结果选择自然复述、逐字播报或暂缓。逐字和打断能力按路线验收。</td></tr>
+      <tr><th scope="row">最终播报</th><td><span class="change-label change-mario">Mario 集成</span></td><td>Tag 播报工具结果，上游 Realtime 文档列出 <code>response.say</code> 扩展。</td><td>Linux 网关对普通事实使用自然复述；S1、S2 的 <code>EXACT_VERBATIM</code> 均直接用原生 <code>response.say</code> 与独立 <code>audio_generation</code> ID，并验收打断、消费范围和历史／KV 同步。</td></tr>
   </tbody>
 </table></div>
 <p class="sub"><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">上游 Live 网关与工具桥</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">上游 Tag 引擎</a></p>

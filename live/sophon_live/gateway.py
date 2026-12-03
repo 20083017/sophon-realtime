@@ -194,6 +194,11 @@ class LiveSession:
         self._query_calls = {}
         self._query_overflow = False
         self._asr_workers = set()
+        self.observation = getattr(args, "live_observation", None)
+        if self.observation is not None:
+            from .observation import Journal
+            if not isinstance(self.observation, Journal) or self.observation.fd is None:
+                raise ValueError("An open task-owned observation journal is required.")
 
     def _spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -261,7 +266,7 @@ class LiveSession:
         d["timer"] = asyncio.get_running_loop().call_later(DELEG_QUIET_S, lambda: self._spawn(self._flush_deleg(did)))
 
     # ------------------------------------------------------------- out
-    async def send(self, ev: dict) -> None:
+    async def send(self, ev: dict, *, _observation=None) -> None:
         ev.setdefault("event_id", "ev_" + uuid.uuid4().hex[:12])
         if self.query_evidence:
             evidence = ev.get("query_evidence") or (ev.get("delegation") or {}).get("query_evidence")
@@ -270,6 +275,12 @@ class LiveSession:
                 evidence.update(event_seq=self._query_seq, emitted_ns=time.monotonic_ns())
         try:
             await self.ws.send(json.dumps(ev, ensure_ascii=False))
+            if self.observation is not None and self.query_evidence:
+                if _observation is not None:
+                    await self.observation.record("public_text", self.id, event_id=ev["event_id"], **_observation)
+                elif ev["type"] == "session.commentary.appended":
+                    await self.observation.record("public_ack", self.id, event_id=ev["event_id"],
+                                                  client_event_id=ev.get("client_event_id"))
         except websockets.ConnectionClosed:
             self._diag.once("send", reason="send_failure", playback="unknown")
             self.closed = True
@@ -833,6 +844,13 @@ class LiveSession:
                     if self.query_evidence:
                         self._query_response = tuple(self._query_unbound)
                         self._query_unbound.clear()
+                    if self.observation is not None and self.query_evidence:
+                        # Immutable real-cut snapshot; ASR completion remains separate.
+                        import copy
+                        await self.observation.record("response_open", self.id, response_id=rid,
+                            sources=[copy.deepcopy(self._sources[sid]["source"]) for sid in self._query_response],
+                            input_horizon={"input_samples": self.input_samples, "input_frames": self.input_frames,
+                                           "asr_samples": self.asr_samples})
                     prev = self.last_text.rstrip()
                     lead = ("。" if self.lang == "zh" else ". ") if prev and prev[-1] not in "。！？.!?，,～…" else ""
                     self.resp[rid] = {"text": lead, "released": 0, "audio_s": 0.0, "played_s": 0.0, "start_ms": None, "done": False, "asr": task, "_native_rid": e.get("rid")}
@@ -851,11 +869,16 @@ class LiveSession:
                 rid = e.get("rid") or self.cur_rid
                 if rid in self.resp:
                     self.resp[rid]["done"] = True
+                    if self.observation is not None and self.query_evidence:
+                        await self.observation.record("native_done", self.id, response_id=rid,
+                            native_status=e.get("status") if e.get("status") in ("completed","cancelled","failed","incomplete") else "unknown")
                 if rid == self.cur_rid:
                     self.cur_rid = None
                 if self.query_evidence:
                     self._query_response = ()
             elif t == "cancel":
+                if self.observation is not None and self.query_evidence:
+                    await self.observation.record("cancel", self.id)
                 self._drop_playback("barge-in (engine)")
             elif t == "tool_call":
                 if e.get("name") != "delegate":
@@ -961,6 +984,8 @@ class LiveSession:
             if r["start_ms"] is None or r["released"] >= len(r["text"]):
                 if r["done"] and r["start_ms"] is not None and r["released"] >= len(r["text"]) and not self.play and self.play_buf.size == 0:
                     if r.get("_send_log") is not None: r["_send_log"].finish("completed")
+                    if self.observation is not None and self.query_evidence and not r.get("dropped"):
+                        await self.observation.record("local_drained", self.id, response_id=rid)
                     self.resp.pop(rid, None)
                 continue
             if r.get("asr") is not None and not r["asr"].done():
@@ -975,7 +1000,8 @@ class LiveSession:
             if upto > r["released"]:
                 chunk = r["text"][r["released"]:upto]; r["released"] = upto
                 for p in split_pieces(chunk):
-                    await self.send({"type": "session.output_transcript.delta", "delta": p, "start_ms": self.timeline_ms, "end_ms": self.timeline_ms + FRAME_MS})
+                    await self.send({"type": "session.output_transcript.delta", "delta": p, "start_ms": self.timeline_ms, "end_ms": self.timeline_ms + FRAME_MS},
+                                    _observation={"response_id": rid, "text_chars": len(p)})
                     if not self.closed and r.get("_send_log") is not None: r["_send_log"].chunk("text", count=len(p))
 
     async def _idle_feed(self) -> None:
@@ -1052,7 +1078,18 @@ def main() -> None:
     ap.add_argument("--bridge", default="http://127.0.0.1:8700")
     ap.add_argument("--asr", default=os.environ.get("SOPHON_LIVE_ASR", "Qwen/Qwen3-ASR-0.6B-hf"))
     ap.add_argument("--path", default="/v1/live/sessions")
+    ap.add_argument("--observation-config", help="Private task-owned metadata journal config (default OFF)")
     args = ap.parse_args()
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        args.live_observation = None
+        if args.observation_config:
+            from .observation import Config, Journal
+            args.live_observation = stack.enter_context(Journal(Config.from_file(args.observation_config)))
+        _main(args)
+
+
+def _main(args):
     mario_flag = os.environ.get("SOPHON_LIVE_MARIO", "0")
     if mario_flag not in ("0", "1"):
         raise ValueError("SOPHON_LIVE_MARIO must be 0 or 1.")

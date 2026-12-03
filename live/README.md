@@ -1063,3 +1063,312 @@ original IDs, one mock POST, EOF, exited processes and closed listeners. Set
 configs/logs/ready snapshots/results and `process-evidence.json`; otherwise they
 use temporary directories. These are explicitly **synthetic-upstream** runs,
 never actual deployed generation/ASR or remote activation evidence.
+
+## Passive local diagnostic evidence viewer
+
+Open `live/diagnostic_viewer.html` directly as a **local file** in installed
+Edge/Chrome; no server is needed. Explicitly select one or two authorized UTF-8
+JSON reports. This is separate from the active Live console: it neither connects
+to gateways nor invokes Mario, models, business actions, microphone or playback.
+It does not discover reports automatically. Do not import unrelated private data.
+
+Supported existing source contracts (not a new negotiated wire schema):
+
+- `sophon-model-diagnostic-v30`: S1 process summaries, including no-timeline cases.
+- `sophon-s2-model-diagnostic-v18`: S2 process summaries and `timeline`.
+- `sophon-dual-path-diagnostic-v1`: `transport_schema` on gateway results (alongside
+  the actual engine schema), or frontend `schema` with relayed `events`.
+  Gateway failures retaining only `transport_schema`/`transport_timeline` remain
+  readable with the missing engine schema explicit. Transport summaries without
+  a recorded protocol retain an **unknown** route, never a guessed one.
+
+The ordered handshake → input/query → public call/delegation → mock execution →
+result send/receipt → native attachment → answer observation → device playback
+chain separates **observed as reported**, **reported negative**, **missing**, and
+**conflicting/divergent** evidence. Stage buttons select supporting source events.
+Missing telemetry does not establish a stall or dropped event. The source's
+reported first-unverified boundary is separate from the viewer's source-local
+hint. Business and speech tracks stay independent. ACK, `completed-mock`, a fact
+transcript, received audio and cleanup do not qualify attachment or playback.
+
+“Current report alignment” shows supported source versions, missing fields,
+metadata type errors, source-shape deviations and unknown safe field names, never
+unknown values. Validation is bounded metadata inspection, not a full private
+payload validator. Malformed arrays/unsupported versions/contradictory routes are
+rejected visibly. “v21 integration evidence gaps” separately attributes missing
+input/turn commitment, native/public mapping, operation/revisions, output
+owner/generation and consumed playback ranges to the repository's Integration
+v21 §2–4 and Protocol v21 join/output/extension/acceptance sections. These are
+**candidate evidence requirements**, not an existing formal JSON schema, an
+implemented protocol extension, or an automatic upgrade of legacy reports.
+Historical blocked text in the targets is not a verdict on later v44/v44R runs.
+
+IDs, flags, counts and hashes remain source claims. Unknown native IDs, operation
+keys, revisions and generation are not substituted with public IDs or inferred
+from event order. Imports are never merged across files. Exact duplicate source
+entry serializations have visible counts; conflicting identity reuse remains
+visible. Original arrival indices and separate source clocks are retained.
+Intervals require successful-send and ACK endpoints with matching public
+identities, valid same-array elapsed seconds and matching clock metadata; real
+reports without these endpoints show “unavailable”. Frontend event times are
+relayed gateway-origin times, not the frontend report-duration clock. Comparison
+warns on missing/mismatched fixture/contract/model/backend/build/configuration;
+there is no cross-clock subtraction, fabricated percentile, factual-audio
+latency or route winner.
+
+Limits: at most **2 files**, **8 MiB each**, **4096 entries per known event array**,
+**8192 combined gateway entries**, **100 source rows per array/page**. Metadata
+IDs/labels are safe tokens up to 128 characters; oversized/unsafe identities are
+omitted, not truncated into colliding IDs. Schema issues show at most 100 items
+with an explicit remaining count. Raw ASR, proposals, arguments/results, audio,
+URLs and credentials are not displayed. No external assets, persistence,
+exports or page network APIs exist; CSP denies connections/media/objects/forms/
+base changes. Clear releases prior data/DOM/input; new selections fence and abort
+superseded FileReaders. File selection remains the user's authorization boundary.
+
+### Focused Windows offline checks (no packages or browser installation)
+
+Use the **exact windows-test** interpreter from the private registration; do not
+replace installed control Python 3.14. The harness uses one installed isolated
+headless Edge/Chrome batch, normal sandbox, task-owned fresh profile, background
+network suppression and page-request interception. Only the test driver's
+loopback DevTools transport listens; the viewer has no listener or transport.
+Unexpected page requests, policy violations and uncaught errors fail the check.
+The browser has a 50-second watchdog (below 60 seconds/invocation). The focused
+run is bounded below five minutes. All generated artifacts must stay under the
+local `Sophon/diagnostic-viewer` root; linked escapes are rejected. Temporary
+browser profiles and the real junction-escape fixture are removed by the tests.
+Set `DIAGNOSTIC_VIEWER_BROWSER` only to an already installed Edge/Chrome executable
+if default discovery is unsuitable. No Node, Playwright, downloads or live proof.
+
+From PowerShell, with `$repo` set to the checkout's absolute path:
+
+```powershell
+$binding = Get-Content "$env:LOCALAPPDATA/Sophon/python-test-session.json" -Raw | ConvertFrom-Json
+$testPython = $binding.venv_python
+$run = Join-Path $env:LOCALAPPDATA ("Sophon/diagnostic-viewer/manual-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run | Out-Null
+$names = 'TEMP','TMP','TMPDIR','PYTHONDONTWRITEBYTECODE','PYTHONPYCACHEPREFIX','DIAGNOSTIC_VIEWER_ARTIFACT_ROOT'
+$saved = @{}
+foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+try {
+    $env:TEMP = $run; $env:TMP = $run; $env:TMPDIR = $run
+    $env:PYTHONDONTWRITEBYTECODE = '1'
+    $env:PYTHONPYCACHEPREFIX = Join-Path $run 'pycache'
+    $env:DIAGNOSTIC_VIEWER_ARTIFACT_ROOT = $run
+    & $testPython -B -c 'import sys,platform; print(sys.executable, sys.version, platform.platform())' 2>&1 |
+        Tee-Object -FilePath "$run/validation.log" -Append
+    & $testPython -m unittest discover -s "$repo/live/tests" -p test_diagnostic_viewer.py -v 2>&1 |
+        Tee-Object -FilePath "$run/validation.log" -Append
+    $testExit = $LASTEXITCODE
+    & $testPython -X "pycache_prefix=$run/pycache" -m py_compile "$repo/live/tests/test_diagnostic_viewer.py" 2>&1 |
+        Tee-Object -FilePath "$run/validation.log" -Append
+    $compileExit = $LASTEXITCODE
+    "unittest exit=$testExit; py_compile exit=$compileExit" | Add-Content "$run/validation.log"
+    if ($testExit -ne 0 -or $compileExit -ne 0) { throw 'Diagnostic viewer acceptance failed; inspect the task log.' }
+} finally {
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+}
+```
+
+The tests exercise the actual page's FileReader/parser/rendering with authored
+metadata-only browser File objects, not private reports or mocked viewer logic.
+Windows browser/unit/syntax success is **not** deployment activation, model
+performance, native attachment, device playback or T0/T1/T2 qualification.
+
+## v46 private two-input / closed mock diagnostic (new producer)
+
+`mario_multiturn_process.py` is separate from the pinned one-shot S1/S2 runners.
+It accepts **hello then get_car as distinct inputs in one WebSocket**, not a
+concatenated file or two one-shot sessions. Import, default invocation, `--help`,
+and `--config CONFIG` are offline. No provider/model is imported or loaded, no
+packages/services are installed or started, and there is no business network.
+Existing one-shot fixtures, admission defaults and display sections are unchanged.
+
+The shared `sophon_live.mario_mock.MockMario` owns only fictional
+`MOCK_GREETING -> MOCK_VEHICLE_QUERY` state. A valid second-input proposal drives
+one internal silent V2 `script_jump`, parsed by the existing strict validator,
+then atomically stores one revision/application receipt. Only one labelled
+**terminal mock response** occupies the original public result slot; the jump
+is never sent as a provisional terminal. Identical scoped operations reuse the
+receipt; conflicts, wrong session/turn/revision, additional operations and
+unauthorized/noop jumps reject. Equal words in a new utterance are not a duplicate.
+The CLI reserves its report before connection and writes the stored operation
+receipt after owned cleanup even when cancellation propagates; this is not
+crash-durable business storage. Receipt, result delivery,
+answer observation, native commitment and physical playback remain separate.
+
+### Private audio and configuration contract
+
+Use the parent-owned `prepare_multiturn_audio.py` converter for the selected
+private originals; this runner does not decode M4A, synthesize provenance, or
+mark user recordings nonsensitive. Manifest schema is
+`sophon-multiturn-audio-v1`, origin `user-provided-private`, with resolved absolute
+`artifact_root` and exactly ordered `hello/greeting`, `get_car/vehicle-query`
+turns. Each turn has only `turn_id`, `role`, `source`, `wav`, `audio`; `source`
+has basename `name`, `sha256`, `file_bytes`; `audio` must exactly equal the
+existing `replay.load_wav` information including both file/PCM hashes and types.
+Both WAVs must be distinct, contained mono24k PCM16 artifacts, each at most15s.
+The hash-pinned converter manifest supplies original-media provenance; the runner
+verifies derived WAV bytes, not a new receipt for unopened original M4As.
+
+Private runner JSON uses schema `sophon-mario-multiturn-config-v1`. Required
+fields are `protocol` (`s1` or `s2`), `ws_url`, `artifact_root`, `audio_manifest`,
+`audio_manifest_sha256`, `deployment_binding`, `deployment_binding_sha256`.
+Optional bounded values/defaults are `session_s=120`, `first_wait_s=30`,
+`tail_s=5` (0..10 in100ms steps), `post_wait_s=40`. Unknown fields reject;
+configuration/manifest/binding JSON is capped at64KiB, duplicate/nonfinite JSON
+rejects. Private artifacts stay outside checkout, beneath the configured root;
+linked paths/junctions and escapes reject. Binding role must be
+`sophon-deployment` and its selected `realtime_ws_url`/`live_ws_url` must exactly
+match `ws_url`. Only credential-free literal loopback `ws` URLs with an explicit
+port and the selected protocol path are accepted. No TLS bypass, proxy,
+redirect/fallback host, real Mario/Qwen endpoint or retry is supported. These
+URLs are Linux-server-local, not Windows deployment addresses.
+
+Explicit execution is `mario_multiturn_process.py --config CONFIG --run --report
+NEW_PRIVATE_REPORT`. CLI execution requires Linux, and the operator owns claims
+and gateway startup before any actual connection; selecting a config is not
+budget authority. Reports are exclusive-create, contained and metadata-only
+(schema `sophon-mario-multiturn-v1`, producer_version2). They contain hashes,
+ranges, counts and fixed status codes, never raw recordings/ASR/tasks/answers.
+They are **not** an existing diagnostic-viewer schema. Overall session timeout
+is at most120s, with bounded sender/receiver cancellation and socket cleanup;
+there are no reconnects or extra capability probes.
+
+### Implemented S1 / opt-in internal S2 observation boundary
+
+S1 retains its public transcription/tool config, immutable per-input VAD items,
+response IDs and exact echoed continuation metadata. It waits for greeting ASR,
+observed text and `response.done` before the second input. This conservative
+serialized-input-window association is not native semantic commitment.
+
+S2 public events are **unchanged**: output transcript is still only
+`type/delta/start_ms/end_ms/event_id`; no response/source/capability fields or
+public `response.done` were added. Instead, the actual `LiveSession` producer
+optionally writes a task-private metadata journal. It records the real local
+response owner and immutable source snapshot at the existing input cut, native
+`done` (including observed status), successfully sent public text event IDs and
+character counts, exact public ACK IDs, and local output drain at the existing
+response retirement point. Failed sends are not text observations. No raw text,
+audio, histories, delegated tasks or result payloads enter this journal.
+
+The runner joins journal session/public-event IDs to the events it actually
+received, and source IDs/full metadata to completed `QueryEvidence` observations.
+It does not select latest ASR or infer ownership from output timestamps. Greeting
+ASR/text plus native-done and local-drained witnesses are required before sending
+get_car on the **same** WS. Greeting text cannot enter the business query. Delayed
+empty sources are accepted only within exact owned generated-zero tail ranges;
+a cut may include the previous zero tail as a prefix of the next input, but
+never previous user-media samples. New text after admission still fences.
+
+A genuine second-input delegation selects the shared mock once. Earlier output
+must drain before its one labelled terminal is sent through the original
+`delegation_id`. The exact `client_event_id` ACK and its public-event journal
+witness are required, then a **different, post-ACK opened local response** and its
+actual sent/received text are observed separately. This is a conservative
+serialized **post-ACK observation, not native result attachment**. Native done,
+local drain, source snapshot, ACK and physical playback are distinct; none is a
+semantic-commit attestation. Cancellation, unknown/late/conflicting identities,
+known noncompleted native status or missing/partial/corrupt evidence fail closed.
+
+### Private journal configuration and operator startup
+
+No flag means OFF: the gateway creates no journal/file/network effect for this
+feature, and existing one-shot behavior is unchanged. The server owner supplies
+`--observation-config OBS_CONFIG` to the **already authorized task-owned gateway
+launcher**. Before any ASR/model startup, it validates this explicit private JSON
+and exclusively creates the journal/header. No startup script was changed.
+
+The observation config has exactly four keys:
+
+```json
+{
+  "schema": "sophon-live-observation-config-v1",
+  "artifact_root": "<resolved selected artifact root>",
+  "journal_path": "<new absolute task-owned path beneath that root>",
+  "task_id": "<unique bounded task identifier>"
+}
+```
+
+Keep this config itself inside that root for the runner. Add only these two S2
+runner config fields: `observation_config` (the absolute config path) and
+`observation_config_sha256` (SHA256 of its exact bytes). Its artifact root must
+exactly match the runner's selected root. Both processes must see the same
+private local filesystem. The parent/operator supplies real paths, endpoint,
+claims and launch arguments; these examples grant no service/model authority.
+
+Startup order: create the contained private config; add the flag to the one
+approved gateway launch; after its normal readiness, prepare/offline-validate the
+pinned S2 runner config; then use its existing `--run --report NEW_REPORT` command
+once within the approved budget. The journal permits one query-evidence Live
+session. Realtime/S1 traffic does not consume it, so a sequential S1 then S2 can
+share that authorized gateway. A new reader requires the **header only**, before
+the S2 socket opens; stale journals cannot be reused, truncated or auto-reset.
+
+Schema/producer are `sophon-live-observation-v1` / `sophon_live.gateway` version1;
+runner report producer_version is2. Limits:8MiB total,4096 rows including header,
+32KiB per row; config<=4KiB. Canonical absolute nonlinked paths, containment,
+regular files, single links, stable file identity and append-only bytes (including
+partial tails) are checked. Exclusive creation never overwrites an existing file.
+Partial final rows stay pending, never become a turn boundary. Capacity exhaustion
+fails rather than truncating evidence. I/O workers are joined on cancellation;
+the gateway process owns the journal lifetime and the runner owns bounded polling.
+The journal is not a crash-durable business transaction log.
+
+S2 without a fresh usable pinned witness writes a `supported-gap` report, exits2
+and opens **zero connections** (`s2-required-internal-witness-unavailable`). Offline
+`--config` reports `runtime_supported=false` when that witness is unavailable;
+it does not probe/start a service. No extra endpoint or capability probe exists.
+
+The diagnostic remains conservative: unsupported source cuts/orderings, additional
+nonempty sources, reused response IDs, dropped output, or missing text/done/drain
+stay failures/pending, not synthesized finality. The existing eight-source query
+limit remains. Native model/session acceptance and private-audio behavior require
+the parent's selected-Linux/native checks; local fake WS success is not activation,
+model quality, native attachment, factual audio or playback evidence.
+
+### Focused preliminary and selected Linux checks
+
+Use the exact selected Python3.12 test executable, not control Python3.14 or
+plain PATH Python. Tests author independent synthetic media/interface packets;
+they do not claim to reproduce the private user recordings. After the server owner selects a contained task cwd and routes HOME/temp/cache
+outputs into task storage, the minimal offline commands are:
+
+```sh
+"$TEST_PYTHON" -I -B - "$SOURCE_ROOT" <<'PYTEST'
+import sys, unittest
+sys.path.insert(0, sys.argv[1])  # Exact trusted uploaded source root only.
+suite = unittest.defaultTestLoader.loadTestsFromNames([
+    'live.tests.test_mario_mock', 'live.tests.test_mario_multiturn_process',
+    'live.tests.test_live_observation', 'live.tests.test_mario_multiturn_observation',
+    'live.tests.test_live_query_contract'])
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+raise SystemExit(not result.wasSuccessful())
+PYTEST
+"$TEST_PYTHON" -I -X "pycache_prefix=$TASK_ARTIFACT_ROOT/pycache" -m py_compile \
+  "$SOURCE_ROOT/live/mario_multiturn_process.py" \
+  "$SOURCE_ROOT/live/sophon_live/mario_mock.py" \
+  "$SOURCE_ROOT/live/tests/test_mario_mock.py" \
+  "$SOURCE_ROOT/live/tests/test_mario_multiturn_process.py" \n  "$SOURCE_ROOT/live/sophon_live/gateway.py" \n  "$SOURCE_ROOT/live/sophon_live/observation.py" \n  "$SOURCE_ROOT/live/tests/test_live_observation.py" \n  "$SOURCE_ROOT/live/tests/test_mario_multiturn_observation.py"
+"$TEST_PYTHON" -I -B "$SOURCE_ROOT/live/mario_multiturn_process.py" --help
+"$TEST_PYTHON" -I -B "$SOURCE_ROOT/live/mario_multiturn_process.py"
+```
+
+For Linux, the server owner resolves exact executables/roots from private
+bindings and verifies containment before these commands. The isolated test
+loader adds **only the trusted source root**; no installed environment is changed. Windows fake-peer/unit/
+syntax success is supplementary only. Selected Linux checks and actual native
+S1/S2 sessions, source activation, private-audio ASR content, native attachment,
+semantic finality and playback remain unverified by this implementation.
+
+Programmatic ownership is explicit: `Config.from_file(path).prepare()` performs
+bounded synchronous pin/manifest/WAV validation and returns `PreparedRun`.
+`await run(prepared, event_observer=...)` owns only the bounded async transport
+and its tasks, checking in-memory PCM/budget bounds before opening. The observer
+receives safe stage metadata (`ready`, `event`, `mock-applied`, `closed`); the
+closed snapshot contains metadata-only outcome/receipt fields. Synchronous
+`execute(config, report_path, event_observer=...)` reserves the report, prepares
+input outside the event loop, owns `asyncio.run`, then persists the closed
+snapshot even when cancellation propagates. It is not callable from an already
+running event loop; async callers use `run` and own their persistence boundary.
