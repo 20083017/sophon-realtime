@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A source walkthrough of Sophon-Realtime 32B-Tag checkpoint loading, runtime inference and model provenance.">
+<title>Sophon-Realtime · 32B-Tag checkpoint and pipeline</title>
+<style>
+:root{color-scheme:light;--ink:#1a303c;--muted:#445e68;--paper:#f7f8f4;--white:#fff;--accent:#08695f;--accent-dark:#06534b;--navy:#112e38;--line:#c7d6d4;--wash:#e9f4f0;--warm:#f8efda;--warm-ink:#603d09;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.62 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent-dark);text-underline-offset:.19em}a:focus-visible,summary:focus-visible{outline:3px solid #a76711;outline-offset:4px}a.skip{position:absolute;top:12px;left:12px;transform:translateY(-150%);padding:8px 12px;background:white;z-index:5}a.skip:focus{transform:none}
+.wrap{width:min(1180px,calc(100% - 48px));margin-inline:auto}.hero{background:var(--navy);color:#f2faf6;border-bottom:5px solid #30877a;padding:50px 0 43px}.hero .meta{color:#b4dbd0;margin:0 0 11px}h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.13;letter-spacing:-.025em}h1{font-size:clamp(2.5rem,5.7vw,4.9rem);margin:0;max-width:950px}h2{font-size:clamp(1.8rem,3vw,2.65rem);margin:0 0 14px}h3{font-size:1.1rem;line-height:1.35;margin:23px 0 9px}p{margin:0 0 13px}.hero .lead{max-width:73ch;color:#e0efed;margin:16px 0 0;font-size:1.08rem}.layout{display:grid;grid-template-columns:185px minmax(0,1fr);gap:38px;align-items:start;padding-block:30px 55px}.toc{position:sticky;top:24px;border-left:2px solid var(--line);padding-left:13px}.toc p{font-weight:700;margin:0 0 7px}.toc a{display:block;padding:5px 2px;font-size:.91rem}.toc a:hover{background:var(--wash)}
+main{min-width:0}section{padding:27px 0 21px;border-bottom:1px solid var(--line);scroll-margin-top:10px}section:first-child{padding-top:0}section:last-child{border:0}.answer{background:var(--white);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:9px;padding:17px 19px;margin:0 0 13px}.answer p:last-child,.note p:last-child,.step p:last-child{margin-bottom:0}.note{border-radius:8px;background:var(--warm);color:var(--warm-ink);padding:13px 16px;margin:14px 0}.status{display:inline-block;background:var(--wash);color:var(--accent-dark);font-weight:650;padding:2px 8px;border-radius:4px;white-space:nowrap}.status.pending{background:var(--warm);color:var(--warm-ink)}
+.refs,figcaption,.small{font-size:.87rem;color:var(--muted)}.refs{margin:10px 0 0}.refs a{margin-right:10px;display:inline-block}.compact{margin:0;padding-left:22px}.compact li{padding:0 0 7px}.scroll{overflow:auto;border:1px solid var(--line);border-radius:8px;margin:13px 0}.scroll:focus-visible{outline:3px solid #a76711;outline-offset:2px}table{border-collapse:collapse;text-align:left;width:100%;background:var(--white);min-width:640px;font-size:.93rem;line-height:1.52}caption{text-align:left;padding:10px 13px;font-weight:700;background:var(--white)}th,td{padding:10px 13px;vertical-align:top;border-bottom:1px solid var(--line)}thead th{background:#e8f1ef;color:#153f41}tbody th{font-weight:650}tbody tr:last-child>*{border-bottom:0}tbody tr:nth-child(even){background:#f7faf9}
+code,pre{font-family:var(--mono)}code{font-size:.88em;overflow-wrap:anywhere}p code,td code,th code,li code{background:#e8efee;border-radius:3px;padding:1px 4px}pre{padding:14px 16px;margin:12px 0;background:#17333c;border-radius:8px;color:#eef9f5;overflow:auto;font-size:.86rem;line-height:1.6;tab-size:4}pre code{font-size:inherit;overflow-wrap:normal}details{margin:13px 0;background:var(--white);border:1px solid var(--line);border-radius:8px;padding:11px 14px}summary{cursor:pointer;color:var(--accent-dark);font-weight:700}details[open] summary{margin-bottom:8px}
+figure{margin:14px 0 16px}.flow-frame{border:1px solid var(--line);border-radius:10px;padding:15px;background:var(--white)}.flow{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr);gap:8px;align-items:stretch}.flow .node{padding:11px 13px;background:var(--wash);border-radius:6px;border:1px solid #bed7d0}.node strong{display:block;line-height:1.25;margin-bottom:5px;color:#164941}.node span{display:block;color:var(--muted);font-size:.89rem;line-height:1.45}.arrow{text-align:center;align-self:center;font-weight:750;color:var(--accent)}.down{display:block;text-align:center;font-weight:750;color:var(--accent);padding:5px;line-height:1}.flow-note{text-align:center;font-size:.89rem;color:var(--muted);margin:8px 0 0}.gateway-line{background:#edf2f6;border:1px solid #c9d6df;border-radius:6px;text-align:center;padding:8px 10px;font-size:.9rem}.flow-frame figcaption{padding-top:8px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.step{margin:0;padding:13px 14px;background:var(--white);border:1px solid var(--line);border-radius:7px}.step h3{margin:0 0 6px}.step p{font-size:.93rem}.trace-list{counter-reset:trace;list-style:none;margin:12px 0;padding:0}.trace-list li{position:relative;margin:0 0 8px;padding:8px 10px 8px 43px;background:var(--white);border:1px solid var(--line);border-radius:6px}.trace-list li::before{counter-increment:trace;content:counter(trace);position:absolute;left:10px;top:9px;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--wash);color:var(--accent-dark);font-weight:700;font-size:.83rem}
+@media(max-width:800px){.layout{grid-template-columns:1fr;gap:18px;padding-top:20px}.toc{position:static;display:flex;flex-wrap:wrap;gap:1px 15px}.toc p{flex-basis:100%;margin:0}.toc a{padding:2px}.hero{padding:34px 0}.wrap{width:calc(100% - 34px)}}
+@media(max-width:510px){.steps,.flow{grid-template-columns:1fr}.arrow{transform:rotate(90deg);line-height:1}.flow{gap:4px}.flow-frame{padding:10px}.hero .lead{font-size:1rem}}
+@media print{.toc,.skip{display:none}.layout{display:block}.wrap{width:100%}.hero{padding:15px 0;background:white;color:var(--ink)}.hero .lead,.hero .meta{color:var(--muted)}h1{font-size:34px}.scroll{overflow:visible}table{min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2f2;color:var(--ink)}figure,.answer,tr{break-inside:avoid}*{print-color-adjust:exact}}
+
+.flow-marker{padding:5px 0;text-align:center;font-size:.84rem;font-weight:650;color:var(--accent-dark)}
+.flow-marker span{margin-inline-start:16px}
+.flow-branch{margin-top:11px;border-left:3px solid #61a598;padding:8px 11px;background:#f2f7f5;font-size:.91rem}
+.step h4{margin:0 0 6px;color:#164941;line-height:1.35;font-size:1rem}
+#request h3{border-top:1px solid var(--line);padding-top:15px;margin-top:24px}
+#request-jump{display:flex;flex-wrap:wrap;gap:5px 17px;margin-top:4px;margin-bottom:15px}
+:lang(zh-CN) body{font-family:"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+:lang(zh-CN) h1,:lang(zh-CN) h2{font-family:"Noto Serif CJK SC","Songti SC","SimSun",Georgia,serif}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to guide</a>
+<header class="hero">
+  <div class="wrap">
+    <p class="meta">Engineering guide · 32B-Tag · Updated 4 December 2026</p>
+    <h1>Sophon-Realtime 32B-Tag checkpoint and pipeline</h1>
+    <p class="lead">How vLLM-Omni loads the 32B-Tag model. Follow the bundle from files and tensor headers through the Thinker, Talker and waveform decoder.</p>
+  </div>
+</header>
+<div class="wrap layout">
+  <nav class="toc" aria-label="Guide contents">
+    <p>Contents</p>
+    <a href="#answer">Which model is it?</a>
+    <a href="#bundle">Bundle and file formats</a>
+    <a href="#topology">Gateway and engine</a>
+    <a href="#startup">Startup and loading</a>
+    <a href="#files">Checkpoint files</a>
+    <a href="#loaders">Inside the model loaders</a>
+    <a href="#request">Full 32B-Tag pipeline</a>
+    <a href="#training">Fine-tuning and serving</a>
+    <a href="#verify">Verify the running model</a>
+    <a href="#sources">Source references</a>
+  </nav>
+  <main id="main">
+    <section id="answer">
+      <h2>Which model is it?</h2>
+      <div class="answer">
+        <p><strong>The stock 32B-Tag release already contains trained weights.</strong> Its Thinker is Adventists AI’s DuplexJev-32B-Para v1.5 with the sound-tag-writing LoRA merged into the released FP8 checkpoint. The bundle also contains the Tag-TTS speech models and voice-conditioning assets. vLLM-Omni loads these artifacts and runs inference.</p>
+        <p><strong>Our own Mario-trained checkpoint is unverified.</strong> The Sophon × Mario v21 plan records the historical public-engine connection and leaves the actual loaded checkpoint unresolved. It treats a T2 reply LoRA as conditional work. The available evidence gives us no training export tied to that serving process.</p>
+      </div>
+      <p>A locally hosted public release is still the upstream trained model. For an internal fine-tune, the evidence chain is <strong>our training run → our export → active engine path and loaded revision or hashes → reply request using those weights</strong>.</p>
+      <p class="refs"><a href="#src-hf-tag">32B-Tag model card</a> <a href="#src-base">DuplexJev model card</a> <a href="#src-project">Sophon × Mario v21 project records</a></p>
+    </section>
+    <section id="bundle">
+      <h2>One bundle, several trained components</h2>
+      <p>The 32B-Tag serving checkpoint is a directory. It contains the weights that understand speech and write replies, the weights that synthesize speech, and the data and configuration that connect them. The <strong>three stages are units of execution</strong>. Stage 0 contains an audio encoder, an audio-to-language projector and a language model, with a vision tower in this release. Stage 2 contains two trained models, Flow and HiFT.</p>
+      <div class="steps">
+        <article class="step"><h3>Thinker</h3><p>The Qwen3-ASR encoder extracts acoustic features. The projector turns encoder outputs into embeddings the language backbone can use. The DuplexJev language backbone generates reply text, sound tags and turn-check answers. The vision tower handles optional image input.</p></article>
+        <article class="step"><h3>Talker</h3><p>The trained CosyVoice3 speech language model turns text and sound tags into discrete speech tokens. A speech embedding table and an output decoder are part of this model.</p></article>
+        <article class="step"><h3>Flow and HiFT</h3><p>Flow converts speech tokens and voice conditioning into mel features. HiFT converts those acoustic features into waveform samples. vLLM-Omni runs both in the Code2wav stage.</p></article>
+        <article class="step"><h3>Voice conditioning</h3><p>A predefined voice file carries reference speech tokens, mel features and a speaker embedding. The speech models use those tensors as conditioning for a request. A reference waveform can be converted to the same representation by the voice frontend.</p></article>
+      </div>
+      <figure>
+        <pre><code>32B-Tag bundle/
+  config.json                             pipeline identifier
+  thinker/
+    config.json, tokenizer.json, chat_template.jinja
+    model.safetensors.index.json          tensor name → file
+    model-v15-00001-of-00016.safetensors   main weight shards
+    …
+    model-v15-00016-of-00016.safetensors
+    visual.safetensors                    indexed vision weights
+    audio/
+      config.json, preprocessor_config.json
+      model.safetensors                    explicitly loaded audio weights
+  talker/
+    config.json                            CosyVoice3 config identifier
+    CosyVoice-BlankEN/                    Qwen2 config and tokenizer assets
+    llm.pt                                speech language-model weights
+    flow.pt, hift.pt                       acoustic model and vocoder weights
+    flow.decoder.estimator.fp32.onnx       optional inference graph
+    speech_tokenizer_v3.onnx, campplus.onnx reference-voice frontend
+  voices/
+    vivian_zh.pt, vivian_zh.wav, …          speaker conditioning or reference audio</code></pre>
+        <figcaption>Selected files from the public Hugging Face revision <code>5b0a4d19</code>. The omitted files include supporting tokenizer and processor data.</figcaption>
+      </figure>
+      <div class="scroll" tabindex="0" role="region" aria-label="Checkpoint format reference">
+        <table>
+          <thead><tr><th scope="col">Format</th><th scope="col">What it describes or stores</th><th scope="col">How the engine uses it</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">JSON and Jinja</th><td>Architecture and layer settings, tokenizer vocabulary, sampling or preprocessing settings, and prompt formatting.</td><td>Resolve an implementation, build the modules and turn request data into the expected input. The index JSON identifies which file holds a named tensor.</td></tr>
+            <tr><th scope="row"><code>.safetensors</code></th><td>An 8-byte little-endian header length, a JSON header with tensor names, dtypes, shapes and byte ranges, then tensor data.</td><td>Read named tensors from the selected files and hand them to the model’s weight-loading code. The actual dtype is available in the tensor’s header.</td></tr>
+            <tr><th scope="row"><code>.pt</code></th><td>The inspected speech files are PyTorch ZIP archives with serialized state and tensor storage. A voice <code>.pt</code> has its own conditioning dictionary.</td><td>Code opens a specific filename and places matching entries into that module. The same extension can hold model weights or per-voice conditioning.</td></tr>
+            <tr><th scope="row"><code>.onnx</code> and <code>.wav</code></th><td>ONNX files package executable model graphs and associated parameters. WAV files contain reference audio samples.</td><td>The voice frontend uses its tokenizer and speaker-embedding graphs to derive conditioning. The optional TensorRT path uses a separate flow-estimator graph. The voice WAV is input to the frontend.</td></tr>
+            <tr><th scope="row">Deploy YAML</th><td>Stage policies such as GPU placement, limits, streaming mode and connector settings.</td><td>Starts and coordinates the stages defined by the registered Sophon pipeline.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="refs"><a href="#src-hf-tag">Pinned bundle and index</a> <a href="#src-formats">Safetensors and PyTorch format references</a> <a href="#src-formats-code">Voice frontend and CosyVoice3 configuration</a></p>
+    </section>
+    <section id="topology">
+      <h2>Where the weights live</h2>
+      <figure class="flow-frame">
+        <div class="gateway-line"><strong>Client → Live gateway → <code>VllmOmniAdapter</code></strong><br>Audio and session events over WebSocket · optional tool traffic over the HTTP bridge</div>
+        <span class="down" aria-hidden="true">↓</span>
+        <div class="flow" aria-label="Native engine inference stages from left to right">
+          <div class="node"><strong>Stage 0 · Thinker</strong><span><code>thinker/</code></span><span>Hears speech and writes reply text</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>Stage 1 · Talker</strong><span><code>talker/llm.pt</code></span><span>Turns streamed text into speech tokens</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>Stage 2 · Code2wav</strong><span><code>talker/flow.pt</code> + <code>hift.pt</code></span><span>Turns speech tokens into audio chunks</span></div>
+        </div>
+        <p class="flow-note">Native Tag engine · vLLM-Omni stages on one GPU in the reference preset</p>
+        <figcaption>Stage 0 can also stream text. Stage 2 audio returns over the native connection and is forwarded to the client by the gateway.</figcaption>
+      </figure>
+      <p><code>VllmOmniAdapter</code> opens a connection to the engine, sends session parameters and audio, and receives response events. The Live gateway’s reference engine is <code>ws://127.0.0.1:8000/v1/realtime</code>, with the tool bridge at <code>http://127.0.0.1:8700</code>. The gateway or Windows relay can live on another host. The engine process is where the checkpoint path must be verified.</p>
+      <p>The engine’s Python plugin registers model classes and defines the stage wiring. Its checkpoint is a separate set of weight, configuration, tokenizer and voice files. Mario owns application logic and provides tool results through the integration path.</p>
+      <p class="refs"><a href="#src-live">Live adapter and endpoint defaults</a> <a href="#src-tag-code">Tag pipeline and registration</a></p>
+    </section>
+    <section id="startup">
+      <h2>How vLLM-Omni opens a checkpoint</h2>
+      <div class="steps">
+        <article class="step"><h3>1. Select the model directory</h3><p><code>tag/install.sh</code> installs the runtime and plugin, and by default fetches the 32B-Tag bundle from ModelScope into <code>tag/model</code> when the root config is absent. <code>MODEL_REPO</code> changes the download source. <code>MODEL_DIR</code> selects a local directory at launch.</p></article>
+        <article class="step"><h3>2. Select and render the deploy preset</h3><p><code>tag/start.sh</code> chooses the preset from the model config or <code>CONFIG</code>, writes <code>logs/deploy_$PORT.yaml</code>, and passes the model directory and YAML to <code>vllm serve --omni</code>. Startup output goes to <code>logs/server_$PORT.log</code>.</p></article>
+        <article class="step"><h3>3. Match the root config to the plugin</h3><p>The root <code>config.json</code> advertises <code>sophon_realtime</code> and <code>SophonRealtimeForConditionalGeneration</code>. The Tag plugin registers the pipeline, DuplexJev Thinker implementations and <code>SophonTagTalker</code>. Each stage selects its own architecture, model subdirectory and tokenizer.</p></article>
+        <article class="step"><h3>4. Start workers and load weights</h3><p>vLLM-Omni resolves the stage paths beneath the local directory or Hub snapshot. The Thinker uses the stage config and safetensors weights. The Talker and Code2wav loaders open their respective PyTorch files. The launch script checks <code>/health</code> and waits for configured warm-up.</p></article>
+      </div>
+      <pre><code># Core launch arguments for the Tag path (abridged)
+vllm serve "$MODEL_DIR" --omni --port "$PORT" --trust-remote-code \
+  --deploy-config "logs/deploy_$PORT.yaml"</code></pre>
+      <p>The pipeline fixes the stage graph and model/tokenizer paths. The deploy YAML supplies runtime settings such as device placement, chunk streaming, prefix caching, and per-stage memory settings. The 32B reference puts all three stages on GPU 0 and uses an <code>8192</code> Thinker model-length setting. A deployed host can use a different effective YAML.</p>
+      <p class="small">The earlier study guide reviewed Sophon commit <code>e187202</code> (Tag plugin 1.6.2 and <code>duplexjev-vllm</code> 0.3.0). The upstream snapshot reviewed here is <code>2eddefb</code> (Tag plugin 1.6.3 and <code>duplexjev-vllm</code> 0.4.0). Both install scripts pin <code>vllm</code> and <code>vllm-omni</code> to 0.30.0. The Tag launcher and stage mapping agree across these two revisions.</p>
+      <p class="refs"><a href="#src-tag-code">Installer, launcher, preset and plugin</a> <a href="#src-omni">vLLM-Omni stage resolution</a> <a href="#src-project">Earlier study guide</a></p>
+    </section>
+    <section id="files">
+      <h2>What each file contributes</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Model file reference">
+        <table>
+          <thead><tr><th scope="col">Checkpoint path</th><th scope="col">Who uses it</th><th scope="col">What it contributes</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>config.json</code></th><td>vLLM-Omni and Tag plugin</td><td>Pipeline identity, directory layout and package defaults.</td></tr>
+            <tr><th scope="row"><code>thinker/config.json</code>, tokenizer, processor and <code>chat_template.jinja</code></th><td>Stage 0 and the duplex plugin</td><td>Model class, quantization, text/audio input processing and conversation formatting. The inspected release advertises <code>DuplexJevVisionForConditionalGeneration</code>.</td></tr>
+            <tr><th scope="row"><code>thinker/model.safetensors.index.json</code> and the named shards</th><td>Stage 0</td><td>The index maps a tensor name to the file that holds it. The inspected HF release lists 16 numbered shards plus an indexed <code>visual.safetensors</code> file. The map includes language-model, audio-tower and projector tensors.</td></tr>
+            <tr><th scope="row"><code>thinker/audio/config.json</code> and <code>thinker/audio/model.safetensors</code></th><td>Stage 0 · vision-capable DuplexJev loader</td><td>The inspected <code>duplexjev-vllm</code> 0.4.0 implementation creates the audio tower and projector, calls the parent Qwen3-VL weight loader, then explicitly loads this audio file into their parameters. This file matters even though the main index also lists audio tensor names.</td></tr>
+            <tr><th scope="row"><code>talker/config.json</code>, <code>talker/CosyVoice-BlankEN/</code>, <code>talker/llm.pt</code></th><td>Stage 1 · <code>SophonTagTalker</code></td><td>CosyVoice3 configuration and tokenizer assets. The native loader opens <code>llm.pt</code> and maps its transformer, speech-embedding and speech-decoder weights into the Talker implementation.</td></tr>
+            <tr><th scope="row"><code>talker/flow.pt</code>, <code>talker/hift.pt</code></th><td>Stage 2 · CosyVoice3 Code2wav</td><td>The flow model generates acoustic features from speech tokens and voice conditioning. The HiFT vocoder renders the waveform. The launch preset can use a supplied ONNX flow estimator with TensorRT.</td></tr>
+            <tr><th scope="row"><code>voices/</code></th><td>Tag speech path</td><td>Voice conditioning, including prompt speech tokens, features and speaker embeddings. Voice selection can change the delivery while the Thinker continues to use the same weights.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Why the Thinker config says BF16 and FP8.</strong> The inspected release lists <code>dtype: bfloat16</code> alongside a <code>compressed-tensors</code> configuration. That configuration declares 8-bit floating-point weights for targeted linear layers and dynamic 8-bit activations, with exceptions for the vision and audio towers, projector and output head. Record the effective weight quantization, compute dtype and KV-cache dtype separately.</p>
+      <p><strong>Training lineage.</strong> The DuplexJev card traces the language backbone to Qwen3-VL-32B-Instruct. It documents later audio and paralinguistic training, including LoRA and the audio connector. The Tag bundle adds the publisher’s sound-tag adaptation in the released Thinker and pairs it with the CosyVoice3-based Tag-TTS stages.</p>
+      <p class="refs"><a href="#src-hf-tag">Pinned HF weights, config and index</a> <a href="#src-base">Publisher’s training lineage and DuplexJev package</a> <a href="#src-omni">Talker and Code2wav loading code</a></p>
+    </section>
+    <section id="loaders">
+      <h2>How the engine turns files into GPU parameters</h2>
+      <p>At startup, vLLM-Omni combines the registered Tag pipeline and the effective deployment YAML into three stage configurations. It resolves <code>model_subdir</code> and <code>tokenizer_subdir</code>, selects the registered architecture and chooses an autoregressive worker for the Thinker and Talker and a generation worker for Code2wav. The vLLM base loader constructs each module on the selected load device, calls its weight-loading method, runs any required post-load processing for kernels, and switches the module to evaluation mode.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Exact stage loaders and files">
+        <table>
+          <thead><tr><th scope="col">Stage and implementation</th><th scope="col">How it loads</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">0 · <code>DuplexJevVisionForConditionalGeneration</code><br><span class="small">Model and tokenizer under <code>thinker/</code></span></th>
+              <td>The ordinary vLLM loader enumerates the indexed safetensors files and supplies a <code>(name, tensor)</code> iterator. The DuplexJev class invokes its parent Qwen3-VL weight loader. The same class separately reads <code>thinker/audio/config.json</code> to construct its audio tower and projector, then explicitly reads <code>thinker/audio/model.safetensors</code> and checks that the audio and projector parameters are present.</td>
+            </tr>
+            <tr>
+              <th scope="row">1 · <code>SophonTagTalker</code><br><span class="small"><code>model_stage=cosyvoice3_talker</code></span></th>
+              <td>The released <code>talker/config.json</code> identifies CosyVoice3. The installed <code>CosyVoice3Config</code> supplies the speech-model dimensions and other defaults. The worker reads the inner Qwen2 configuration under <code>CosyVoice-BlankEN/</code> and initializes the speech LM. The custom <code>load_weights()</code> opens <code>llm.pt</code>, removes the checkpoint’s <code>llm.model.model.</code> prefix for Qwen2 weights, and loads <code>speech_embedding.*</code> and <code>llm_decoder.*</code> into the speech-specific modules. The inner vLLM model can pack Q/K/V projection tensors into one runtime parameter.</td>
+            </tr>
+            <tr>
+              <th scope="row">2 · <code>SophonTagTalker</code><br><span class="small"><code>model_stage=cosyvoice3_code2wav</code></span></th>
+              <td>The same registered class selects its Code2wav branch and constructs Flow and HiFT using the CosyVoice3 configuration. It strictly loads <code>flow.pt</code> into Flow and <code>hift.pt</code> into HiFT. The loader strips a <code>generator.</code> prefix when present. The optional TensorRT estimator is initialized on the first Code2wav step after the checkpoint loads.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>For stages 1 and 2, the implemented branch in <code>load_weights()</code> opens the named PyTorch files directly. This is why both stages can point at <code>talker/</code> and use different learned parameters. The <code>CosyVoice-BlankEN/</code> path supplies the tokenizer and the inner Qwen2 architecture config for this route. The custom speech loader takes its learned transformer and speech weights from <code>llm.pt</code>.</p>
+      <h3>Follow a real Thinker tensor into its shard</h3>
+      <p>The pinned <code>weight_map</code> assigns the first language layer’s <code>q_proj.weight</code> and <code>q_proj.weight_scale</code> to <code>model-v15-00002-of-00016.safetensors</code>. The safetensors headers identify the following tensor shapes and storage dtypes.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Verified tensor headers">
+        <table>
+          <thead><tr><th scope="col">Tensor key</th><th scope="col">Storage dtype</th><th scope="col">Shape</th><th scope="col">File</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>language_model.model.layers.0.self_attn.q_proj.weight</code></th><td><code>F8_E4M3</code></td><td><code>[8192, 5120]</code></td><td>Numbered shard 02</td></tr>
+            <tr><th scope="row"><code>language_model.model.layers.0.self_attn.q_proj.weight_scale</code></th><td><code>BF16</code></td><td><code>[8192, 1]</code></td><td>Numbered shard 02</td></tr>
+            <tr><th scope="row"><code>audio_tower.conv2d1.weight</code></th><td><code>BF16</code></td><td><code>[480, 1, 3, 3]</code></td><td><code>audio/model.safetensors</code> and indexed shard 01</td></tr>
+            <tr><th scope="row"><code>multi_modal_projector.linear_2.weight</code></th><td><code>BF16</code></td><td><code>[5120, 2048]</code></td><td><code>audio/model.safetensors</code></td></tr>
+            <tr><th scope="row"><code>model.visual.patch_embed.proj.weight</code></th><td><code>BF16</code></td><td><code>[1152, 3, 2, 16, 16]</code></td><td><code>visual.safetensors</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Each row in that first FP8 matrix has a corresponding scale. For this tensor the raw weight range is 40 MiB, plus 16 KiB for the scale tensor. The model’s quantization implementation interprets the values from both entries and prepares the kernel layout during loading. These are serialized tensor sizes. GPU allocation also includes parameter layout, caches and workspaces.</p>
+      <p>There are two layers of lookup. The shard index picks a file by tensor name. The tensor header gives its dtype, shape and range within that file’s data buffer. For the example query weight, the header range is <code>[42639616, 84582656)</code> relative to the start of the data buffer. Add the 8-byte length prefix and the 10,248-byte header to get the byte offset in the file. A config value of <code>bfloat16</code> can coexist with these FP8 weights and BF16 scales. The KV-cache dtype is a separate runtime setting.</p>
+      <details>
+        <summary>Inspect this tensor header on a local copy</summary>
+        <p>Pass the root of a local copy of the pinned 32B-Tag bundle. The Python example reads the index and one header. It uses the standard library and does not initialize a model.</p>
+        <pre><code>python3 - /path/to/32B-Tag &lt;&lt;'PY'
+from pathlib import Path
+import json
+import struct
+import sys
+
+thinker = Path(sys.argv[1]) / "thinker"
+key = "language_model.model.layers.0.self_attn.q_proj.weight"
+weight_map = json.loads((thinker / "model.safetensors.index.json").read_text())["weight_map"]
+shard = thinker / weight_map[key]
+with shard.open("rb") as stream:
+    header_size, = struct.unpack("&lt;Q", stream.read(8))
+    if not 0 &lt; header_size &lt;= 100_000_000:
+        raise ValueError("Unexpected safetensors header size")
+    header = json.loads(stream.read(header_size))
+
+print(shard.name)
+for name in (key, key + "_scale"):
+    print(name, header[name])
+PY</code></pre>
+      </details>
+      <p class="refs"><a href="#src-formats">File formats and vLLM base loader</a> <a href="#src-base">DuplexJev audio loader</a> <a href="#src-omni">vLLM-Omni stage and speech loaders</a> <a href="#src-formats-code">CosyVoice3 config defaults</a></p>
+    </section>
+    <section id="request">
+      <h2>32B-Tag pipeline, from microphone to speaker</h2>
+      <div id="request-jump" class="refs" aria-label="Pipeline walkthrough sections"><a href="#pipeline-runtime">Session and topology</a> <a href="#pipeline-turn">Turn decision</a> <a href="#pipeline-stages">Model stages</a> <a href="#pipeline-branches">Tools and interruption</a></div>
+
+      <ol class="trace-list">
+        <li><strong>Audio reaches the native engine.</strong> In the Live path the adapter forwards 16 kHz float PCM. The Tag duplex plugin uses the session instructions, audio and relevant history to construct the multimodal request. A gateway ASR transcript can support business routing alongside this direct audio path.</li>
+        <li><strong>The Thinker scores the pause and drafts speech.</strong> In the inspected Tag path, a turn check calls stage 0 with audio, a short question, and a one-token text output with log probabilities. The normal draft asks the same loaded Thinker for reply text. The plugin uses the score and policy to decide when to release the draft.</li>
+        <li><strong>Text streams into the Talker.</strong> For a question such as “这款车后排能通风吗？”, the Thinker can generate a reply or propose a configured tool call. For speech, the native connector passes stable text after Tag-specific cleanup and retokenization. The Talker emits codec tokens while more text can still arrive.</li>
+        <li><strong>Code2wav returns audio.</strong> Voice prompt features and a chunk of codec tokens condition flow and HiFT. The engine streams audio events back through the adapter. A verified Mario result may influence a subsequent reply through the tool bridge while the same checkpoint serves it.</li>
+      </ol>
+      <h3 id="pipeline-runtime">1. From startup to a live session</h3>
+      <p>The launcher supplies the checkpoint root and the rendered YAML. The Tag plugin contributes <code>PipelineConfig</code>, the stage-specific model classes and the duplex plugin. The reference YAML selects <code>session_mode: duplex</code>, <code>async_chunk: true</code> and shared-memory connectors. The vLLM-Omni serving process owns the session and coordinates stage workers. The three stages share GPU 0 in this preset. The Live gateway is an optional protocol process that can connect over the network. Input capture can continue while the client plays the reply.</p>
+      <figure class="flow-frame">
+        <div class="gateway-line"><strong>Client microphone and speaker ↔ Live gateway</strong><br>Public WebSocket · optional parallel ASR · player queue on the client</div>
+        <div class="flow-marker">16 kHz float PCM ↓ <span>↑ text and audio events</span></div>
+        <div class="gateway-line"><strong>Native vLLM-Omni session + Sophon duplex plugin</strong><br>Append audio · prepare model requests · hold or release replies · cancel stale output</div>
+        <div class="flow-marker">Multimodal request ↓</div>
+        <div class="flow" aria-label="Stage data flow from Thinker through Talker to Code2wav">
+          <div class="node"><strong>0 · Thinker</strong><span>Audio embeddings + text context → reply text or tool proposal</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>1 · Talker</strong><span>Retokenized reply text + tags → discrete speech tokens</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>2 · Code2wav</strong><span>Speech tokens + voice features → mel features → PCM</span></div>
+        </div>
+        <div class="flow-branch"><strong>Optional tool route.</strong> The Thinker’s tool proposal goes through the HTTP bridge and the gateway to the application. The validated result returns to the Thinker for a follow-up. Spoken follow-up uses the same Talker and Code2wav.</div>
+        <figcaption>The arrows between stages represent request payloads sent through shared memory. The stages load their weight files during initialization.</figcaption>
+      </figure>
+      <p>In the GPT-Live path the client sends <code>session.start</code> to <code>/v1/live/sessions</code>. The gateway determines the language and voice, prepares instructions and tools, and opens the native <code>/v1/realtime</code> WebSocket. The adapter sends <code>session.update</code>, then forwards little-endian float32 PCM at 16 kHz. The public Realtime-compatible path has its own gateway handler and can target the same native engine.</p>
+
+      <h3 id="pipeline-turn">2. Listen, draft, then decide whether to speak</h3>
+      <p>For the Live route, the gateway accepts PCM16 at 16 or 24 kHz and resamples to 16 kHz for the adapter. It can run ASR on a parallel path for transcript events. The Thinker receives audio directly. If client packets stop for more than 300 ms, the gateway’s idle task sends 100 ms blocks of zeros on a 100 ms loop. This lets the native audio buffer observe the pause even when the client suppresses quiet packets.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Reference timing for a typical pause">
+        <table>
+          <thead><tr><th scope="col">Silence since speech</th><th scope="col">Default behavior</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">50 ms</th><td>A speculative reply becomes eligible after at least 300 ms of detected speech, subject to the session being able to schedule it. The engine can generate ahead and hold its events.</td></tr>
+            <tr><th scope="row">200 / 350 / 500 / 800 / 1,300 / 2,000 ms</th><td>The Tag controller can ask Stage 0 a turn question at the next eligible checkpoint. Thresholds are 0.95 / 0.85 / 0.70 / 0.50 / 0.35 / 0.25. It sends buffered audio and a short prompt to its own <code>/v1/chat/completions</code> with a one-token text response and log probabilities. This check does not start speech synthesis.</td></tr>
+            <tr><th scope="row">2,000 ms fallback</th><td>The normal fallback may commit a pending utterance. A reusable speculative result is released; otherwise the controller can submit a fresh reply. A continued user utterance changes the generation counter, and the controller discards a stale check or unreleased draft.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">The table follows the default pause path. The gateway’s transcript segmentation, native overlap detection and Tag turn scoring have distinct jobs. Native VAD detects overlap while the assistant is speaking. The turn check decides whether the queued user utterance is ready for a reply. These thresholds describe scheduling eligibility; measured time to first audible speech also includes inference, transport and playback.</p>
+
+      <h3 id="pipeline-stages">3. Transform the reply at each stage</h3>
+      <div class="steps">
+        <article class="step"><h4>Stage 0 · Hear and write</h4><p>The plugin builds the prompt from instructions, optional tool schemas, relevant text or audio history and the latest audio. The processor inserts audio-token positions, and the encoder plus projector produces the embeddings for those positions. The language backbone samples reply tokens. For example, it can write <code>我先帮您查一下&lt;strong&gt;后排&lt;/strong&gt;座椅配置。</code> Display text and the speech path can handle the markup differently.</p></article>
+        <article class="step"><h4>Stage 0 → 1 · Re-tokenize the text</h4><p><code>thinker2talker_async_chunk()</code> decodes the Thinker’s token IDs, filters tool markup and incomplete sound tags, and encodes stable text using the CosyVoice tokenizer. It sends cumulative <code>ids.output</code> with speaker, language and the finished flag. The first nonfinal chunk normally waits for five stable text tokens.</p></article>
+        <article class="step"><h4>Stage 1 · Predict the sound codes</h4><p><code>SophonTagTalker</code> streams acoustic codes while the Thinker is still writing. Its reference cadence feeds five text tokens and generates up to 15 speech tokens per cycle, then handles the final text and end token. The codec vocabulary has 6,561 ordinary IDs. The configured stop token <code>6562</code> is a control token.</p></article>
+        <article class="step"><h4>Stage 1 → 2 · Assemble an audio chunk</h4><p><code>talker2code2wav_async_chunk()</code> filters special IDs and builds <code>codes.audio</code>. The initial payload carries voice-conditioning tensors. The default hop grows as 10, 10, 20 and up to 40 tokens, with up to 50 prior tokens for left context. It can wait for lookahead and add initial prompt padding before emitting a chunk.</p></article>
+        <article class="step"><h4>Stage 2 · Decode the waveform</h4><p>Flow uses the new codes, left context and reference voice tensors to predict 80-band mel features. HiFT renders waveform samples and keeps streaming state across chunks. The reference Tag preset uses four Flow steps with classifier-free guidance disabled. A compatible ONNX/TensorRT estimator can accelerate Flow. The waveform sample rate is 24 kHz.</p></article>
+        <article class="step"><h4>Engine → client · Play the reply</h4><p>The native endpoint streams <code>response.output_audio.delta</code> and text events. The Live gateway resamples audio to the negotiated output rate and pumps <code>session.output_audio.delta</code>, with nominal 100 ms frames and zero padding when idle. The client schedules and plays the received audio. Track engine emission, gateway forwarding and device playback separately.</p></article>
+      </div>
+      <p><strong>Three clocks.</strong> At the codec rate of 25 tokens per second, 10 new codec tokens represent roughly 400 ms of speech. The Live gateway’s 100 ms frame is a transport cadence. Engine compute time and time to first audible speech are separate measurements. One of these quantities cannot stand in for the others.</p>
+
+      <p><strong>Voice quality.</strong> For a controlled comparison, send the same spoken line through <code>/say</code> with a fixed voice. Compare raw engine audio with actual client playback. Hold the text, speech codes and voice conditions fixed when evaluating Flow. Hold the mel features fixed when evaluating HiFT. That makes a checkpoint change measurable.</p>
+
+      <h3 id="pipeline-branches">4. Follow the tool and interruption branches</h3>
+      <div class="scroll" tabindex="0" role="region" aria-label="Tool, exact speech and interruption paths">
+        <table>
+          <thead><tr><th scope="col">Branch</th><th scope="col">Flow and ownership</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">S1 · Function calling</th><td>A configured Thinker tool call becomes an application event. For the Mario integration, <code>mario_request</code> is the application tool. Mario validates and executes the business operation. The gateway correlates the returned output to the native <code>call_id</code> and uses the bridge result path. With a spoken follow-up, the result is placed in Thinker context and the reply runs through stages 1 and 2.</td></tr>
+            <tr><th scope="row">S2 · Client delegation</th><td>With client delegation enabled, upstream Live registers <code>delegate</code>, publishes <code>session.delegation.created</code>, and records the mapping from public <code>delegation_id</code> to native <code>call_id</code>. The client can return <code>session.commentary.append</code>. The gateway decides how to forward updates to the engine. <code>query_evidence_v1</code> is the Mario v21 capability requirement. The recorded S2 test stopped before audio because the deployment did not echo it.</td></tr>
+            <tr><th scope="row">Exact speech</th><td>The bridge <code>/say</code> route constrains Stage 0 to emit the supplied text. Stages 1 and 2 still produce the audio in the chosen voice. This is a practical way to compare the same approved showroom sentence across voices or engine settings.</td></tr>
+            <tr><th scope="row">Barge-in</th><td>The native engine can cancel the active response or data-plane stream and advance the epoch so stale output is filtered. The Live gateway also clears its queued audio on overlap or native cancel. The player must handle audio already queued on the device according to its protocol contract. An audio cancellation alone gives no evidence that a dispatched Mario operation was cancelled.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Wait for input evidence before dispatch.</strong> In the inspected plugin, the Stage 0 completion path can publish a tool proposal before the held-output check. The application needs its own committed-input and call binding before it admits the business operation.</p>
+      <p>Use a vehicle lookup such as “这款车后排能通风吗？” to trace the whole route. The native Thinker hears the utterance and can propose a lookup. Mario verifies the vehicle and trim, then returns the checked fact. The next Thinker reply uses that fact, and the Talker and Code2wav speak it. A fixed audio replay through <code>POST /v1/chat/completions</code> can verify speech inference. Device playback and interruption require a live session.</p>
+      <details>
+        <summary>Trace one request across the layers</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="End-to-end observation points">
+          <table>
+            <thead><tr><th scope="col">Observation point</th><th scope="col">Evidence to capture</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Live gateway</th><td>Session and input event IDs, rate, arrival time, and ASR item or transcript when enabled.</td></tr>
+              <tr><th scope="row">Native session and Tag plugin</th><td>Native session, request and response identifiers; turn-check decision, speculative release or drop, epoch changes.</td></tr>
+              <tr><th scope="row">Model stages</th><td>First usable Stage 0 text, first handoff, first Stage 2 waveform, sample rate, and stage errors.</td></tr>
+              <tr><th scope="row">Mario, when invoked</th><td>Public delegation ID where applicable, native call ID, accepted business action, and result attachment.</td></tr>
+              <tr><th scope="row">Player</th><td>First actual playback, underruns and old audio discarded on interruption. Record response and playback generation where available.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p class="refs"><a href="#src-pipeline-runtime">Session control, stage transport and tool bridge</a> <a href="#src-tag-code">Pipeline and deploy preset</a> <a href="#src-project">Mario v21 evidence</a></p>
+      <h3>What crosses each stage boundary</h3>
+      <div class="scroll" tabindex="0" role="region" aria-label="Request data passed between model stages">
+        <table>
+          <thead><tr><th scope="col">Boundary</th><th scope="col">Data and processing</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Gateway → Thinker</th><td>16 kHz audio samples and session context. The Thinker’s audio processor makes mel features and expands <code>&lt;|audio|&gt;</code> placeholders to the required audio-token positions. The trained encoder and projector supply audio embeddings for those positions. The language backbone generates text token IDs using those embeddings and the formatted prompt.</td></tr>
+            <tr><th scope="row">Thinker → Talker</th><td><code>ids.output</code> contains cumulative stable <strong>Talker-text token IDs</strong>, plus <code>meta.finished</code>, voice and language fields. The plugin decodes Thinker IDs to text, removes tool-call markup from the speech path, keeps supported sound tags and re-tokenizes with the Talker tokenizer. It holds back the last token until stable and uses a default lead of five stable tokens before the first nonfinal chunk.</td></tr>
+            <tr><th scope="row">Talker → Code2wav</th><td>The Talker alternates text feeding and speech generation, with a configured 5-text/15-speech-token cadence. The connector sends <code>codes.audio</code> as an integer tensor of speech tokens, <code>meta.left_context_size</code> and stream completion metadata. The first emitted payload also carries <code>embed.speech_token</code>, <code>embed.speech_feat</code>, <code>embed.embedding</code> and their associated length. Specials are filtered out of the codec token range.</td></tr>
+            <tr><th scope="row">Code2wav → engine/gateway</th><td>Flow uses the codes and reference conditioning to produce 80-band mel features. HiFT renders waveform tensors. The stage emits <code>audio</code> and <code>sr</code>; the bundled CosyVoice3 runtime uses 24,000 Hz. The native API converts the result to the session’s output audio format.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The reference async preset uses shared-memory connectors. Its Code2wav chunker begins at a configured hop of 10 codec tokens, adds prompt alignment padding where needed and normally waits for three lookahead tokens. Later chunks can reuse up to 50 prior codec tokens as left context. These counts describe the stage handoff. They are independent of the inbound gateway packet size and the time it takes to hear the first audio.</p>
+      <p>Startup loads the trained parameters. Each turn computes new activations and can grow or reuse an inference KV cache, which is temporary attention state. Prompts, tool results, histories and voice choices affect the request. Training and export produce a new artifact independently of live sessions or HTTP replay.</p>
+      <p class="refs"><a href="#src-live">Audio and tool bridge</a> <a href="#src-tag-turn">Multimodal turn logic and stage handoffs</a> <a href="#src-formats-code">Runtime payload fields and audio output</a></p>
+    </section>
+    <section id="training">
+      <h2>How a team-trained model would enter serving</h2>
+      <p>For a full Thinker export, keep the model architecture, tokenizer and prompt format, audio inputs, and output text contract compatible with the chosen Tag plugin. Because this Tag path passes re-tokenized text to the Talker, the project can adapt how the Thinker replies while using the same speech checkpoint. A Talker replacement must instead match the tokenizer, the codec vocabulary, and the timing and conditioning conventions expected by Code2wav.</p>
+      <p>A training checkpoint may hold LoRA tensors, adapter metadata and trainer state. A deployable model can be a complete exported checkpoint or a compatible base plus a serving-format LoRA. A merged checkpoint incorporates the LoRA weight updates into the exported weights. The launch path determines which form the engine consumes.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Comparison of Sophon serving modes">
+        <table>
+          <thead><tr><th scope="col">Serving path</th><th scope="col">What is read</th><th scope="col">How domain weights would take effect</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">32B-Tag vLLM-Omni<br><code>tag/start.sh</code></th><td>A serving bundle with <code>thinker/</code>, <code>talker/</code> and <code>voices/</code>. The released Thinker already contains the publisher’s tag adaptation.</td><td>A team export for this path must load as a compatible Tag Thinker and pass the same audio tests. The inspected launcher has no <code>SOPHON_REPLY_LORA</code> attachment wiring. A custom merged 32B bundle or explicit adapter integration would need its own validation.</td></tr>
+            <tr><th scope="row">Original 32B-E2E custom engine<br><code>scripts/start.sh</code></th><td>Plain vLLM serves <code>base/</code> as <code>dj</code> and registers one reply LoRA as <code>sophon</code>. A separate speaking engine uses <code>talker220/</code>.</td><td><code>SOPHON_REPLY_LORA</code> supplies the exported replacement adapter. The gateway uses the base alias for turn questions and the reply adapter alias for replies. The original recipe uses an unmerged adapter here.</td></tr>
+            <tr><th scope="row">32B-E2E vLLM-Omni<br><code>e2e/start.sh</code></th><td>The <code>thinker/</code> serving export and <code>talker220/</code> speech assets, as defined by the E2E plugin.</td><td>The inspected pipeline points stage 0 to the merged Thinker, even when the same repository also contains <code>base/</code> and <code>adapters/tag/</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><strong>The repository name depends on the hosting service.</strong> The pinned Hugging Face <code>adventists-ai/Sophon-Realtime-v1</code> and <code>adventists-ai/Sophon-Realtime-32B-Tag</code> revisions have matching published file identities for the root config and all files under <code>thinker/</code>, <code>talker/</code> and <code>voices/</code>. The training guide retrieves <code>base/</code> and <code>adapters/</code> from the ModelScope family repository. Its serving example invokes <code>scripts/start.sh</code>, whose startup check also requires the E2E <code>talker220/</code> assets.</div>
+      <p>For T2, the documented 32B training flow uses ms-swift to <strong>continue the publisher’s tag LoRA</strong> with audio-backed examples and exports it using <code>sophon_swift.adapters to-vllm</code>. The documented scope is the Thinker’s language backbone. Compare the candidate with the stock engine for tool choice, arguments, grounded replies, tag validity, turn-taking and audible output. In the Tag topology the same stage-0 weights answer turn checks and draft replies, so a replacement Thinker can affect both.</p>
+      <p class="refs"><a href="#src-finetune">Training README and launch scripts</a> <a href="#src-hf-family">HF family layout and ModelScope reference</a> <a href="#src-project">Project T2 scope</a></p>
+    </section>
+    <section id="verify">
+      <h2>How to identify the model running on our engine</h2>
+      <p>Start at the engine that handled the test request. In the v21 topology, this means the native model service behind the Windows gateway. Join the engine process or container, its startup log and the checkpoint artifact before attributing the response to a training run.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Evidence for checkpoint identity">
+        <table>
+          <thead><tr><th scope="col">Evidence</th><th scope="col">What it can establish</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Native engine PID or container, image/build, start time and launch command</th><td>Which process served the test and which model path and deploy settings it received.</td></tr>
+            <tr><th scope="row">Resolved model directory, local stage paths and startup logs</th><td>Which architectures, stage paths and quantization actually initialized. Record effective package versions and the rendered YAML.</td></tr>
+            <tr><th scope="row">Hub repository plus immutable revision, or a trusted artifact manifest plus verified hashes</th><td>Which files are present. For a local export, include weight shards, tokenizer and config files, speech-stage files, and adapter tensors if applicable. The Hugging Face revision and a local file path are distinct pieces of evidence.</td></tr>
+            <tr><th scope="row">Export/training record and serving attachment</th><td>Whether the artifact came from a team training run and which reply path used it. For an unmerged LoRA, join the registered adapter path and revision/hash to the alias used for the reply.</td></tr>
+            <tr><th scope="row">Public model alias, successful handshake or returned audio</th><td>API routing and observed behavior. The v21 S1 connection exchanged audio, while the S2 trace stopped at capability negotiation. The checkpoint identity remains open.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <details open>
+        <summary>Read-only checks for the Linux Tag engine</summary>
+        <p>Run in the serving checkout’s <code>tag/</code> directory. Set <code>PORT</code> to the actual port and <code>MODEL_DIR</code> to the mounted path from the live process or container. The example assumes the upstream <code>tag/start.sh</code> log layout.</p>
+        <pre><code>port=${PORT:-8000}
+pid=$(cat "logs/server_$port.pid")
+ps -p "$pid" -o pid=,lstart=,args=
+model_dir=$(realpath -- "${MODEL_DIR:-./model}")
+printf 'Resolved model directory: %s\n' "$model_dir"
+
+rg -n -i 'loading|loaded|thinker|talker|quant|dtype|adapter|lora' \
+  "logs/server_$port.log" | tail -n 70
+rg -n 'stage_id|devices|gpu_memory_utilization|max_model_len|async_chunk' \
+  "logs/deploy_$port.yaml"
+
+python3 - "$model_dir" &lt;&lt;'PY'
+from pathlib import Path
+import json
+import sys
+
+root = Path(sys.argv[1])
+for name in ("config.json", "thinker/config.json", "talker/config.json"):
+    data = json.loads((root / name).read_text())
+    keys = ("model_type", "architectures", "dtype", "torch_dtype", "quantization_config")
+    print(name, json.dumps({key: data[key] for key in keys if key in data}))
+
+index = json.loads((root / "thinker/model.safetensors.index.json").read_text())
+weights = [root / "thinker" / name for name in sorted(set(index["weight_map"].values()))]
+weights += [root / name for name in (
+    "thinker/audio/model.safetensors", "talker/llm.pt", "talker/flow.pt", "talker/hift.pt"
+)]
+for path in weights:
+    print("present" if path.is_file() else "MISSING", path.relative_to(root))
+PY</code></pre>
+        <p>For a Hub cache directory, record the resolved <code>snapshots/&lt;commit&gt;</code> revision and repository. For a copied or custom bundle, verify the file hashes against its release or training manifest. The commands above report metadata and file presence without rereading all model weights.</p>
+      </details>
+      <p><strong>Current project evidence.</strong> The stock release’s architecture and checkpoint layout are verified from upstream source and Hub metadata. The running engine’s checkpoint, any attached team LoRA, and team training provenance remain unverified. This study covers source and published checkpoint metadata.</p>
+      <p class="refs"><a href="#src-project">v21 evidence and deployment boundary</a></p>
+    </section>
+    <section id="sources">
+      <h2>Source references</h2>
+      <ul class="compact">
+        <li id="src-formats"><strong>Checkpoint formats and base loading.</strong> <a href="https://github.com/safetensors/safetensors#format">Safetensors format specification</a> · <a href="https://docs.pytorch.org/docs/stable/notes/serialization.html#serialized-file-format-for-torch-save">PyTorch serialization</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/base_loader.py#L55-L93">vLLM 0.30.0 BaseModelLoader</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/default_loader.py#L208-L242">Shard selection</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/default_loader.py#L415-L443">Model weight-loading hook</a></li>
+        <li id="src-formats-code"><strong>Speech configuration and request data.</strong> <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/arg_utils.py#L327-L360">Architecture override</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/transformers_utils/configs/cosyvoice3.py#L7-L86">CosyVoice3 defaults</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/data_entry_keys.py#L152-L184">Connector payload fields</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3.py#L1239-L1242">Code2wav audio and sample-rate output</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/voices.py#L33-L92">Voice frontend</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/talker_tag.py#L1-L19">Tag Talker cadence</a></li>
+        <li id="src-project"><strong>Project evidence.</strong> <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-fda7fd749a30819190946fa7429a255e_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Sophon × Mario v21 integration plan</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-5c90b2af6e308191877c60274f0191e4_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">v21 protocol guide (中文)</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-24553d1757fc8191b931c735772ec928_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Earlier Sophon protocol study guide</a></li>
+        <li id="src-hf-tag"><strong>Public Tag artifact.</strong> HF revision <code>5b0a4d19</code>. <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/README.md">Model card</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/tree/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a">Files</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/thinker/config.json">Thinker config</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/thinker/model.safetensors.index.json">Weight index</a></li>
+        <li id="src-hf-family"><strong>Family artifact.</strong> HF revision <code>f028e21d</code>. <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v1/blob/f028e21de88f7ccebf4e7ab4db7cccb5c4f2a7ff/README.md">HF family card</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v1/tree/f028e21de88f7ccebf4e7ab4db7cccb5c4f2a7ff">HF files</a> · <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v1">ModelScope family repository</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E/tree/6360c8210770748da8bb0eedde594357005d2733">Pinned E2E files</a></li>
+        <li id="src-base"><strong>Thinker training and implementation.</strong> <a href="https://huggingface.co/adventists-ai/DuplexJev-32B-Para">DuplexJev-32B-Para model card</a> · <a href="https://pypi.org/project/duplexjev-vllm/0.4.0/#files">DuplexJev vLLM 0.4.0 distribution, <code>duplexjev_vllm/vision_model.py</code></a></li>
+        <li id="src-tag-code"><strong>Tag implementation.</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/install.sh">Installer</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/start.sh#L6-L47">Launcher</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/config/sophon_realtime_tag_1gpu.yaml">Deploy YAML</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/pipeline.py#L13-L42">Stage mapping</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/__init__.py#L12-L53">Registration</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/install.sh#L13-L28">Earlier installer</a></li>
+        <li id="src-live"><strong>Gateway boundary.</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/adapters.py#L26-L111">VllmOmniAdapter</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L604-L613">Gateway endpoint defaults</a></li>
+        <li id="src-pipeline-runtime"><strong>Full pipeline and protocol boundaries.</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L451-L542">Pause, release and fallback</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L625-L667">Stage output and speculation gate</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L417-L439">Live playback clearing</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L472-L588">Delegation, Live output pump and idle input</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/realtime.py#L322-L338">Realtime tool follow-up</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L1098-L1140">Native tool publication and result</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/duplex/session/runner.py#L728-L794">Native barge-in and epoch</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/distributed/omni_connectors/connectors/shm_connector.py">Shared-memory transport</a></li>
+        <li id="src-tag-turn"><strong>Native request path.</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L197-L215">Turn check</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L848-L944">Multimodal reply requests</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/proc.py#L130-L248">Stage handoffs and conditioning</a></li>
+        <li id="src-omni"><strong>vLLM-Omni v0.30.0.</strong> <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/stage_init_utils.py#L234-L290">Stage model and tokenizer paths</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3.py#L1246-L1286">CosyVoice3 model loader</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3_code2wav.py#L520-L542">Flow and HiFT loader</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/latest/configuration/stage_configs/">Pipeline and deploy configuration reference</a></li>
+        <li id="src-finetune"><strong>Training export and E2E entry points.</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/finetune/README.md">ms-swift recipe</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/scripts/start.sh#L4-L36">Separate-LoRA launcher</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/sophon_expressive/gateway.py">Base and reply dispatch</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/e2e/plugin/sophon_realtime/pipeline.py">E2E Omni mapping</a></li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

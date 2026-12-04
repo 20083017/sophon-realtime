@@ -20,6 +20,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 import uuid
+from typing import Awaitable, Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -28,6 +29,9 @@ from live import realtime_probe as probe
 from live.sophon_live.mario_live_client import ClientError, QueryEvidence, QUERY_VERSION
 from live.sophon_live import observation as obs
 from live.sophon_live.mario_mock import Admission, MockError, MockMario, bounded_text, digest, token
+from live.sophon_live.mario_pending import (
+    Clock, ClosedSpeechSink, MockWork, PendingError, PendingMockOperation,
+)
 
 replay = probe.replay
 SCHEMA = 'sophon-mario-multiturn-v1'
@@ -117,6 +121,7 @@ class Config:
     post_wait_s: float = 40
     observation_config: str | None = None
     observation_config_sha256: str | None = None
+    pending_mock: bool = False
 
     @classmethod
     def from_file(cls, path):
@@ -131,6 +136,7 @@ class Config:
         return config
 
     def check_bounds(self):
+        require(type(self.pending_mock) is bool, 'invalid-pending-opt-in')
         require(self.schema == CONFIG_SCHEMA and self.protocol in ('s1', 's2'), 'invalid-config-schema-or-protocol')
         endpoint(self.ws_url, self.protocol)
         for key, lo, hi in (('session_s', 1, 120), ('first_wait_s', .1, 30),
@@ -210,6 +216,20 @@ class PreparedRun:
     config: Config
     turns: tuple[TurnAudio, ...]
     witness: obs.Reader | None = None
+
+
+@dataclass(frozen=True, repr=False)
+class PendingHooks:
+    """Explicit SYNTHETIC offline injection; never sourced from wire/config text.
+
+    Stage callbacks run in the diagnostic owner, while its receiver stays live.
+    They may drive trusted dispositions/gates, not launch unowned tasks. The
+    work callback receives only the admitted request and CLOSED commit closure.
+    """
+    work: MockWork | None = None
+    clock: Clock | None = None
+    speech_sink: ClosedSpeechSink | None = None
+    on_stage: Callable[[str, PendingMockOperation], Awaitable[None]] | None = None
 
 
 def start_event(protocol):
@@ -716,7 +736,7 @@ async def connect_upstream(url):
                                     max_queue=16, proxy=None, logger=logger)
 
 
-async def run(prepared, *, event_observer=None):
+async def run(prepared, *, event_observer=None, pending_hooks: PendingHooks | None = None):
     """One connection, separate inputs; no retry/reconnect. Observer is metadata-only.
 
     Cancellation propagates after owned tasks/socket drain. Transcripts are kept
@@ -726,6 +746,9 @@ async def run(prepared, *, event_observer=None):
     config, turns = prepared.config, prepared.turns
     require(tuple(t.turn_id for t in turns) == TURN_IDS, 'invalid-prepared-turns')
     config.check_bounds()
+    require(pending_hooks is None or config.pending_mock, 'pending-opt-in-required')
+    require(pending_hooks is None or type(pending_hooks) is PendingHooks, 'invalid-pending-hooks')
+    hooks = pending_hooks or PendingHooks()
     for turn in turns:
         info, pcm = turn.audio.info, turn.audio.pcm
         require(type(pcm) is bytes and info['sample_rate'] == 24000
@@ -734,6 +757,8 @@ async def run(prepared, *, event_observer=None):
                 and hashlib.sha256(pcm).hexdigest() == info['pcm_sha256'], 'prepared-pcm-mismatch')
     ws = None
     coord = None
+    pending = None
+    cleanup_cancelled = False
     tasks = []
     result = {'schema':SCHEMA,'producer':'mario_multiturn_process','producer_version':2,
               'protocol':config.protocol,'status':'failed','error':None,'diagnostic_only':True,
@@ -747,6 +772,10 @@ async def run(prepared, *, event_observer=None):
               'source_join':'serialized-single-input-window; not native attachment' if config.protocol=='s1'
                             else 'exact-private-producer-event/source; serialized-post-ACK-not-attachment',
               'public_native_identity_mapping':None}
+    if config.pending_mock:
+        result.update(producer_version=3, pending_operation=None,
+                      synthetic_injection=pending_hooks is not None,
+                      disposition_source='explicit-synthetic-injection' if pending_hooks else 'none')
     lock = asyncio.Lock()
     started = time.monotonic()
 
@@ -759,9 +788,10 @@ async def run(prepared, *, event_observer=None):
                 metadata['receipt_id'] = (result['mock_receipt'] or {}).get('receipt_id')
             event_observer(stage, metadata)
 
-    async def send(ev, job=None):
+    async def send(ev, job=None, eligible=None):
         async with lock:
             require(job is None or coord.valid(job), 'stale-result-delivery-owner')
+            require(eligible is None or eligible(), 'retired-result-delivery-lease')
             await asyncio.wait_for(ws.send(json.dumps(ev, ensure_ascii=False)), 15)
 
     async def receive():
@@ -797,9 +827,22 @@ async def run(prepared, *, event_observer=None):
         state.sent = True
 
     async def receiver():
-        while True:
-            coord.observe(await receive())
-            notify('event')
+        try:
+            while True:
+                coord.observe(await receive())
+                notify('event')
+        finally:
+            if pending is not None:
+                pending.fence()  # Before the runner can resume a queued terminal send.
+
+    async def pending_stage(stage):
+        if hooks.on_stage is not None:
+            try:
+                await hooks.on_stage(stage, pending)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                raise Error('pending-hook-failure') from None
 
     async def witness_reader(witness):
         while True:
@@ -873,23 +916,52 @@ async def run(prepared, *, event_observer=None):
             state = coord.begin_turn()
             sender = asyncio.create_task(stream(state),name='multiturn-audio-get-car'); tasks.append(sender)
             deadline = time.monotonic()+state.audio.audio.info['duration_s']+config.tail_s+config.post_wait_s
-            ready = witness.terminal_ready if witness else lambda: coord.job is not None
+            ready = witness.terminal_ready if witness and not config.pending_mock else lambda: coord.job is not None
             await wait_condition(ready,deadline,reader,sender)
             job = coord.job
             require(coord.valid(job), 'invalid-result-owner')
-            receipt = coord.mock.execute(job.admission)
+            if config.pending_mock:
+                pending = PendingMockOperation(coord.mock, clock=hooks.clock, speech_sink=hooks.speech_sink,
+                        is_current=lambda a: a is job.admission and coord.valid(job))
+                pending.admit(job.admission, deadline=pending.clock.now()+max(0,deadline-time.monotonic()))
+                await pending_stage('admitted')
+                if not pending.dispatch(hooks.work):
+                    result['status'] = 'mock-not-started'
+                    return result
+                await pending_stage('dispatched')
+                await wait_condition(lambda: pending.work_done,deadline,reader,sender)
+                receipt = await pending.wait()
+                if receipt is None:
+                    result['status'] = 'held-mock-operation'
+                    return result
+            else:
+                receipt = coord.mock.execute(job.admission)
             result['mock_receipt'] = receipt.metadata()
             notify('mock-applied')
             await asyncio.sleep(0)
             for owned in tasks:
                 if owned.done(): owned.result()
-            events = terminal_events(coord, receipt)
-            await send(events[0],job)
-            result['terminal_results_sent'] += 1
-            coord.terminal_sent = True
+            if pending is not None:
+                await pending_stage('terminal')
+                if witness is not None:
+                    await wait_condition(witness.terminal_ready,deadline,reader,sender)
+
+            async def handoff(final_receipt, delivery=None, eligible=None):
+                events = terminal_events(coord, final_receipt)
+                await send(events[0],job,eligible)
+                result['terminal_results_sent'] += 1
+                coord.terminal_sent = True
+                if config.protocol == 's1':
+                    await send(events[1],job,eligible)
+                    result['response_create_sent'] += 1
+
+            if pending is not None:
+                if not await pending.release(handoff):
+                    result['status'] = 'held-mock-delivery'
+                    return result
+            else:
+                await handoff(receipt)
             if config.protocol == 's1':
-                await send(events[1],job)
-                result['response_create_sent'] += 1
                 complete = lambda: sender.done() and coord.continuation_id is not None and coord.responses[coord.continuation_id]['done']
             else:
                 complete = witness.answer_done
@@ -901,7 +973,7 @@ async def run(prepared, *, event_observer=None):
     except asyncio.CancelledError:
         result['error'] = 'cancelled'
         raise
-    except (Error,MockError,obs.ObservationError) as exc:
+    except (Error,MockError,PendingError,obs.ObservationError) as exc:
         result['error'] = str(exc)
     except (probe.ProbeError,replay.ReplayError,ClientError):
         result['error'] = 'invalid-public-protocol'
@@ -912,6 +984,15 @@ async def run(prepared, *, event_observer=None):
     finally:
         if coord:
             coord.fence()
+        if pending is not None:
+            try:
+                await pending.close()
+            except asyncio.CancelledError:
+                cleanup_cancelled = True
+            except Exception:
+                result['error'] = 'pending-cleanup-failure'
+            result['pending_operation'] = pending.metadata()
+        if coord:
             result['turns'] = coord.metadata()
             result['mock_receipt'] = coord.mock.receipt.metadata() if coord.mock.receipt else None
             result['duplicate_operations'] = coord.duplicates
@@ -940,7 +1021,8 @@ async def run(prepared, *, event_observer=None):
                     'public_response_id_sha256':digest(coord.job.response_id) if coord.job.response_id else None,
                     'function_item_id_sha256':digest(coord.job.function_item_id) if coord.job.function_item_id else None,
                     'native_identity':None}
-            result['business_outcome'] = 'mock-applied' if coord.mock.receipt else 'not-admitted'
+            result['business_outcome'] = ('mock-applied' if coord.mock.receipt else
+                                           pending.operation if pending is not None else 'not-admitted')
             result['speech_outcome'] = ('separately-observed-text-not-playback' if coord.answer_observed
                                         else 'not-verified')
         for task in tasks:
@@ -956,11 +1038,14 @@ async def run(prepared, *, event_observer=None):
                 result['socket_closed'] = True
             except Exception:
                 result['error'] = 'socket-cleanup-failure'
-        result['cleanup_pending'] = sum(not t.done() for t in tasks)+int(not result['socket_closed'])
+        result['cleanup_pending'] = (sum(not t.done() for t in tasks)+int(not result['socket_closed'])
+                                     + (pending.metadata()['cleanup_pending'] if pending else 0))
         result['elapsed_s'] = round(time.monotonic()-started,4)
         if (result['error'] and result['status'] != 'supported-gap') or result['cleanup_pending']:
             result['status'] = 'failed'
         notify('closed')
+        if cleanup_cancelled:
+            raise asyncio.CancelledError
     return result
 
 
@@ -972,7 +1057,7 @@ def write_report(path, result, root):
         target.write('\n')
 
 
-def execute(config, report_path, *, event_observer=None):
+def execute(config, report_path, *, event_observer=None, pending_hooks: PendingHooks | None = None):
     """Synchronous CLI owner of prepared disk inputs and the report handle.
 
     No disk I/O blocks the transport event loop. Cancellation propagates only
@@ -994,7 +1079,7 @@ def execute(config, report_path, *, event_observer=None):
     # Exclusive reservation before the first socket; output survives cancellation.
     with path.open('x',encoding='utf-8') as target:
         try:
-            return asyncio.run(run(prepared,event_observer=observe))
+            return asyncio.run(run(prepared,event_observer=observe,pending_hooks=pending_hooks))
         finally:
             if closed is not None:
                 json.dump(closed,target,ensure_ascii=False,allow_nan=False,indent=2)
@@ -1035,7 +1120,8 @@ def main(argv=None):
             result = execute(config,path)
         except (Error,obs.ObservationError,OSError):
             if config.protocol != 's2': raise
-            result = {'schema':SCHEMA,'producer':'mario_multiturn_process','producer_version':2,
+            result = {'schema':SCHEMA,'producer':'mario_multiturn_process',
+                      'producer_version':3 if config.pending_mock else 2,
                       'protocol':'s2','status':'supported-gap','error':'s2-required-internal-witness-unavailable',
                       'connections':0,'cleanup_pending':0}
             if path.exists(): raise

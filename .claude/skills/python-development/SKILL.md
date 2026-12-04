@@ -1,12 +1,14 @@
 ---
 name: python-development
-description: Use when implementing or reviewing Sophon Python product modules, configuration consumers, or async behavior.
+description: Use when changing or reviewing Sophon Python product code, including clients, plugins, protocol parsers, configuration consumers, async sessions and their tests.
 ---
 
 # Python Development
 
-Read `.claude/workflows/sophon-workflow.md`, `.claude/workflows/sophon-serving-profiles.md` and `.claude/rules/python-development.md`. Select the affected profile before choosing an interpreter or command. Product work belongs to `sophon-python-dev`; parsers/reporting/automation use `python-tooling`.
+Use `sophon-python-dev` for code that defines product behavior, including a parser used by a request handler. A parser used only by a benchmark or reporting CLI belongs to `python-tooling`. Read the [product rules](../../rules/python-development.md), [serving profile](../../workflows/sophon-serving-profiles.md) and [workflow](../../workflows/sophon-workflow.md).
 
-Inspect the affected caller/data/configuration contract and nearest tests. Keep changes minimal and verify the behavior with existing offline tests before any authorized service check. Respect cancellation/resource lifetime and input/audio contracts only where relevant; this skill does not define a new runtime state machine. Do not install all variants or import model-heavy modules as a syntax check.
+1. Follow one input through the caller. Identify the result or side effect the requested change affects and any existing callers that depend on it.
+2. Change the function that owns that behavior. For a change to async work, identify who owns the task and observes its completion or cancellation.
+3. Run the focused offline regression with the selected interpreter. Report the behavior it exercised and any remaining runtime checks.
 
-Example: a Flash benchmark parser change uses its existing unittest suite in an environment with its test dependencies; it does not start a model server. Report selected environment, changed behavior and actual evidence. An absent GPU is not a successful runtime test.
+For example, the Live bridge uses `parse_mario_reply` to validate a completed reply. For malformed JSON, the parser raises `MarioReplyError` after leaving the decoder's exception handler. The tests assert that `__cause__` and `__context__` are both `None` and that stdout and stderr stay empty. [Parser](../../../live/sophon_live/mario_reply.py) · [Caller](../../../live/sophon_live/mario_bridge.py) · [Tests](../../../live/tests/test_mario_reply.py)

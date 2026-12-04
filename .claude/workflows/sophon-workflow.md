@@ -107,6 +107,8 @@ A failure count, missing optional tool, review severity or child's early return 
 
 Select the affected profile in `.claude/workflows/sophon-serving-profiles.md`; do not install all variants together or invent one universal Python environment. Windows is a control/development environment; Linux/GPU evidence comes from the selected remote environment. Read actual checked-in install/constraint files before selecting interpreter or dependency versions.
 
+For Mario-planner selection, inherit the serving profile map's **Mario planner model selection** section and its private `mario-planner` binding. Prefer the user-selected existing service for authorized real-model work; preserve explicit mock mode and actual model/service budgets. A workflow edit or destination selection does not activate a provider, launch a model or authorize inference.
+
 Distinguish source, environment, configuration on disk, and loaded runtime. Use `CODE-CONFIRMED`, `CHECK-CONFIRMED`, `ENV-CONFIRMED`, `RUNTIME-CONFIRMED`, `PARTIAL`, or `HYPOTHESIS` for material conclusions. Syntax/unit tests do not prove model quality, deployment activation, latency or full-duplex behavior. State exactly which profile/environment was exercised.
 
 Use the smallest check matching acceptance. Python syntax checks must not import model modules or start services. Run focused offline tests before relevant integration checks; widen only for changed risk/acceptance. Record command, exit status and outcome. For planned validation retain one bounded authoritative log when useful for acceptance/failure diagnosis; report a short excerpt and its path rather than duplicating full output. Successful equivalent checks do not need repeating.

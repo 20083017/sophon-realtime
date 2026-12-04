@@ -28,6 +28,7 @@ from websockets.datastructures import Headers
 
 from .adapters import VllmOmniAdapter
 from .realtime import RealtimeSession
+from .playback import PlaybackEvidence, PlaybackError, VERSION as PLAYBACK_VERSION
 from .logging_utils import Context, Output, configure, emit
 
 log = logging.getLogger("sophon_live")
@@ -185,6 +186,9 @@ class LiveSession:
         self._owned: set[asyncio.Task] = set()
         self._close_task = None
         self.query_evidence = None
+        self.playback_evidence = None
+        self.playback = None
+        self._playback_send_lock = asyncio.Lock()
         self.input_samples = self.input_frames = self.asr_samples = 0
         self._source_epoch = self._query_seq = 0
         self._source = None
@@ -296,6 +300,11 @@ class LiveSession:
                 or requested is not None and getattr(self.args, "mario_enabled", False)):
             await self.error("invalid_value", "Unsupported query evidence capability or internal Mario combination.")
             return False
+        playback = sess.get("playback_evidence")
+        if playback is not None and playback != PLAYBACK_VERSION:
+            await self.error("invalid_value", "Unsupported playback evidence capability.")
+            return False
+        self.playback_evidence = playback
         self.query_evidence = requested
         fmt = (sess.get("audio") or {}).get("format") or {}
         rate = int(fmt.get("rate") or 16000)
@@ -318,6 +327,8 @@ class LiveSession:
             else:                                            # developer messages join the instructions
                 sess["instructions"] = (sess.get("instructions") or "") + "\n" + "".join(texts)
         self.rate = rate
+        if self.playback_evidence:
+            self.playback = PlaybackEvidence(self.id, rate)
         self.model = sess.get("model") or "gpt-live-1"
         self.instructions = sess.get("instructions") or ""
         probe = self.instructions + "".join(h["text"] for h in hist)
@@ -346,6 +357,8 @@ class LiveSession:
             "audio": sess.get("audio") or {"format": {"type": "audio/pcm", "rate": rate}}, "delegation": delegation, "store": bool(sess.get("store", False))}}
         if self.query_evidence:
             started_event["session"]["query_evidence"] = self.query_evidence
+        if self.playback_evidence:
+            started_event["session"]["playback_evidence"] = self.playback_evidence
         await self.send(started_event)
         self._diag.event("session_open", "terminal", "confirmed", rate=rate, has_instructions=bool(self.instructions), has_history=bool(hist), has_tools=bool(tools), mapping="exact" if getattr(self.engine, "_native_session_id", None) else "unbound")
         self.tasks = [asyncio.create_task(self._pump()), asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
@@ -363,6 +376,35 @@ class LiveSession:
                     await self.close("start_failed")
             else:
                 await self.error("invalid_request_error", "first event must be session.start")
+            return
+        if t in ("session.playback.report", "session.playback.control_ack", "session.playback.stop", "session.playback.discard", "session.playback.replay"):
+            if self.playback is None:
+                await self.error("invalid_request_error", "Playback evidence not negotiated.")
+                return
+            try:
+                p = ev.get("playback")
+                if t == "session.playback.report":
+                    ack = self.playback.report(p)
+                    if p.get("status") not in ("rendering", "complete"):
+                        rid, _ = self.playback.find(p)
+                        self.play = deque((x, owner) for x, owner in self.play if owner != rid)
+                        if rid in self.resp:
+                            self.resp[rid].update(done=True, dropped=True)
+                    await self.send(ack)
+                elif t == "session.playback.control_ack":
+                    await self.send(self.playback.control_ack(p))
+                elif t == "session.playback.replay":
+                    if any(r["terminal"] is None for r in self.playback.owners.values()):
+                        raise PlaybackError("Replay requires idle output.")
+                    self.playback.replay(p)
+                else:
+                    rid = self.playback.request_control(p, t.rsplit(".", 1)[-1])
+                    self.play = deque((x, owner) for x, owner in self.play if owner != rid)
+                    if rid in self.resp:
+                        self.resp[rid].update(done=True, dropped=True)
+                await self._send_playback_events()
+            except PlaybackError:
+                await self.error("invalid_value", "Playback evidence rejected.")
             return
         if t == "session.input_audio.append":
             if self.query_evidence:
@@ -755,7 +797,10 @@ class LiveSession:
         self._diag.event("delegation", "output", "created", delegation_id=did, call_id=call, count=len(ids), reason="no_query" if not text else "binding")
 
     def _playing(self) -> bool:
-        return bool(self.play) or self.play_buf.size > 0
+        browser_tail = self.playback is not None and any(
+            r["terminal"] in (None, "done") and r["final_report"] is None and r["end"] > r["consumed"]
+            for r in self.playback.owners.values())
+        return bool(self.play) or self.play_buf.size > 0 or browser_tail
 
     def _barge_check(self, a) -> None:
         """User talks over Sophon -> stop playback now. The engine only cuts its history on barge-in
@@ -784,7 +829,13 @@ class LiveSession:
                 self._drop_playback("barge-in (gateway VAD)")
 
     def _drop_playback(self, why: str) -> None:
-        self._invalidate_mario()
+        if self.playback is None:
+            self._invalidate_mario()
+        if self.playback is not None:
+            for rid, owner in self.playback.owners.items():
+                if owner["terminal"] is None or owner["terminal"] == "done" and owner["final_report"] is None:
+                    self.playback.stop(rid)
+            self._spawn(self._send_playback_events())
         for r in self.resp.values():
             if r.get("_send_log") is not None: r["_send_log"].finish("cancelled")
         self.play.clear(); self.play_buf = np.zeros(0, np.int16)
@@ -837,8 +888,20 @@ class LiveSession:
         while not self.closed:
             e = await q.get(); t = e["t"]
             if t in ("audio", "text"):
+                if self.playback is not None:
+                    native_rid = e.get("rid")
+                    if (not native_rid or native_rid in self.playback.native_tombstones
+                            or native_rid in self.playback.owners and not self.playback.accepts(native_rid)):
+                        continue
                 rid = e.get("rid") or self.cur_rid or ("r_" + uuid.uuid4().hex[:10])
-                if rid != self.cur_rid or rid not in self.resp:
+                if self.playback is not None and rid not in self.playback.owners:
+                    try:
+                        self.playback.open(rid)
+                    except PlaybackError:
+                        await self.error("output_capacity", "Playback session capacity reached; reconnect required.")
+                        continue
+                    await self._send_playback_events()
+                if rid not in self.resp or self.playback is None and rid != self.cur_rid:
                     self.cur_rid = rid
                     task = self._cut_user()
                     if self.query_evidence:
@@ -859,6 +922,13 @@ class LiveSession:
                     self._diag.once("stale_output", reason="retired", native_request=rid)
                     continue
                 if t == "audio":
+                    if self.playback is not None and (len(self.play) >= 4096 or
+                            e["pcm"].size / e["sr"] + sum(x.size for x, _ in self.play) / self.rate > 30):
+                        self.playback.stop(rid, "discard")
+                        self.play = deque((x, owner) for x, owner in self.play if owner != rid)
+                        await self._send_playback_events()
+                        await self.error("output_capacity", "Playback queue capacity reached.")
+                        continue
                     x = resample(e["pcm"], e["sr"], self.rate)
                     r["audio_s"] += x.size / self.rate
                     self.play.append((np.clip(x * 32768, -32768, 32767).astype(np.int16), rid))
@@ -867,6 +937,19 @@ class LiveSession:
                     if d.strip(): self.last_text = d
             elif t == "done":
                 rid = e.get("rid") or self.cur_rid
+                if self.playback is not None:
+                    if not e.get("rid"):
+                        continue
+                    try:
+                        # Retire the native ID even before its first output.
+                        # Natural completion retains already-queued owner tails.
+                        self.playback.done(rid)
+                    except PlaybackError:
+                        await self.error("output_capacity", "Playback session capacity reached; reconnect required.")
+                    if e.get("status", "completed") != "completed" and rid in self.playback.owners:
+                        self.playback.stop(rid, "discard")
+                        self.play = deque((x, owner) for x, owner in self.play if owner != rid)
+                        await self._send_playback_events()
                 if rid in self.resp:
                     self.resp[rid]["done"] = True
                     if self.observation is not None and self.query_evidence:
@@ -877,6 +960,27 @@ class LiveSession:
                 if self.query_evidence:
                     self._query_response = ()
             elif t == "cancel":
+                if self.playback is not None:
+                    rid = e.get("rid")
+                    if type(rid) is not str or not 0 < len(rid) <= 128 or not rid.strip():
+                        # A missing target is not permission to cancel current B.
+                        await self.error("unscoped_native_cancel", "Native cancel target unavailable; scoped playback controls remain available.")
+                        continue
+                    try:
+                        self.playback.done(rid)
+                    except PlaybackError:
+                        await self.error("output_capacity", "Playback session capacity reached; reconnect required.")
+                        continue
+                    owner = self.playback.owners.get(rid)
+                    if owner is not None and owner["final_report"] is None:
+                        self.playback.stop(rid)
+                        self.play = deque((x, target) for x, target in self.play if target != rid)
+                        if rid in self.resp:
+                            self.resp[rid].update(done=True, dropped=True)
+                        await self._send_playback_events()
+                    # Local output fencing only, not native drain, history
+                    # repair or authoritative business cancellation.
+                    continue
                 if self.observation is not None and self.query_evidence:
                     await self.observation.record("cancel", self.id)
                 self._drop_playback("barge-in (engine)")
@@ -930,6 +1034,41 @@ class LiveSession:
             self._diag.event("delegation", "output", "created", delegation_id=did, call_id=e.get("call_id"))
 
     # ------------------------------------------------------------- output pump (continuous, real time)
+    async def _send_playback_events(self):
+        async with self._playback_send_lock:
+            while self.playback is not None and self.playback.events and not self.closed:
+                await self.send(self.playback.events.popleft())
+
+    async def _playback_tick(self, n):
+        """Split owner runs, with no padding/idle PCM in the negotiated domain."""
+        remaining = n
+        while remaining and self.play and not self.closed:
+            x, rid = self.play.popleft()
+            owner = self.playback.owners.get(rid)
+            if owner is None or owner["terminal"] is not None:
+                continue
+            frame, tail = x[:remaining], x[remaining:]
+            if tail.size:
+                self.play.appendleft((tail, rid))
+            try:
+                self.playback.chunk(rid, frame.astype("<i2", copy=False).tobytes())
+            except PlaybackError:
+                self.playback.stop(rid, "discard")
+                await self.error("output_capacity", "Playback PCM capacity reached.")
+                continue
+            r = self.resp.get(rid)
+            if r is not None:
+                if r["start_ms"] is None:
+                    r["start_ms"] = self.timeline_ms
+                r["played_s"] += frame.size / self.rate  # transmitted, NOT render consumption
+                self.last_said = r["text"][:r["released"]] or self.last_said
+            self.last_voice_t = time.monotonic()  # preserve the existing send-side update heuristic
+            remaining -= frame.size
+            await self._send_playback_events()
+        self.playback.finish_ready({rid for _, rid in self.play})
+        await self._send_playback_events()
+        await self._release_text()
+
     async def _pump(self) -> None:
         n = self.rate * FRAME_MS // 1000
         t_next = time.monotonic()
@@ -940,6 +1079,11 @@ class LiveSession:
                 if idle and self.play:                          # instead of waiting for the next 100 ms tick
                     t_next = time.monotonic(); break
                 await asyncio.sleep(min(0.01, max(0.0, t_next - time.monotonic())))
+            if self.playback is not None:
+                await self._playback_tick(n)
+                idle = not self.play
+                self.timeline_ms += FRAME_MS
+                continue
             # Diagnostic contribution counts only; leave the legacy playback clock/ordering untouched.
             send_counts = {self._send_buf_owner: min(n, self.play_buf.size)} if self.play_buf.size else {}
             while self.play_buf.size < n and self.play:
@@ -1014,6 +1158,10 @@ class LiveSession:
                 await self.engine.send_audio(z)
 
     async def _finish_close(self, reason, caller):
+        self.play.clear()
+        self.play_buf = np.zeros(0, np.int16)
+        if self.playback is not None:
+            self.playback.close()
         for r in self.resp.values():
             if r.get("_send_log") is not None: r["_send_log"].finish("disconnected")
         for d in self.deleg.values():
@@ -1071,6 +1219,24 @@ class LiveSession:
             raise asyncio.CancelledError
 
 
+def static_response(path):
+    """Serve only the page and its two owned assets; never resolve client paths."""
+    assets = {"/": ("index.html", "text/html"), "/index.html": ("index.html", "text/html"),
+              "/playback.js": ("playback.js", "text/javascript"),
+              "/s1.js": ("s1.js", "text/javascript"),
+              "/output-worklet.js": ("output-worklet.js", "text/javascript")}
+    if path not in assets:
+        return None
+    name, mime = assets[path]
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "static", name), "rb") as asset:
+            body = asset.read()
+    except OSError:
+        return Response(404, "Not Found", Headers(), b"Not Found\n")
+    return Response(200, "OK", Headers([("Content-Type", mime + "; charset=utf-8"),
+                    ("Content-Length", str(len(body))), ("Cache-Control", "no-cache")]), body)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="0.0.0.0"); ap.add_argument("--port", type=int, default=8780)
@@ -1112,20 +1278,16 @@ def _main(args):
         asr(np.zeros(16000, np.float32))                         # warm up
     asr_lock = asyncio.Lock()
 
-    page_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html")
     kf = os.environ.get("SOPHON_LIVE_REALTIME_KEYS_FILE", "")
     realtime_keys = {l.split("#")[0].strip() for l in open(kf)} - {""} if kf and os.path.exists(kf) else set()
     allow_origins = {o.strip().rstrip("/") for o in os.environ.get("SOPHON_LIVE_ALLOW_ORIGINS", "").split(",") if o.strip()}
 
     def process_request(conn, req):
         path = req.path.split("?")[0]
-        if path in ("/", "/index.html") and req.headers.get("Upgrade", "").lower() != "websocket":
-            try:                                                 # the test page (served from the same origin as the WebSocket)
-                body = open(page_path, "rb").read()
-            except OSError:
-                return conn.respond(404, "Not Found\n")
-            return Response(200, "OK", Headers([("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
-                                                ("Cache-Control", "no-cache")]), body)
+        if req.headers.get("Upgrade", "").lower() != "websocket":
+            asset = static_response(path)
+            if asset is not None:
+                return asset
         if path == "/health":
             return conn.respond(200, "ok\n")
         if path not in (args.path, "/v1/realtime"):

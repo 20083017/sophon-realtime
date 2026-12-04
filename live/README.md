@@ -1372,3 +1372,407 @@ closed snapshot contains metadata-only outcome/receipt fields. Synchronous
 input outside the event loop, owns `asyncio.run`, then persists the closed
 snapshot even when cancellation propagates. It is not callable from an already
 running event loop; async callers use `run` and own their persistence boundary.
+
+### Opt-in pending MOCK lifetime and independent filler (offline v21 batch)
+
+The two-input diagnostic accepts the optional private config key
+`"pending_mock": true` (strict boolean; default `false`). This composes
+`sophon_live.mario_pending.PendingMockOperation` with the **same** `MockMario`,
+input guards, S1 serializer and S2 QueryEvidence/private-witness joins. It does
+not change `MarioRuntime.handle`'s valid-request replacement/cancellation
+contract, one-shot clients, gateway events, or the v46 default route. Default
+multi-turn reports remain producer_version2; opted-in reports use
+`producer=mario_multiturn_process`, producer_version3, and add the metadata-only
+`pending_operation` snapshot (`sophon-mario-pending-v1`, producer
+`sophon_live.mario_pending` version1). The passive viewer is unchanged.
+
+One session admits at most one operation, identified by its immutable admission:
+session, input hash/source IDs, generation, operation/public owner, original
+query, delegated task and expected script revision. Identical admission retries
+reuse that operation; identical words under a new operation ID do **not** dedupe.
+The shared strict mock validator is reused before dispatch and by atomic
+execution. The synchronous closed script jump stores one immutable receipt;
+speech invalidation cannot roll it back. This remains in-memory mock exactly-once
+application, not durable/provider exactly-once execution or restart recovery.
+
+Operation outcome and speech eligibility are independent. `user_speaking`
+provisionally yields speech and retires current delivery tokens, not business
+work. Only an explicitly injected trusted `Disposition` can establish verified
+backchannel, committed correction, audio cancellation or business-cancellation
+intent. No words, filenames, ASR fragments or audio-energy measurements classify
+intent: even a single “嗯” can be a business confirmation. Unknown intent holds
+speech. Verified backchannel can restore still-relevant pending work; correction
+before dispatch executes nothing, and correction after dispatch/commit prevents
+old delivery without inventing cancellation or losing the receipt. Audio cancel
+never becomes business cancel. Business cancel is intent, not a provider receipt;
+an already dispatched closed mock can still finish. Pending/unknown/cancel intent
+never produces a fabricated terminal result.
+
+Dispatch arms exactly one monotonic timer for `t + 0.600` seconds. Expiry checks
+pending/nonterminal outcome, current admitted input/output context, revision,
+deadline, speech eligibility and an independent qualified sink. Early terminal
+cancels it. Provisional speech before expiry does not shift/rearm that deadline;
+verified backchannel may regain eligibility before the original expiry. A timer
+that expires while speech is held does not release later or rearm on resume.
+Filler and terminal have separate session-scoped delivery IDs/audio generations.
+Filler is flushed at mock commit, before terminal handoff, on user speech,
+correction/audio cancellation and close; late callbacks/ACKs cannot resurrect a
+retired lease. In-flight terminal callbacks are fenced, cancelled and joined on
+speech interruption or close, with no blind resend after a partial handoff.
+
+There is **no native speech sink** in this batch. Only explicitly injected
+`ClosedSpeechSink` instances simulate an independent audible owner; they emit no
+text/audio/network messages. Without that qualified closed capability, expiry
+reports `filler=unavailable` and does not use `response.say`, cached/private audio,
+`function_call_output`, commentary or another primary result slot as fallback.
+Only the strict terminal receipt can use the original S1 call ID (with exact
+metadata continuation) or original S2 delegation (with exact ACK/private witness).
+Transport handoff, ACK, separate output text, native attachment, semantic commit
+and device playback remain different claims.
+
+#### Injection and operator handoff
+
+Prepare/pin inputs with the existing `Config.from_file(...).prepare()` boundary.
+The explicit synthetic injection seam is:
+
+```python
+await run(prepared, pending_hooks=PendingHooks(
+    work=delayed_closed_mock, clock=controlled_monotonic_clock,
+    speech_sink=closed_fake_sink, on_stage=trusted_synthetic_stage))
+```
+
+`prepared.config.pending_mock` must be true before injection, or the call is
+rejected before opening a connection. `PendingHooks` is programmatic only: no
+callback, disposition, source-guard bypass or inferred semantic intent can be
+specified in JSON/wire text. `work(admission, commit)` is async and can coordinate
+synthetic gates, but `commit()` applies only the admitted closed mock and returns
+its immutable receipt. Returning `None`, a conflicting/foreign result or raising
+does not manufacture a native terminal. Stages `admitted`, `dispatched` and
+`terminal` run in the diagnostic owner while its receiver continues; trusted
+synthetic stages can call `await owner.user_speaking(owner.admission)` and
+`await owner.finalize(token, Disposition.BACKCHANNEL)` (or another explicit enum).
+Injected callbacks must not launch unowned tasks. Delayed fake speech callbacks
+must check their supplied eligibility predicate at their simulated effect
+boundary; their return/ACK never grants speech rights.
+
+Reports label supplied hooks `synthetic_injection=true` and
+`disposition_source=explicit-synthetic-injection`; absence is `false`/`none`.
+The existing two-input source restrictions remain: this seam is not a third-turn
+client or a real native intent/VAD attachment. With no hooks, opt-in uses the
+normal immediate closed mock and no independent speech capability. Synchronous
+`execute(..., pending_hooks=...)` also supports the seam, persists only the closed
+metadata snapshot, and propagates cancellation after joined cleanup. CLI remains
+`--config ...` / offline by default; `--run` retains all existing Linux, private
+artifact, loopback, witness and external authorization requirements. This feature
+is not permission to start a service or spend a native/model-session allowance.
+
+Distinct non-roundtrip statuses are `mock-not-started`, `held-mock-operation`
+(unknown/unverified terminal; original slot unresolved), and `held-mock-delivery`
+(known receipt but no eligible terminal handoff). `business_outcome`, immutable
+receipt metadata, finalized disposition, pre-close speech decision, terminal
+handoff decision and cleanup status remain separately visible. A cancelled run
+can retain a committed receipt with zero terminal writes. No native business
+failure/cancellation is synthesized to make these reports look complete.
+
+The owner retains and joins work, timer, retirement and terminal tasks. Close
+fences before cancellation and drains even if its caller is cancelled again.
+There is no safe forced termination of an indefinitely uncooperative injected
+callback: callbacks must eventually complete after cancellation. The outer
+session/transport budgets remain bounded, but are not a claim that arbitrary
+Python callback effects can be killed at a deadline.
+
+Focused offline additions are `live.tests.test_mario_pending` and
+`live.tests.test_mario_pending_process`; retain the existing runtime/mock,
+multi-turn, observation and query regressions above. Synthetic tests use gates
+and a controlled monotonic clock (including both exact-deadline orderings), real
+loopback fake peers, actual S1 parser/serializer and actual S2 producer journal.
+They verify zero interim slot writes, one application/eligible terminal, speech
+flush/hold/resume, foreign/conflicting/duplicate events, disconnect and joined
+cancellation. They prove no real native say/stop, model attachment, history/KV,
+player consumption, GPU performance or device behavior. Selected-Linux execution
+and exact source synchronization remain the server owner's separate acceptance.
+
+## Normal S2 page: negotiated render evidence
+
+The existing `/` / `/index.html` client still speaks Live events over
+`/v1/live/sessions`. It requests `session.playback_evidence =
+"playback_evidence_v1"`; the server echoes that string in `session.started`.
+This is independent of the input-ASR `query_evidence_v1` capability. Omitted
+capability preserves legacy anonymous, continuous 100 ms output, including its
+existing mixing/padding. Unknown versions are rejected. The normal page disables
+anonymous output and visibly labels the limitation if the echo is missing; it
+does not invent generation boundaries from silence, transcripts or commentary.
+
+All new output/control events carry a `playback` object with `version`,
+`session_id`, `delivery_id`, `audio_generation_id`. Both IDs are unique within
+the session, including replays. Their sample namespace is **transmitted mono
+PCM16LE**, after gateway resampling, not native model PCM or wall time.
+
+- `session.output_audio.started` adds `format: "pcm16le"`, `rate` (16000 or
+  24000), `start_sample: 0`, `deadline_ms: 120000`,
+  `reorder_timeout_ms: 1000`. Replay additionally supplies `replay_of` with the
+  original `delivery_id` and `audio_generation_id` (same session).
+- `session.output_audio.delta` retains canonical base64 `delta` and adds
+  zero-based `sequence`, `start_sample`, `end_sample`, `format`, `rate` in
+  `playback`. Ranges are half-open and exact for the decoded bytes. Negotiated
+  chunks never mix owners and contain **no synthetic padding/idle silence**.
+  Genuine generated silence is still source PCM, not an interruption signal.
+- `session.output_audio.done` supplies `end_sample`: natural generation ended,
+  but queued tails must still render. Scoped `.stop` / `.discard` instead carry
+  `control_id` and revoke that owner's unplayed output. Retired owner tombstones
+  remain until session close; delayed native chunks cannot recreate them.
+  Scoped native completion/cancellation before the first text/audio also retains
+  a terminal-only native-ID tombstone, without creating a public generation.
+  Existing natural-completion owners still drain their already-queued tails.
+- The page's output worklet maps render frames to source coordinates using
+  integer phase / sample-hold resampling. Only fully traversed source samples
+  advance the contiguous prefix. Underrun, queueing, elapsed time and done do
+  not advance consumption. Capture continues independently during output stop.
+- `session.playback.report` carries identity, `report_id`, cumulative
+  `start_sample` / `end_sample`, and `status`: `rendering`, `complete`,
+  `stopped`, `discarded`, `gap`, `deadline`, or `disconnected`. Targeted stopped /
+  discarded reports bind `control_id`. Repeated reports are idempotent;
+  conflicting IDs, regressing prefixes, gaps and unsent coordinates are rejected.
+  `session.playback.ack` echoes these fields with
+  `meaning: "recorded-client-render-only"`. It records a client assertion,
+  **not** physical playback, native truncation or semantic commitment.
+- `session.playback.stop` / `.discard` request scoped controls. The page flushes
+  locally immediately, before waiting for the server echo. A separate
+  `session.playback.control_ack` binds `control_id` to its final `report_id`,
+  with `outcome: "flushed"` or `"already-retired"`. The server replies
+  `session.playback.control_acknowledged`, with
+  `meaning: "recorded-client-render-control-only"`. Old/duplicate controls do
+  not rewrite consumption or clear a new owner.
+- `session.playback.replay` references a closed source identity. The server
+  re-delivers only its retained **transmitted** PCM under new delivery/generation
+  IDs and explicit `replay_of`; it does not run a tool/business operation again.
+  Reports, controls and metrics remain separate. No business receipt or native
+  history binding is fabricated by this audio-only gateway. The synthetic test
+  history owner maps replay to one canonical content turn and retains one
+  immutable business receipt; this is a seam test, not a native implementation.
+
+Limits are session-scoped: 256 owners/terminal-only native tombstones combined,
+16 MiB total accepted/archived PCM, 4096 chunks/reports per owner, 32 controls
+and a 32-sequence reorder window. Lifetime records are never evicted; exhaustion
+blocks new output IDs until reconnect, including terminal IDs that could not fit.
+Of the 4096 report slots, progress may use at most 4095: one is reserved for the
+immutable terminal prefix, which all control receipts reference without extra
+report slots. The worklet reports progress no faster than every 50 ms of device
+render frames, independent of device rate (at most 2400 progress reports within
+the 120 s deadline, plus one terminal report). This cadence changes no source
+consumption, rate mapping or stop/flush semantics.
+A missing range gets at most 1000 ms; a generation gets 120 s from start receipt.
+Only contiguous accepted PCM reaches the worklet. Stop/discard/gap/deadline
+flush decoded and render queues; metadata tombstones prevent resurrection.
+Replay archives are separately bounded server storage, never active render queues.
+Native events without an explicit output owner fail closed in this opt-in path.
+In particular the existing adapter's unscoped `audio.cancelled` cannot honestly
+identify a target: the gateway reports `unscoped_native_cancel`, rather than
+misapplying an old cancellation to a new delivery. Scoped page controls and
+provisional gateway-VAD audio stops remain available; neither is business intent.
+Native target qualification remains a later integration requirement.
+
+The page fences socket, startup, capture, output callbacks and demo-backend work
+by session lease. Backend fetches abort on close and have a 10 s deadline;
+owned delay timers are cancelled. Output shutdown awaits its worklet barrier
+with a 500 ms cleanup bound, then closes/disconnects the owned context. A timeout
+is not consumption proof. No native history/KV or physical-device claim follows.
+
+Offline checks use the exact configured Windows-test Python (3.12.16), with no
+browser/dependency install. `test_live_playback_browser` reuses the existing
+bounded installed Edge/Chrome debugging harness and executes the actual page,
+player and output worklet with synthetic WebSocket/capture/backend/render
+boundaries. Its eight groups cover packet gaps/conflicts, retirement, zero
+consumption, exact prefix/flush, replay/history separation, joined cleanup and
+90 s of 96 kHz output in ordinary 128-frame render quanta. The sustained trace's
+reports pass through the actual Python ledger, including its exact final prefix;
+no wall-time-derived consumption or physical-device claim is involved.
+An actual Python gateway trace is fed through the page, and returned reports
+are validated by the real producer ledger. Private bounded results and owned
+browser artifacts use `%LOCALAPPDATA%/Sophon/phase4`; temporary browser profiles
+are removed. No microphone hardware, model or native service is used.
+
+```powershell
+& $TestPython -B -m unittest live.tests.test_live_playback
+& $TestPython -B -m unittest live.tests.test_live_playback_browser
+```
+
+Windows browser render simulations are not Linux activation, DAC/acoustic
+playback, native sample/text alignment, consumed-only native history or KV
+invalidation/rebuild evidence. Actual device and native follow-up qualification
+remain Phase 5 work; the passive diagnostic viewer is unchanged.
+
+Existing output transcripts remain send-timed display text, not exact PCM/text
+alignment and not heard-history authority. Render reports never derive text
+prefixes from their timestamps or character counts. Tests supply their own
+explicit synthetic sample/text spans; missing/partial spans remain unknown.
+
+
+### Scoped native audio-cancel projection (offline-qualified)
+
+The adapter preserves a bounded response identity only when `audio.cancelled`
+actually supplies `response_id` or `response.id`. The negotiated Live playback
+path stops only that delivery, retains terminal-only tombstones, and never
+attributes a missing/malformed native target to the latest response. Unscoped
+cancellation remains explicitly unsupported in this path; legacy clients retain
+their existing behavior. This is local output fencing, not proof of native stop,
+drain, physical playback, business cancellation, or consumed-only native KV.
+Focused synthetic regressions are in `tests/test_live_cancel_scope.py`.
+
+### Explicit closed Mario reference diagnostic
+
+`mario_closed_process.py` is an offline-by-default diagnostic caller, not the
+normal gateway's Mario provider and not a production Mario application. With the
+selected interpreter in `PY`, its configuration shape can be inspected without
+reference imports or network access:
+
+```bash
+"$PY" -I -B mario_closed_process.py --example-config
+```
+
+Explicit execution requires `--run --config "$PRIVATE_CONFIG" --request
+"$PRIVATE_REQUEST"`. Configuration/request JSON and selected reference/planner
+bindings remain outside the checkout, with all generated files in the configured
+artifact root. `source_kind=reference` uses reviewed pinned Mario state/loader/
+prompt bytes in an owned worker; scripts and templates are synthetic closed
+fixtures. No observer, TTS, skills, persistence manager or real provider effect is
+started. This is not an arbitrary-Python sandbox.
+
+The new explicit config selects `mario_mode=real` or `mock`; real mode uses the
+private selected planner service and never retries or silently falls back.
+Forced mock removes `planner_binding_file` and supplies a strict V2 `mock_reply`.
+Neither import, help, default invocation nor example generation sends a request.
+Caller approval and a retained cross-run request allowance are still required;
+per-harness limits do not reset an exhausted or stopped qualification.
+
+Metadata-only receipts include a bounded `planner_diagnostic` snapshot (stage,
+HTTP status, categorical content type, response length and allowlisted finish
+reason where observed). Exceptions during HTTP POST/response handling also record
+one fixed `failure_category`: `timeout`, `cancelled`, `tls_error`,
+`connection_error`, `payload_error`, `client_error` or `unexpected_error`.
+Timeouts from the operation deadline are distinguished from caller cancellation;
+worker preparation and reply-validation errors are not labelled as HTTP failures.
+These buckets identify the observed exception family, not a root cause or proof
+of server receipt/model execution. HTTP rejections retain their stage/status
+without a failure category. No prompt, completion, exception message/class name,
+URL, raw error or transcript is included. Status, attempt counts, no-retry/no-fallback
+behavior and cleanup are unchanged. An old receipt without those fields cannot
+retrospectively establish why it was rejected or unknown. Lifetime deduplication
+is not durable recovery or provider exactly-once
+proof. This caller does not activate the public S1/S2 delegation path, native
+speech, physical playback or consumed-only native history/KV reconciliation.
+
+## S1 application routes and Windows Chrome client
+
+The normal `sophon_live/static/index.html` page now has three explicit choices:
+
+- **s1_b**: Sophon's native Thinker calls `switch_script` / `mario_skill` directly.
+  Deterministic code owns script state and the synthetic read-only skill; this
+  route makes **no separate Mario planner request**.
+- **s1_a**: Sophon calls `mario_request`; a separate explicitly selected Mario
+  planner returns strict FINAL / SWITCH / SKILL intents. The same deterministic
+  state/authorization/receipt owner applies them, then returns a final result to
+  Sophon. At most three planning steps and two actions per input, no retry or
+  fallback. Existing Mario V2/closed-diagnostic semantics are unchanged.
+- **S2 legacy demo**: the existing Live demonstration branch, unchanged by
+  selecting either S1 strategy. Route choice is locked until disconnect.
+
+The source is adapted from the `s2s_sophon` direct-tool strategy, not a copy of
+its browser protocol, external vehicle/staff/robot adapters or private scripts.
+Both S1 routes initially use fictional Script_1/Script_4 and DEMO_CAR facts (four
+seats), not real inventory/actions. Reconnect starts a fresh in-memory script
+session. Durable/provider exactly-once recovery is not implemented.
+
+### Server-side application owner
+
+`live/s1_app.py --config /absolute/private/application.json` is an explicit
+loopback application relay over an existing loopback S1 gateway. Import/help
+never opens a model/native connection. The gateway still owns native transport,
+ASR/grounding and native call/result mapping; the application owns scripts,
+planning and execution. Browser JavaScript never receives private model URLs,
+credentials or planner bindings and cannot replace application tool/policy
+instructions or forge function-call outputs.
+
+Configuration is strict JSON outside the checkout, using ApplicationConfig's
+fields: `upstream_url`, `allowed_origins`, optional loopback `host`/`port`,
+`session_timeout_s`, `session_limit`, `service_lifetime_s`, and optional
+`planner_binding_file`, `mario_request_limit`, `mario_grant_id`,
+`mario_ledger_file`, `artifact_root`. Supply actual selected values privately;
+there is no checked-in connection configuration. Default manual limits are one
+concurrent session, two total sessions, five minutes per session and thirty
+minutes per service instance. Exceeding a limit rejects, never auto-restarts.
+
+The upstream must actually run with `SOPHON_LIVE_BACKEND` empty/unset and
+`SOPHON_LIVE_MARIO=0`; `SOPHON_LIVE_BACKEND=0` incorrectly enables BackOffice.
+For the Chinese client, select `SOPHON_LIVE_LANG=zh` explicitly rather than
+relying on language inference from mixed-language script instructions. Do not
+run `start_live.sh` unchanged to deploy this: it can inspect/stop another PID,
+uses wildcard defaults and loads ASR. Activation must use the selected existing
+native/bridge resources and an explicitly authorized task-owned gateway/ASR
+startup, not restart the native or Mario model service.
+
+Separate Mario inference defaults **OFF** (`mario_request_limit=0`), so s1_a is
+rejected before a browser/native session when no new allowance exists. Enabling
+it requires an explicit finite new grant, a private selected `mario-planner`
+binding and a contained new grant ledger. The persisted attempted count survives
+restart; concurrent/stale ledger locks reject rather than reset automatically.
+This is not the exhausted historical two-attempt qualification ledger. No
+assistant or human allowance is renewed just by selecting the route. No model
+metadata request, redirection, automatic retry, model discovery or fallback.
+
+For a script transition the application waits for `session.updated` before
+posting its result under the original call ID and requesting one continuation.
+The tool return is not a spoken terminal. Known rejection returns a correlated
+error; outcome-unknown/stale results are withheld, not interpreted as success or
+rollback. Queued calls from a superseded input/epoch are retired before execution;
+already-started effects are not inferred cancelled or rolled back. Raw native
+errors are replaced with a fixed application diagnostic, not forwarded to the
+browser with payloads or private connection details. Result submission is not
+proof of native attachment or answer quality.
+
+### Windows Chrome manual testing
+
+The **browser, microphone and speaker are on Windows**; the gateway, script
+execution and models remain on Linux. The selected deployment direction is direct
+Windows-to-server HTTPS/WSS through an explicitly owned reverse proxy, while the
+application, gateway and model endpoints remain server-local. Serve the page at
+`https://<selected-browser-origin>/index.html?route=s1_b`; preserve same-origin
+static assets, `/s1-capabilities` and WebSocket Upgrade routing for `/v1/realtime`.
+Select an actually available loopback application port rather than assuming its
+default is free. Configure the exact public HTTPS origin in `allowed_origins`.
+The ingress must preserve authentication; if backend bearer keys are enabled,
+provide the authorized proxy credential mapping, not a browser URL token.
+
+A public-IP HTTP page may load but is not normally a Chrome microphone secure
+context. Direct access requires an actually trusted HTTPS certificate covering
+the selected hostname or IP; a server listener or development metadata TLS
+exception is not that proof. Do not weaken browser trust, origin or authentication
+controls. An explicitly authorized localhost-only SSH forward is an alternative,
+not a requirement or the currently selected access path. Do not open the file
+with `file://`, expose model ports, replace unowned listeners or assume an ingress
+exists. Use the private deployment handoff for actual ports/resources/lifetime;
+no machine-specific connection values are stored here.
+
+After the operator has actually activated and verified the served source:
+
+1. Select **s1_b**, click Start and allow Chrome's microphone. Say "你好";
+   expect an ordinary answer and no business tool execution.
+2. Say "请进入演示车辆查询流程，查一下演示车辆有几个座位。" Expect an
+   internal switch/query and an answer explicitly identifying the fictional
+   four-seat example. No real vehicle query or device action occurs.
+3. Test local Stop/Discard and end the conversation. Native stop/history and
+   physical device stop remain unqualified; local flush alone is not proof.
+4. Only if the new Mario allowance is enabled, choose **s1_a** in a new clean
+   session and repeat the same two inputs. Otherwise its disabled/error state is
+   intentional—do not claim the route has passed or silently substitute a mock.
+
+S1 uses real Realtime `session.update`, `input_audio_buffer.append` and
+response/audio events, not S2 messages with a changed URL. The existing worklet
+provides explicitly **client-local** S1 render evidence; it does not fabricate
+server capability negotiation and sends no S2 playback reports upstream. S1
+Replay is disabled. Missing native turn/generation/release mappings are marked
+unknown/incomplete; physical playback and consumed-only native history/KV are
+not established. New trace output uses monotonic millisecond clock domains and
+UTC only for human correlation; audio positions remain integer samples with
+explicit rates. A browser-received render report is not a first-render timestamp
+or cross-clock latency. Use nonsensitive fictional speech during qualification.

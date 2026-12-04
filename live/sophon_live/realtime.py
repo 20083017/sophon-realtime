@@ -1293,7 +1293,10 @@ class RealtimeSession:
                 else:
                     r = next((x for x in self._open if not x["done"] and x["audio"]), None)
                 if r is not None:
-                    await self._finish(r)
+                    status = e.get("status", "completed")
+                    if not isinstance(status, str) or status not in ("completed", "failed", "cancelled", "incomplete"):
+                        status = "incomplete"  # Explicit unknown is not successful generation.
+                    await self._finish(r, status)
             elif t == "cancel":
                 self._invalidate_input()
                 if self.resp is not None and not self.resp["done"]:

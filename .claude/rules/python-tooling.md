@@ -1,25 +1,12 @@
 # Python Tooling Rules
 
-Applies to Python diagnostic tools, parsers, metrics collectors, report
-generators, maintenance scripts, and Claude helper tools.
+Use this rule for diagnostic tools, benchmark and report parsers, metrics collectors, maintenance scripts and repository helpers. A parser that also defines product behavior follows the [Python product rules](python-development.md) for that contract.
 
 ## Defaults
 
 - Use Python 3 and `#!/usr/bin/env python3` for executable scripts.
-- For Windows tooling, reuse the installed control/development Python recorded in
-  `.claude/workflows/sophon-serving-profiles.md` after verifying its registration
-  and executable. Check required packages separately; do not infer that Python
-  itself is absent or install another interpreter because an import is missing.
-- Windows Python is suitable for control-plane helpers, source-sync/SSH drivers,
-  standard-library diagnostics and compatible preliminary checks. Required
-  selected-profile product regressions use the server/interpreter contract in
-  the profile map, not whichever Python happens to be on the local PATH.
-- Keep `windows-control` (installed3.14) distinct from installed `windows-test`
-  (3.12.16), current `linux-test` (venv3.12.16 verified; dependencies unverified),
-  and historical `ubuntu-test` evidence, as defined in the profile map.
-  Preserve3.14 and existing control tools; labels do not install/select runtimes.
-  Use explicit executables and label verification evidence with its actual role,
-  OS and Python version rather than relying on plain PATH `python`.
+- Select the tool's actual interpreter from the [serving profiles](../workflows/sophon-serving-profiles.md). Reuse the registered `py -3.14` (`windows-control`) for Windows control tools. For local Tag/Live product checks use the configured `windows-test` venv. Required Tag/Live server regressions use the bound `linux-test` executable. The profile records historical `ubuntu-test` results separately.
+- Verify the executable and its required imports separately. Report the actual role, OS and Python version. A missing package alone is insufficient reason to install another interpreter.
 - Runtime-facing helpers resolve the selected `sophon-deployment` URLs from
   the private deployment-session record in the profile map, not old commands or
   test-host assumptions. Keep protocol choice, selected-development connection-local TLS policy
@@ -27,9 +14,8 @@ generators, maintenance scripts, and Claude helper tools.
   approved nonsensitive/credential-free development requests; no global/SSH/
   production/other-endpoint bypass or automatic model-attempt renewal.
 - Prefer the standard library for small repository tools.
-- Use `argparse` for command-line interfaces.
-- Keep tool behavior explicit: input paths, output paths, timeout values, and device targets should be arguments or environment variables.
-- Return clear exit codes and concise error messages.
+- Use `argparse` for command-line options. Preserve existing flag names, defaults and exit codes. Make input and output paths, timeouts and device selection explicit.
+- Keep parsing and calculation callable without starting the CLI or its external processes. Let the CLI translate expected errors into concise diagnostics and the documented exit status. If another process consumes stdout, reserve it for the promised data and write diagnostics to stderr.
 - Avoid hardcoded local machine paths and device identifiers.
 
 ## Safety
@@ -41,12 +27,14 @@ generators, maintenance scripts, and Claude helper tools.
 
 ## Validation
 
-- Run `python3 -m py_compile <script>` for every changed Python file.
-- Run focused unit tests when present.
-- Run a safe smoke test with `--help`, sample input, or dry-run mode when available.
+- Run `-m py_compile` for each changed Python file with the selected executable. For a Windows-only control helper, use `py -3.14 -m py_compile <script>`. Use the same interpreter for its focused tests.
+- Exercise the real parser or calculation with representative input and the failure case the change affects. For machine-readable CLI output, parse stdout as a consumer would. For rejected input, assert the documented exit status and what the CLI writes to each stream.
+- Use sample input, a dry run or `--help` as a smoke check after confirming its imports and startup are safe.
 - Device-facing Python tools require the same validation and log-compaction discipline as shell device scripts.
 
 ## Wire-Protocol Delimiters and Unicode
+
+Apply these checks to tooling that reads or writes a wire format with specified delimiter bytes.
 
 - Define structural punctuation by role, codepoint, and encoded bytes instead of
   glyph appearance. For an ASCII/UTF-8 contract, `;` is U+003B/`3B`, `:` is

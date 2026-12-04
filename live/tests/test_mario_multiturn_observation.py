@@ -26,7 +26,8 @@ class WitnessSocketTests(unittest.IsolatedAsyncioTestCase):
     serve = helpers.SocketTests.serve
     recv = helpers.SocketTests.recv
 
-    async def exercise(self, mode='normal', observer=None):
+    async def exercise(self, mode='normal', observer=None, pending_hooks=None,
+                       public_fault=None, fault_ready=None):
         import numpy as np
         root = Path(self.tmp.name).resolve()
         observation_config = obs.Config(str(root),str(root/'witness.jsonl'),'synthetic-task')
@@ -55,8 +56,18 @@ class WitnessSocketTests(unittest.IsolatedAsyncioTestCase):
         class PublicWS:
             def __init__(self,ws): self.ws = ws
             async def send(self,raw):
-                public.append(json.loads(raw))
+                event = json.loads(raw)
+                public.append(event)
                 await self.ws.send(raw)
+                if public_fault and event['type'] == 'session.delegation.created':
+                    await fault_ready.wait()
+                    if public_fault == 'disconnect':
+                        await self.ws.close()
+                    else:
+                        duplicate = json.loads(raw)
+                        if public_fault == 'conflict': duplicate['delegation']['task'] = 'conflicting task'
+                        if public_fault == 'wrong-session': duplicate['session_id'] = 'wrong'
+                        await self.ws.send(json.dumps(duplicate))
             async def close(self): await self.ws.close()
         with obs.Journal(observation_config) as journal:
             original_record = journal.record
@@ -103,11 +114,12 @@ class WitnessSocketTests(unittest.IsolatedAsyncioTestCase):
                 row['audio'] = mt.replay.load_wav(row['wav']).info
             config = replace(config,audio_manifest_sha256=dump(manifest_path,manifest),
                              observation_config=str(config_path),observation_config_sha256=pin,
+                             pending_mock=pending_hooks is not None,
                              first_wait_s=2 if mode=='missing_first_drain' else 5,
                              post_wait_s=4 if mode=='no_answer' else 12,session_s=25)
             with patch.object(gateway,'VllmOmniAdapter',Engine):
                 try:
-                    result = await mt.run(config.prepare(),event_observer=observer)
+                    result = await mt.run(config.prepare(),event_observer=observer,pending_hooks=pending_hooks)
                 finally:
                     if sessions:
                         # Includes the real producer's QUERY_WAIT_S cleanup budget;

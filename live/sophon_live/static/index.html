@@ -42,8 +42,10 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
   <span id="st"><span class="dot"></span>未连接</span>
   <span class="ep">接口：<code id="epurl"></code></span>
 </header>
+<div class="row"><button id="audioStop">Stop output</button><button id="audioDiscard">Discard output</button><button id="replay">Replay closed delivery</button><span id="evidence">Playback capability not negotiated</span></div>
 <main>
   <section class="panel">
+    <div><label>测试路径（连接后锁定）</label><select id="route"><option value="s2" selected>S2 · 原有 Live 演示</option><option value="s1_b">s1_b · Sophon 直接工具调用</option><option value="s1_a">s1_a · 独立 Mario 规划模型</option></select><p id="routehint" class="hint">Windows Chrome：通过 localhost 或 HTTPS 使用麦克风；S1 为虚构只读脚本测试。</p></div>
     <div><label>人设（session.start → instructions）</label>
       <textarea id="ins" rows="6">你是小智，一个温暖、幽默的语音伙伴。说话简短自然，像朋友聊天一样。</textarea></div>
     <div class="row">
@@ -57,10 +59,10 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
     <div class="row"><button id="go" class="primary">开始对话</button></div>
     <div><label>麦克风</label><div class="meter"><i id="mic"></i></div></div>
     <div class="stat">
-      <div><b id="lat">–</b><span>最近开口延迟（说完→出声）</span></div>
-      <div><b id="latm">–</b><span>中位（<span id="latn">0</span> 次）</span></div>
+      <div><b id="lat">–</b><span>已渲染源样本（非设备播放）</span></div>
+      <div><b id="latm">–</b><span>渲染状态（非原生历史确认）</span></div>
       <div><b id="ndl">0</b><span>委派次数</span></div>
-      <div><b id="dlat">–</b><span>委派结果→开口</span></div>
+      <div><b id="dlat">–</b><span>物理播放延迟未测量</span></div>
     </div>
     <p class="hint">建议戴耳机（外放的声音会被麦克风收进去）。直接说话，说完它就接话；它说话时可以随时打断。<br>
     问时间、日期、天气、关灯这类事会触发委派：内置演示后端查真实时间和天气（Open-Meteo），设备类操作模拟成功；其他问题可切到“手动回答”自己当后端。</p>
@@ -80,81 +82,181 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
     <div id="log"></div>
   </section>
 </main>
+<script src="playback.js"></script>
+<script src="s1.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const WSURL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/[^/]*$/, "") + "v1/live/sessions";
-$("#epurl").textContent = WSURL;
-let ws = null, ctx = null, stream = null, node = null, src = null, playT = 0, running = false;
+function routeURL(route) {
+  return route === 's2' ? WSURL : WSURL.replace('v1/live/sessions', 'v1/realtime') + '?route=' + route;
+}
+const requestedRoute = new URLSearchParams(location.search).get('route');
+if (['s1_b','s1_a','s2'].includes(requestedRoute)) $("#route").value = requestedRoute;
+function routeChanged() {
+  const route = $("#route").value;
+  $("#epurl").textContent = routeURL(route);
+  for (const id of ['ins','dlg','be','via','bdelay']) $("#" + id).disabled = route !== 's2';
+  $("#replay").disabled = route !== 's2';
+}
+$("#route").onchange = routeChanged; routeChanged();
+const browserClockOrigin = 'page_' + crypto.randomUUID();
+let ws = null, ctx = null, stream = null, node = null, src = null, running = false;
+let current = null;
+const live = l => current === l && !l.closed;
+function later(l, fn, ms) {
+  const id = setTimeout(() => { l.timers.delete(id); if (live(l)) fn(); }, ms);
+  l.timers.add(id); return id;
+}
 let lastUserVoice = 0, userSpeaking = false, waitingReply = false, lats = [], counts = {}, curUser = null, curAsst = null, lastAsstAt = 0;
 let pendingDeleg = null, delegResultAt = 0, nDeleg = 0, lastDelegId = null;
 function setSt(t, cls) { $("#st").innerHTML = `<span class="dot ${cls || ""}"></span>${t}`; }
 function log(dir, ev) {
   if (dir === "in") { counts[ev.type] = (counts[ev.type] || 0) + 1; $("#cnt").textContent = Object.entries(counts).map(([k, v]) => k.replace("session.", "") + " " + v).join(" · "); }
-  if (/audio\.(append|delta)$/.test(ev.type) || /transcript\.delta$/.test(ev.type)) return;
+  if (/audio\.(append|delta)$/.test(ev.type) || /transcript\.delta$/.test(ev.type) || ev.type === 'conversation.item.input_audio_transcription.completed') return;
   const d = document.createElement("div"); d.className = ev.type === "error" ? "err" : dir;
   const e = Object.assign({}, ev); delete e.event_id; if (e.session && e.session.instructions) e.session = Object.assign({}, e.session, {instructions: "…"});
-  d.textContent = (dir === "in" ? "← " : "→ ") + new Date().toLocaleTimeString() + " " + JSON.stringify(e);
+  if (current?.route !== 's2') {
+    if (e.item?.type === 'function_call_output') e.item = {...e.item, output:'[tool result withheld from log]'};
+    if (e.response?.output) e.response = {...e.response,output:e.response.output.map(i=>({type:i.type,status:i.status,name:i.name}))};
+    if (e.arguments !== undefined) e.arguments = '[arguments withheld from log]';
+  }
+  const trace = {ts_utc:new Date().toISOString(), mono_ms:Number(performance.now().toFixed(3)),
+    clock_domain:'browser_perf_now', clock_origin:browserClockOrigin,
+    session_id:current?.player?.session || null, turn_id:null, generation_id:null, delivery_id:null,
+    trace_complete:false, boundary:dir === 'in' ? 'browser_event_received' : 'browser_event_sent'};
+  d.textContent = (dir === "in" ? "← " : "→ ") + trace.ts_utc + " " + trace.mono_ms.toFixed(3) + "ms " + JSON.stringify({trace,event:e});
   $("#log").appendChild(d); $("#log").scrollTop = 1e9;
 }
-function send(ev) { ev.event_id = "ev_" + Math.random().toString(36).slice(2, 12); ws.send(JSON.stringify(ev)); log("out", ev); }
+function send(ev, l = current) {
+  if (!l || !live(l) || !l.ws || l.ws.readyState !== 1) return;
+  const wire = {...ev, event_id: "ev_" + Math.random().toString(36).slice(2, 12)};
+  l.ws.send(JSON.stringify(wire));
+  if (ev.type !== 'session.playback.report') log("out", wire);
+}
 function bubble(cls, text) { const b = document.createElement("div"); b.className = "b " + cls; b.textContent = text; $("#chat").appendChild(b); $("#chat").scrollTop = 1e9; return b; }
 function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
 function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 
 async function start() {
-  ctx = new AudioContext();
-  stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
-  const code = `class P extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("cap",P)`;
-  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type: "application/javascript"})));
-  src = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, "cap"); src.connect(node);
-  let acc = [], accN = 0, pos = 0; const ratio = ctx.sampleRate / 16000;
-  node.port.onmessage = e => {
-    const x = e.data; let s2 = 0; for (const v of x) s2 += v * v; const rms = Math.sqrt(s2 / x.length);
-    $("#mic").style.width = Math.min(100, rms * 600) + "%";
-    const now = performance.now();
-    if (rms > 0.02) { lastUserVoice = now; userSpeaking = true; waitingReply = true; }
-    // resample to 16 kHz (linear) and send 100 ms chunks
+  const l = {ctx: new AudioContext(), route: $("#route").value, ws: null, stream: null, closed: false,
+    timers: new Set(), abort: new AbortController(), player: null};
+  current = l; ctx = l.ctx; $("#route").disabled = true;
+  try {
+  if (l.route !== 's2') {
+    if (!window.isSecureContext) throw Error('请使用 Windows localhost 或 HTTPS，不能直接打开 file:// 页面');
+    const capTimer = setTimeout(() => l.abort.abort(), 5000);
+    try {
+      const response = await fetch(new URL('s1-capabilities', location.href), {signal:l.abort.signal});
+      if (!response.ok) throw Error('当前服务未启用 S1 脚本应用');
+      const data = await response.json();
+      if (data.routes?.[l.route] !== true) throw Error(l.route + ' 当前未获准运行；未自动切换到其他路径');
+    } finally { clearTimeout(capTimer); }
+  }
+  const media = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+  if (!live(l)) { media.getTracks().forEach(t => t.stop()); return; }
+  l.stream = stream = media;
+  const code = `class P extends AudioWorkletProcessor{process(i){const c=i[0]?.[0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("cap",P)`;
+  const blob = URL.createObjectURL(new Blob([code], {type: "application/javascript"}));
+  try { await l.ctx.audioWorklet.addModule(blob); } finally { URL.revokeObjectURL(blob); }
+  if (!live(l)) return;
+  await l.ctx.audioWorklet.addModule('output-worklet.js');
+  if (!live(l)) return;
+  l.output = new AudioWorkletNode(l.ctx, 'sophon-output', {numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]});
+  l.player = new SophonPlayback(l.ctx, l.output, ev => {
+    if (l.route === 's2') send(ev, l);
+    if (live(l) && ev.type === 'session.playback.report') {
+      const p = ev.playback;
+      // This samples receipt of a worklet report, not actual first render or native generation.
+      const record = l.player.records.get(l.player.key(p));
+      l.renderEvidence = {schema:'sophon.browser-render-receipt.v1',
+        ts_utc:new Date().toISOString(),mono_ms:Number(performance.now().toFixed(3)),
+        clock_domain:'browser_perf_now',clock_origin:browserClockOrigin,
+        boundary:'browser_received_render_report',session_id:l.player.session,
+        turn_id:null,generation_id:p.audio_generation_id,delivery_id:p.delivery_id,
+        identity_scope:l.route === 's2' ? 'negotiated_client_delivery' : 'client_local_s1_delivery',
+        native_generation_id:null,speculative_release:'unknown',trace_complete:false,
+        sample_start:p.start_sample,sample_end:p.end_sample,
+        consumed_samples:p.end_sample-p.start_sample,sample_rate_hz:record?.rate || null,
+        sample_domain:'transmitted_source_pcm',render_sample_rate_hz:l.ctx.sampleRate};
+      $("#evidence").textContent = `Client render [${p.start_sample}, ${p.end_sample}) · ${p.status} · device/native KV unknown`;
+      $("#lat").textContent = p.end_sample - p.start_sample;
+      $("#latm").textContent = p.status;
+    }
+  }, text => { if (live(l)) $("#evidence").textContent = text; });
+  if (l.route !== 's2') l.s1 = new SophonS1Playback(l.player, ev => send(ev,l), text => { if (live(l)) $("#evidence").textContent = text; });
+  l.src = src = l.ctx.createMediaStreamSource(media);
+  l.node = node = new AudioWorkletNode(l.ctx, "cap"); l.src.connect(l.node);
+  let acc = [], accN = 0, pos = 0; const ratio = l.ctx.sampleRate / 16000;
+  l.node.port.onmessage = e => {
+    if (!live(l)) return;
+    const x = e.data; let s2 = 0; for (const v of x) s2 += v * v;
+    const rms = Math.sqrt(s2 / x.length); $("#mic").style.width = Math.min(100, rms * 600) + "%";
+    if (rms > 0.02) { lastUserVoice = performance.now(); userSpeaking = true; waitingReply = true; }
+    // Capture is independent of output controls; energy is NOT business intent.
     const out = []; while (pos < x.length - 1) { const i = Math.floor(pos), f = pos - i; out.push(x[i] * (1 - f) + x[i + 1] * f); pos += ratio; } pos -= x.length;
     acc.push(out); accN += out.length;
-    if (accN >= 640 && ws && ws.readyState === 1 && running) {
-      const pcm = new Int16Array(accN); let k = 0; for (const a of acc) for (const v of a) pcm[k++] = Math.max(-32768, Math.min(32767, v * 32767));
-      acc = []; accN = 0; send({type: "session.input_audio.append", audio: b64(new Uint8Array(pcm.buffer))});
+    if (accN >= 640) {
+      const pcm = new Int16Array(accN); let k = 0;
+      for (const a of acc) for (const v of a) pcm[k++] = Math.max(-32768, Math.min(32767, v * 32767));
+      acc = []; accN = 0;
+      if (running) send({type: l.route === "s2" ? "session.input_audio.append" : "input_audio_buffer.append", audio: b64(new Uint8Array(pcm.buffer))}, l);
     }
   };
-  ws = new WebSocket(WSURL);
-  ws.onopen = () => {
+  l.ws = ws = new WebSocket(routeURL(l.route));
+  l.ws.onopen = () => {
+    if (!live(l)) return;
     setSt("连接中…");
-    const session = {model: "gpt-live-1", audio: {format: {type: "audio/pcm", rate: 16000}, output: {voice: "marin"}}, store: false, instructions: $("#ins").value};
-    if ($("#dlg").value === "client") session.delegation = {type: "client"};
-    send({type: "session.start", session});
-  };
-  ws.onmessage = e => onEvent(JSON.parse(e.data));
-  ws.onclose = () => { setSt("已断开"); stop(true); };
-  ws.onerror = () => setSt("连接出错", "err");
-}
-function onEvent(ev) {
-  log("in", ev);
-  const t = ev.type;
-  if (t === "session.started") { running = true; setSt("对话中 · " + ev.session.id.slice(0, 14), "on"); playT = ctx.currentTime + 0.1; }
-  else if (t === "session.output_audio.delta") {
-    const u8 = Uint8Array.from(atob(ev.delta), c => c.charCodeAt(0)); const pcm = new Int16Array(u8.buffer);
-    const f = new Float32Array(pcm.length); let peak = 0; for (let i = 0; i < pcm.length; i++) { f[i] = pcm[i] / 32768; peak = Math.max(peak, Math.abs(pcm[i])); }
-    const buf = ctx.createBuffer(1, f.length, 16000); buf.copyToChannel(f, 0);
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
-    if (playT < ctx.currentTime + 0.02) playT = ctx.currentTime + 0.04;
-    if (playT > ctx.currentTime + 0.6) playT = ctx.currentTime + 0.12;          // drift guard: never let the playout lag grow
-    s.start(playT);
-    if (peak > 600) {
-      const at = performance.now() + (playT - ctx.currentTime) * 1000;
-      if (waitingReply && performance.now() - lastUserVoice < 6000) {
-        const l = (at - lastUserVoice) / 1000; if (l > 0 && l < 8) { lats.push(l); $("#lat").textContent = l.toFixed(2) + " s"; $("#latm").textContent = median(lats).toFixed(2) + " s"; $("#latn").textContent = lats.length; }
-        waitingReply = false;
-      }
-      if (delegResultAt) { $("#dlat").textContent = ((at - delegResultAt) / 1000).toFixed(2) + " s"; delegResultAt = 0; }
-      lastAsstAt = performance.now();
+    if (l.route !== 's2') {
+      send({type:'session.update',session:{output_modalities:['audio'],
+        audio:{input:{format:{type:'audio/pcm',rate:16000},transcription:{enabled:true}},
+          output:{format:{type:'audio/pcm',rate:24000}}}}},l);
+      return;
     }
-    playT += buf.duration;
+    const session = {model: "gpt-live-1", playback_evidence: SophonPlayback.version,
+      audio: {format: {type: "audio/pcm", rate: 16000}, output: {voice: "marin"}}, store: false, instructions: $("#ins").value};
+    if ($("#dlg").value === "client") session.delegation = {type: "client"};
+    send({type: "session.start", session}, l);
+  };
+  l.ws.onmessage = e => { if (live(l)) { try { onEvent(JSON.parse(e.data), l); } catch (e) { $("#evidence").textContent = 'Invalid server event'; } } };
+  l.ws.onclose = () => { if (live(l)) { setSt("已断开"); stop(true, l); } };
+  l.ws.onerror = () => { if (live(l)) setSt("连接出错", "err"); };
+  } catch (e) {
+    // A late startup rejection belongs to this lease, never a replacement.
+    if (live(l)) { setSt("启动失败：" + e.message, "err"); await stop(true, l); }
   }
+}
+function onEvent(ev, l = current) {
+  if (!l || !live(l)) return;
+  if (!['session.playback.ack', 'session.playback.control_acknowledged'].includes(ev.type)) log("in", ev);
+  const t = ev.type;
+  if (l.route !== 's2') {
+    if (t === 'session.created') { l.s1.created(ev.session); return; }
+    if (t === 'session.updated') {
+      running = true; setSt(l.route + ' · ' + ev.session.id.slice(0,14), 'on');
+      $("#evidence").textContent = 'S1 client-local render only · native turn/speculative release/physical playback unbound';
+      return;
+    }
+    if (l.s1.event(ev) && t !== 'response.done') return;
+    if (t === 'conversation.item.input_audio_transcription.completed') {
+      l.userItems ||= new Set();
+      if (!l.userItems.has(ev.item_id)) { l.userItems.add(ev.item_id); bubble('user',ev.transcript || ''); curAsst=null; }
+    } else if (['response.output_audio_transcript.delta','response.output_text.delta','response.text.delta'].includes(t)) {
+      if (!curAsst) curAsst=bubble('asst',''); curAsst.textContent+=ev.delta || '';
+    } else if (t === 'response.function_call_arguments.done') {
+      nDeleg++; $("#ndl").textContent=nDeleg;
+      bubble('deleg', l.route + ' · ' + ev.name + ' · 由服务端执行，浏览器不执行工具');
+      curAsst=null;
+    } else if (t === 'response.done') {
+      if (ev.response?.status !== 'completed') bubble('deleg','生成状态：' + (ev.response?.status || 'unknown'));
+      curAsst=null;
+    } else if (t === 'error') bubble('deleg','错误：' + (ev.error?.message || '请求失败'));
+    return;
+  }
+  if (t === "session.started") {
+    running = true; l.player.started(ev.session);
+    setSt("对话中 · " + ev.session.id.slice(0, 14), "on");
+    if (l.player.negotiated) $("#evidence").textContent = 'Client render evidence only · not device playback or native history/KV';
+  } else if (t.startsWith('session.output_audio.') || ['session.playback.ack', 'session.playback.control_acknowledged'].includes(t)) l.player.event(ev);
   else if (t === "session.input_transcript.delta") {
     if (!curUser || curAsst) { curUser = bubble("user", ""); curAsst = null; }
     curUser.textContent += ev.delta; waitingReply = true;
@@ -163,19 +265,19 @@ function onEvent(ev) {
     if (!curAsst) curAsst = bubble("asst", "");
     curAsst.textContent += ev.delta; curUser = null; $("#chat").scrollTop = 1e9;
   }
-  else if (t === "session.delegation.created") { curAsst = null; onDelegation(ev.delegation); }
+  else if (t === "session.delegation.created") { curAsst = null; onDelegation(ev.delegation, l); }
   else if (t === "error") { bubble("deleg", "错误：" + (ev.error && ev.error.message)); }
   else if (t === "session.closed") { setSt("会话已结束"); }
 }
 // ---------------- demo backend
 const CITIES = {"北京": "Beijing", "上海": "Shanghai", "广州": "Guangzhou", "深圳": "Shenzhen", "杭州": "Hangzhou", "成都": "Chengdu", "南京": "Nanjing", "武汉": "Wuhan", "西安": "Xi'an", "重庆": "Chongqing", "天津": "Tianjin", "苏州": "Suzhou", "香港": "Hong Kong", "台北": "Taipei", "东京": "Tokyo", "纽约": "New York", "伦敦": "London", "巴黎": "Paris", "墨尔本": "Melbourne", "悉尼": "Sydney", "新加坡": "Singapore"};
-async function weather(task) {
+async function weather(task, signal) {
   let city = null;
   for (const [zh, en] of Object.entries(CITIES)) if (task.includes(zh) || task.toLowerCase().includes(en.toLowerCase())) { city = en; break; }
   city = city || "Beijing";
-  const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`)).json();
+  const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`, {signal})).json();
   const p = g.results && g.results[0]; if (!p) return null;
-  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=2`)).json();
+  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=2`, {signal})).json();
   const tmr = /明天|tomorrow/i.test(task) ? 1 : 0, d = w.daily;
   const zh = /[一-鿿]/.test(task), code = d.weather_code[tmr];
   const desc = zh ? (code <= 1 ? "晴" : code <= 3 ? "多云" : code <= 48 ? "有雾" : code <= 67 ? "有雨" : code <= 77 ? "有雪" : code <= 82 ? "阵雨" : "雷雨") : (code <= 1 ? "clear" : code <= 3 ? "cloudy" : code <= 48 ? "foggy" : code <= 67 ? "rainy" : code <= 77 ? "snowy" : code <= 82 ? "showers" : "thunderstorms");
@@ -183,46 +285,67 @@ async function weather(task) {
   return zh ? `${name}${tmr ? "明天" : "今天"}${desc}，气温${Math.round(d.temperature_2m_min[tmr])}到${Math.round(d.temperature_2m_max[tmr])}度，降水概率${d.precipitation_probability_max[tmr]}%。${tmr ? "" : `现在${Math.round(w.current.temperature_2m)}度。`}`
             : `${name} ${tmr ? "tomorrow" : "today"}: ${desc}, ${Math.round(d.temperature_2m_min[tmr])} to ${Math.round(d.temperature_2m_max[tmr])}°C, ${d.precipitation_probability_max[tmr]}% chance of rain.`;
 }
-async function demoBackend(task) {
+async function demoBackend(task, signal) {
   const zh = /[一-鿿]/.test(task), now = new Date(), s = task.toLowerCase();
-  if (/天气|下雨|气温|温度|冷不冷|热不热|weather|rain|temperature/.test(s)) return await weather(task);
+  if (/天气|下雨|气温|温度|冷不冷|热不热|weather|rain|temperature/.test(s)) return await weather(task, signal);
   if (/几点|时间|what time|the time/.test(s)) return zh ? `现在是${now.getHours()}点${now.getMinutes()}分。` : `It's ${now.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"})}.`;
   if (/日期|几号|星期|周几|礼拜|date|what day/.test(s)) return zh ? `今天是${now.getMonth() + 1}月${now.getDate()}日，星期${"日一二三四五六"[now.getDay()]}。` : `Today is ${now.toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric"})}.`;
   if (/灯|空调|音量|窗帘|电视|播放|闹钟|提醒|light|volume|alarm|remind|play/.test(s)) return zh ? `（模拟设备）已经帮你${task.replace(/^帮我|请/, "")}了。` : `(simulated device) Done: ${task}.`;
   return null;
 }
-async function onDelegation(d) {
+async function onDelegation(d, l = current) {
   nDeleg++; $("#ndl").textContent = nDeleg; lastDelegId = d.id;
   const card = document.createElement("div"); card.className = "deleg";
-  card.innerHTML = `<div>🔀 委派 <b></b></div><div class="t">delegation_id ${d.id}</div><div class="r">后端处理中…</div>`;
+  card.innerHTML = '<div>委派 <b></b></div><div class="t"></div><div class="r">后端处理中…</div>';
+  card.querySelector(".t").textContent = 'delegation_id ' + d.id;
   card.querySelector("b").textContent = d.task || "（未带任务文本）"; $("#chat").appendChild(card); $("#chat").scrollTop = 1e9;
   const setR = t => card.querySelector(".r").textContent = t;
-  if ($("#be").value === "manual") { pendingDeleg = {id: d.id, setR}; $("#manual").style.display = ""; $("#mtask").textContent = d.task || d.id; $("#mtext").focus(); setR("等你手动回答…"); return; }
+  if ($("#be").value === "manual") { pendingDeleg = {id: d.id, setR, lease: l}; $("#manual").style.display = ""; $("#mtask").textContent = d.task || d.id; $("#mtext").focus(); setR("等你手动回答…"); return; }
   let r = null;
-  try { r = await demoBackend(d.task || (curUser && curUser.textContent) || ""); } catch (e) { r = null; }
-  if (r === null) { pendingDeleg = {id: d.id, setR}; $("#manual").style.display = ""; $("#mtask").textContent = d.task || d.id; setR("演示后端答不了这个，请手动回答（或 10 秒后自动兜底）");
-    setTimeout(() => { if (pendingDeleg && pendingDeleg.id === d.id) inject(d.id, /[一-鿿]/.test(d.task || "") ? "这个后端暂时查不到，请委婉地告诉用户，换个问法试试。" : "The backend couldn't find this; tell the user politely and suggest rephrasing.", $("#via").value, setR); }, 10000); return; }
-  setTimeout(() => inject(d.id, r, $("#via").value, setR), Math.max(0, +$("#bdelay").value) * 1000);
+  try { r = await demoBackend(d.task || (curUser && curUser.textContent) || "", AbortSignal.any([l.abort.signal, AbortSignal.timeout(10000)])); } catch (e) { r = null; }
+  if (!live(l)) return;
+  if (r === null) { pendingDeleg = {id: d.id, setR, lease: l}; $("#manual").style.display = ""; $("#mtask").textContent = d.task || d.id; setR("演示后端答不了这个，请手动回答（或 10 秒后自动兜底）");
+    later(l, () => { if (pendingDeleg && pendingDeleg.id === d.id) inject(d.id, /[一-鿿]/.test(d.task || "") ? "这个后端暂时查不到，请委婉地告诉用户，换个问法试试。" : "The backend couldn't find this; tell the user politely and suggest rephrasing.", $("#via").value, setR, l); }, 10000); return; }
+  later(l, () => inject(d.id, r, $("#via").value, setR, l), Math.min(30, Math.max(0, +$("#bdelay").value || 0)) * 1000);
 }
-function inject(id, text, via, setR) {
+function inject(id, text, via, setR, l = pendingDeleg?.lease) {
+  if (!l || !live(l)) return;
   send({type: via === "thinking" ? "session.thinking.append" : "session.commentary.append", content: text, delegation_id: id});
   delegResultAt = performance.now(); if (setR) setR(`后端（${via}）：${text}`);
   if (pendingDeleg && pendingDeleg.id === id) { pendingDeleg = null; $("#manual").style.display = "none"; $("#mtext").value = ""; }
 }
 $("#msend").onclick = () => pendingDeleg && $("#mtext").value.trim() && inject(pendingDeleg.id, $("#mtext").value.trim(), "commentary", pendingDeleg.setR);
 $("#msendt").onclick = () => pendingDeleg && $("#mtext").value.trim() && inject(pendingDeleg.id, $("#mtext").value.trim(), "thinking", pendingDeleg.setR);
-function stop(fromClose) {
-  running = false;
-  try { if (!fromClose && ws && ws.readyState === 1) send({type: "session.close"}); } catch (e) {}
-  try { ws && !fromClose && ws.close(); } catch (e) {}
-  try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-  try { ctx && ctx.close(); } catch (e) {}
-  ws = null; ctx = null; stream = null; $("#go").textContent = "开始对话"; $("#go").className = "primary"; $("#mic").style.width = "0";
+async function stop(fromClose, l = current) {
+  if (!l || l.closed) return l?.closing;
+  l.closed = true; current = null; running = false;
+  l.abort.abort(); for (const id of l.timers) clearTimeout(id); l.timers.clear();
+  pendingDeleg = null; $("#manual").style.display = 'none';
+  if (!fromClose && l.route === 's2' && l.ws?.readyState === 1) l.ws.send(JSON.stringify({type: 'session.close'}));
+  if (l.ws) { l.ws.onopen = l.ws.onmessage = l.ws.onclose = l.ws.onerror = null; l.ws.close(); }
+  if (l.node) { l.node.port.onmessage = null; l.node.disconnect(); }
+  l.src?.disconnect(); l.stream?.getTracks().forEach(t => t.stop());
+  ws = ctx = stream = node = src = null;
+  $("#go").textContent = "开始对话"; $("#go").className = "primary"; $("#mic").style.width = "0"; $("#route").disabled = false; routeChanged();
+  l.closing = (async () => {
+    let timeout;
+    try {
+      if (l.player) await Promise.race([l.player.close(), new Promise(resolve => { timeout = setTimeout(resolve, 500); })]);
+    } finally {
+      clearTimeout(timeout);
+      if (l.output) { l.output.port.onmessage = null; l.output.disconnect(); }
+      await l.ctx.close();
+    }
+  })();
+  return l.closing;
 }
+$("#audioStop").onclick = () => current?.s1 ? current.s1.control('stop') : current?.player?.control('stop');
+$("#audioDiscard").onclick = () => current?.s1 ? current.s1.control('discard') : current?.player?.control('discard');
+$("#replay").onclick = () => { if (!current?.s1) current?.player?.replay(); };
 $("#go").onclick = async () => {
-  if (ws) { stop(false); setSt("已结束"); return; }
+  if (current) { await stop(false); setSt("已结束"); return; }
   $("#go").textContent = "结束对话"; $("#go").className = "stop"; $("#chat").innerHTML = ""; curUser = curAsst = null;
-  try { await start(); } catch (e) { setSt("启动失败：" + e.message, "err"); stop(true); }
+  try { await start(); } catch (e) { setSt("启动失败：" + e.message, "err"); await stop(true); }
 };
 </script>
 </body>

@@ -1,68 +1,25 @@
 # Coding Style
 
-Prefer existing repository conventions and scoped language rules. Apply `.claude/workflows/sophon-workflow.md` to execution and review; style guidance does not create a mandatory checklist, dependency or unrelated refactoring task.
+Follow the conventions of the module being changed and the execution scope in `.claude/workflows/sophon-workflow.md`.
 
-## State and Ownership
+## Names and functions
 
-Prefer immutable transformations where they fit the language and domain. Mutation within an established owner is appropriate when it preserves lifetime, threading and contracts; do not copy mutable state merely to satisfy generic immutability guidance. Keep one source of truth. These JavaScript examples illustrate alternatives, not a universal no-mutation rule:
+Use the names callers use for the same concepts. Include units when quantities can be confused, such as `timeout_s` and `duration_ms`. Keep fixed protocol values close to their consumer and operator-adjustable values in the existing configuration.
 
-```javascript
-// In-place update: requires appropriate ownership
-function updateUser(user, name) {
-  user.name = name  // MUTATION!
-  return user
-}
+Give each function a responsibility a caller can describe. Extract a helper when it gives a distinct operation a useful name or lets callers share the same behavior. Keep related code together. Use comments to explain constraints a reader could miss, such as why two events must be emitted in order.
 
-// Immutable update: useful when shared-state semantics call for it
-function updateUser(user, name) {
-  return {
-    ...user,
-    name
-  }
-}
-```
+## State and side effects
 
-## File Organization
+Give each mutable value an owner. Update it there. If callers need a snapshot that survives later mutations, return a value with that lifetime. Make externally visible effects, including file writes and emitted events, apparent from the call site.
 
-Prefer high cohesion and low coupling. Use file/function size and nesting as readability signals, not hard acceptance limits. Extract code only when the requested change needs a real boundary; do not split existing files or create utilities solely to meet a line-count target. Organize new code by the existing feature/domain pattern.
+When an operation must reject an invalid input without side effects, finish validation before the first write or state change. When callers can retry after a partial failure, define what they can observe and which effects can safely repeat.
 
-## Error Handling
+## Inputs and errors
 
-ALWAYS handle errors comprehensively:
+Validate external input at the boundary that understands its contract. Reuse its parser and check the fields, ranges or units the consumer relies on. Preserve the documented meanings of missing, empty and zero values.
 
-```typescript
-try {
-  const result = await riskyOperation()
-  return result
-} catch (error) {
-  console.error('Operation failed:', error)
-  throw new Error('Detailed user-friendly message')
-}
-```
+Handle a failure where the code can recover or translate it into the error the caller expects. Let other failures reach the existing error handler. Give the reporting layer ownership of diagnostics so a single failure produces one useful report. For a CLI with machine-readable stdout, write diagnostics to stderr. Keep private input and raw payload-bearing errors out of logs and public messages.
 
-## Input Validation
+## Checking a change
 
-ALWAYS validate user input:
-
-```typescript
-import { z } from 'zod'
-
-const schema = z.object({
-  email: z.string().email(),
-  age: z.number().int().min(0).max(150)
-})
-
-const validated = schema.parse(input)
-```
-
-## Code Quality Checklist
-
-For affected code, consider these quality goals; they are not an additional completion gate:
-- Code is readable and well-named
-- Functions are focused and understandable
-- Files are cohesive; size limits are advisory
-- Nesting remains understandable
-- Proper error handling
-- No console.log statements
-- No hardcoded values
-- State changes respect explicit ownership, lifetime and threading contracts
+Test the result through the interface its consumer uses. If a change affects rejection or cleanup, assert the resulting error and observable state, including any output that must stay untouched. Use the existing [testing rules](testing.md) to choose the smallest relevant check.

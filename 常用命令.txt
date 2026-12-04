@@ -109,3 +109,11 @@ $response.RawContent
 
 
 rsync -avzP --rsync-path="rsync" daigd@10.1.120.40:/home/daigd/HyperMind /projectb/lq
+
+
+
+1、 Sophon–Mario 集成 推进了两条接入路径,进度30%：
+        • S1： [function-call] OpenAI Realtime /v1/realtime。
+        • S2： [delegation] Live /v1/live/sessions。
+
+2、client端 播放控制协议设计，基本完成

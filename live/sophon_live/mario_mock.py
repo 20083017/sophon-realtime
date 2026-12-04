@@ -94,22 +94,26 @@ class MockMario:
         self._operation_id = None
         self._lock = threading.Lock()
 
+    def validate_admission(self, admission: Admission) -> None:
+        """Pure structural validation, shared by dispatch and atomic execution."""
+        if (type(admission) is not Admission or admission.session_id != self.session_id
+                or admission.turn_id != 'get_car' or not token(admission.operation_id)
+                or not token(admission.public_owner_id)
+                or admission.native_owner_id is not None and not token(admission.native_owner_id)
+                or type(admission.generation) is not int or admission.generation != 2
+                or type(admission.expected_revision) is not int or not 0 <= admission.expected_revision <= 1
+                or type(admission.input_sha256) is not str or len(admission.input_sha256) != 64
+                or any(c not in '0123456789abcdef' for c in admission.input_sha256)
+                or type(admission.source_ids) is not tuple or not 1 <= len(admission.source_ids) <= 8
+                or not all(token(s) for s in admission.source_ids)
+                or len(set(admission.source_ids)) != len(admission.source_ids)
+                or not bounded_text(admission.original_input, 16384)
+                or not bounded_text(admission.model_task, 4096)):
+            raise MockError('invalid-mock-admission')
+
     def execute(self, admission: Admission, *, intent_json=INTENT) -> Receipt:
         with self._lock:
-            if (type(admission) is not Admission or admission.session_id != self.session_id
-                    or admission.turn_id != 'get_car' or not token(admission.operation_id)
-                    or not token(admission.public_owner_id)
-                    or admission.native_owner_id is not None and not token(admission.native_owner_id)
-                    or type(admission.generation) is not int or admission.generation != 2
-                    or type(admission.expected_revision) is not int or not 0 <= admission.expected_revision <= 1
-                    or type(admission.input_sha256) is not str or len(admission.input_sha256) != 64
-                    or any(c not in '0123456789abcdef' for c in admission.input_sha256)
-                    or type(admission.source_ids) is not tuple or not 1 <= len(admission.source_ids) <= 8
-                    or not all(token(s) for s in admission.source_ids)
-                    or len(set(admission.source_ids)) != len(admission.source_ids)
-                    or not bounded_text(admission.original_input, 16384)
-                    or not bounded_text(admission.model_task, 4096)):
-                raise MockError('invalid-mock-admission')
+            self.validate_admission(admission)
             if not bounded_text(intent_json, 16384):
                 raise MockError('invalid-mock-intent')
             signature = digest(json.dumps([asdict(admission), intent_json], sort_keys=True, ensure_ascii=False))

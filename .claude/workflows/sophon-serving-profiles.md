@@ -98,17 +98,20 @@ activate code, alter caller configuration automatically, or grant service access
 Evidence snapshot2026-12-03, not a desired-state declaration or permission to
 provision. Agents use this inventory with the private selected-session bindings;
 update it only from actual evidence. Detailed receipts and outcomes remain in
-sections43-44 of the existing native-harness plan/CHECK, not duplicated here.
+sections43-46 of the existing native-harness plan/CHECK, not duplicated here.
 Machine paths, hosts, ports and device selections stay outside repository rules.
 
 | Resource | Observed state | Remaining boundary |
 | --- | --- | --- |
-| Main Sophon voice model | Endpoint advertised Sophon-Realtime-32B-Tag; v44/v44R exercised3native sessions and3accepted bridge results. S1 and corrected S2 mock roundtrips with separate answers observed | Checkpoint/in-memory source identity, native attachment/semantic commitment and playback remain unattested. Original S2 failure preserved; corrected S2 passed one authorized live retest |
+| Main Sophon voice model | Endpoint advertised Sophon-Realtime-32B-Tag; v44/v44R exercised3native sessions/3accepted bridge results; v46 added2native sessions/2accepted results, each same-WS hello/get_car with mock jump and separate answer | Checkpoint/in-memory source identity, native attachment/semantic commitment and playback remain unattested. Original S2 failure preserved; corrected S2 passed one authorized live retest |
 | Native Tag plugin | Editable metadata1.5.0 versus uploaded1.6.2; authorized bounded external source/process/route/bridge mapping inspected | Loaded in-memory implementation remains unverified; no native edit/reinstall/restart performed or implied |
-| Live protocol gateway | Actual uploaded sophon_live.gateway exercised both paths; startup12.012s(v44)/11.266s(v44R), health200; corrected S2 passed | Task-owned gateway/test processes subsequently stopped, listener absent. Private binding marks stopped, not an active public deployment; old diagnostic relay was not used |
+| Live protocol gateway | Uploaded gateway exercised both paths; v46 startup13.620s/health200 and both multi-turn mock arms passed. Historical startup12.012s(v44)/11.266s(v44R) retained | Task-owned gateway/test processes subsequently stopped, listener absent. Private binding marks stopped-after-v46-tests, not an active public deployment; old diagnostic relay was not used |
 | Auxiliary gateway ASR | Existing Qwen3-ASR-0.6B-hf loaded/warmed once per authorized v44/v44R run and produced genuine query evidence; exact directory/device private | No download/install was needed. Capacity was run-specific; another load requires applicable runtime authority. Separate1.7B candidate was not selected |
 | Test fixtures | Exact approved S1/S2 synthetic WAV/provenance pairs transferred unchanged, hash-verified and admitted by existing consumers under artifact-root task storage | Source-only payload still does not imply arbitrary binary/model deployment; no new speech generation or private-audio substitution |
-| Selected Python/dependencies | CPython3.12.16; original110offline passes, then S2 correction28/query29PASS and compile2PASS; numpy2.3.5/aiohttp3.14.5/websockets17.4, torch2.13.0/transformers5.14.1; actual ASR/runtime exercised | NumPy differs from shared2.5.5 pin. Corrected S2 also passed scoped v44R live retest; not full serving/production qualification. All granted runtime allowances consumed |
+| User-selected multi-turn audio | v46 fully decoded both privately hash-pinned AAC/stereo48kHz originals with installed PyAV19.0.2 into contained mono24kPCM16 WAVs:48128/97280samples, about2.005s/4.053s. Derived bytes match replay metadata; originals unchanged | v46 completed ASR for both inputs and scoped native diagnostics passed. User-provided-private origin preserved; not fictional/stockvoice or nonsensitive provenance. No decoder installation or media transfer |
+| v46 mock multi-turn development | Selected Linux3.12.16:audio-tooling12PASS, stable mock6PASS, runner/query/witness78PASS and4default gateway regressions PASS; focused compile/default/help checks passed. Internal journal opt-in; public/native events unchanged | v46 native S1/S2 PASS:one WS/two inputs each,greeting0mock,business1jump/1terminal, separate answers; owned cleanup complete/product pending0. Native attachment/semantic commit/playback/resident pending unverified; no real Mario/Qwen inference |
+| Selected Mario planner for authorized real-model work | User selected the existing Qwen3.8-27B-FP8 API on the Linux server; health200/models200 advertise exact model/matching root. Private mario-planner binding records endpoint/model ID. Weight config qwen3_5/FP8;66indexed shards/30.87GB | API metadata only: generation/JSON-tool contract/checkpoint/GPU-capacity unqualified; listener-to-launch-PID mapping not established. Reuse existing service, do not provision another. Current explicit mock mode remains unchanged; selection grants no new model attempts |
+| Selected Python/dependencies | CPython3.12.16; original110offline passes, then S2 correction28/query29PASS and compile2PASS; numpy2.3.5/aiohttp3.14.5/websockets17.4, torch2.13.0/transformers5.14.1; actual ASR/runtime exercised | NumPy differs from shared2.5.5 pin. Corrected S2 also passed scoped v44R live retest; not full serving/production qualification. v44/v44R and v46 allowances consumed. Scoped v46 DONE in current section46; this inventory grants no new runtime attempt |
 
 Sophon-Realtime-32B-Tag is the main full-duplex voice/tool model;
 Qwen/Qwen3-ASR-0.6B-hf is a separate auxiliary dependency of the existing Live
@@ -125,6 +128,40 @@ and verify the resulting resource before loading. A model ID, this inventory,
 a source upload or a successful directory search does not authorize download,
 package installation, GPU model load, service startup/restart or inference.
 Do not silently provision an alternate ASR model or weaken query-evidence gates.
+
+## Mario planner model selection
+
+User-selected default for **authorized real Mario-planner work** is the already
+running Qwen3.8-27B-FP8 API on the selected Linux server. Reuse that service;
+do not download the weights again, provision another model instance, install a
+serving stack, or start/restart services merely because an integration task
+mentions Mario. Do not silently substitute a cloud endpoint or another model
+when the selected service is unavailable.
+
+Resolve endpoint and model_id from user-local
+`%LOCALAPPDATA%/Sophon/mario-planner-session.json` (role `mario-planner`), outside
+the checkout. It references the selected Linux server binding and retained API
+metadata receipt. URLs are server-local loopback: Windows control helpers must
+not interpret them as a Windows service. Never copy current connection values
+into repository rules/templates. Keep this role separate from
+`sophon-deployment` (voice/native transport), ASR weights and SSH/test interpreter
+selection; a planner choice does not replace the Sophon voice model.
+
+The served model_id is an API alias, not checkpoint attestation. Current proof
+is health/models metadata only; generation, Mario JSON/action validation, tool
+behavior and workload capacity are unqualified. Use the existing strict reply
+validators and an applicable bounded authorized model check when real-planner
+work calls for it. Selection alone grants no inference or business action and
+does not reset historical request/token/concurrency/timeout/retry limits. Keep
+missing or failed required evidence explicit; no automatic inference probe or
+repeated metadata baseline solely to refresh this inventory.
+
+Explicit mock-only development/tests stay mocked. Do not replace forced-mock
+sentinels, deterministic replies or mock transports with this endpoint without
+the actual task/approved-plan scope changing. The deployed model also does not
+supply Mario scripts, state, authorization, receipts or the guarded provider API;
+those remain separate integration contracts. Offline helper/rules maintenance
+requires no model/GPU/service run.
 
 ## Shared Windows/Ubuntu CPU test contract
 

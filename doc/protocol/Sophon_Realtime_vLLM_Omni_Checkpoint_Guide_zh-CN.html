@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="从模型权重加载到实时推理与设备播放的 Sophon-Realtime 中文工程指南。">
+<title>Sophon-Realtime 32B-Tag · Checkpoint 与全链路</title>
+<style>
+:root{color-scheme:light;--ink:#1a303c;--muted:#445e68;--paper:#f7f8f4;--white:#fff;--accent:#08695f;--accent-dark:#06534b;--navy:#112e38;--line:#c7d6d4;--wash:#e9f4f0;--warm:#f8efda;--warm-ink:#603d09;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.62 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent-dark);text-underline-offset:.19em}a:focus-visible,summary:focus-visible{outline:3px solid #a76711;outline-offset:4px}a.skip{position:absolute;top:12px;left:12px;transform:translateY(-150%);padding:8px 12px;background:white;z-index:5}a.skip:focus{transform:none}
+.wrap{width:min(1180px,calc(100% - 48px));margin-inline:auto}.hero{background:var(--navy);color:#f2faf6;border-bottom:5px solid #30877a;padding:50px 0 43px}.hero .meta{color:#b4dbd0;margin:0 0 11px}h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.13;letter-spacing:-.025em}h1{font-size:clamp(2.5rem,5.7vw,4.9rem);margin:0;max-width:950px}h2{font-size:clamp(1.8rem,3vw,2.65rem);margin:0 0 14px}h3{font-size:1.1rem;line-height:1.35;margin:23px 0 9px}p{margin:0 0 13px}.hero .lead{max-width:73ch;color:#e0efed;margin:16px 0 0;font-size:1.08rem}.layout{display:grid;grid-template-columns:185px minmax(0,1fr);gap:38px;align-items:start;padding-block:30px 55px}.toc{position:sticky;top:24px;border-left:2px solid var(--line);padding-left:13px}.toc p{font-weight:700;margin:0 0 7px}.toc a{display:block;padding:5px 2px;font-size:.91rem}.toc a:hover{background:var(--wash)}
+main{min-width:0}section{padding:27px 0 21px;border-bottom:1px solid var(--line);scroll-margin-top:10px}section:first-child{padding-top:0}section:last-child{border:0}.answer{background:var(--white);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:9px;padding:17px 19px;margin:0 0 13px}.answer p:last-child,.note p:last-child,.step p:last-child{margin-bottom:0}.note{border-radius:8px;background:var(--warm);color:var(--warm-ink);padding:13px 16px;margin:14px 0}.status{display:inline-block;background:var(--wash);color:var(--accent-dark);font-weight:650;padding:2px 8px;border-radius:4px;white-space:nowrap}.status.pending{background:var(--warm);color:var(--warm-ink)}
+.refs,figcaption,.small{font-size:.87rem;color:var(--muted)}.refs{margin:10px 0 0}.refs a{margin-right:10px;display:inline-block}.compact{margin:0;padding-left:22px}.compact li{padding:0 0 7px}.scroll{overflow:auto;border:1px solid var(--line);border-radius:8px;margin:13px 0}.scroll:focus-visible{outline:3px solid #a76711;outline-offset:2px}table{border-collapse:collapse;text-align:left;width:100%;background:var(--white);min-width:640px;font-size:.93rem;line-height:1.52}caption{text-align:left;padding:10px 13px;font-weight:700;background:var(--white)}th,td{padding:10px 13px;vertical-align:top;border-bottom:1px solid var(--line)}thead th{background:#e8f1ef;color:#153f41}tbody th{font-weight:650}tbody tr:last-child>*{border-bottom:0}tbody tr:nth-child(even){background:#f7faf9}
+code,pre{font-family:var(--mono)}code{font-size:.88em;overflow-wrap:anywhere}p code,td code,th code,li code{background:#e8efee;border-radius:3px;padding:1px 4px}pre{padding:14px 16px;margin:12px 0;background:#17333c;border-radius:8px;color:#eef9f5;overflow:auto;font-size:.86rem;line-height:1.6;tab-size:4}pre code{font-size:inherit;overflow-wrap:normal}details{margin:13px 0;background:var(--white);border:1px solid var(--line);border-radius:8px;padding:11px 14px}summary{cursor:pointer;color:var(--accent-dark);font-weight:700}details[open] summary{margin-bottom:8px}
+figure{margin:14px 0 16px}.flow-frame{border:1px solid var(--line);border-radius:10px;padding:15px;background:var(--white)}.flow{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr);gap:8px;align-items:stretch}.flow .node{padding:11px 13px;background:var(--wash);border-radius:6px;border:1px solid #bed7d0}.node strong{display:block;line-height:1.25;margin-bottom:5px;color:#164941}.node span{display:block;color:var(--muted);font-size:.89rem;line-height:1.45}.arrow{text-align:center;align-self:center;font-weight:750;color:var(--accent)}.down{display:block;text-align:center;font-weight:750;color:var(--accent);padding:5px;line-height:1}.flow-note{text-align:center;font-size:.89rem;color:var(--muted);margin:8px 0 0}.gateway-line{background:#edf2f6;border:1px solid #c9d6df;border-radius:6px;text-align:center;padding:8px 10px;font-size:.9rem}.flow-frame figcaption{padding-top:8px}.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.step{margin:0;padding:13px 14px;background:var(--white);border:1px solid var(--line);border-radius:7px}.step h3{margin:0 0 6px}.step p{font-size:.93rem}.trace-list{counter-reset:trace;list-style:none;margin:12px 0;padding:0}.trace-list li{position:relative;margin:0 0 8px;padding:8px 10px 8px 43px;background:var(--white);border:1px solid var(--line);border-radius:6px}.trace-list li::before{counter-increment:trace;content:counter(trace);position:absolute;left:10px;top:9px;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--wash);color:var(--accent-dark);font-weight:700;font-size:.83rem}
+@media(max-width:800px){.layout{grid-template-columns:1fr;gap:18px;padding-top:20px}.toc{position:static;display:flex;flex-wrap:wrap;gap:1px 15px}.toc p{flex-basis:100%;margin:0}.toc a{padding:2px}.hero{padding:34px 0}.wrap{width:calc(100% - 34px)}}
+@media(max-width:510px){.steps,.flow{grid-template-columns:1fr}.arrow{transform:rotate(90deg);line-height:1}.flow{gap:4px}.flow-frame{padding:10px}.hero .lead{font-size:1rem}}
+@media print{.toc,.skip{display:none}.layout{display:block}.wrap{width:100%}.hero{padding:15px 0;background:white;color:var(--ink)}.hero .lead,.hero .meta{color:var(--muted)}h1{font-size:34px}.scroll{overflow:visible}table{min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2f2;color:var(--ink)}figure,.answer,tr{break-inside:avoid}*{print-color-adjust:exact}}
+
+.flow-marker{padding:5px 0;text-align:center;font-size:.84rem;font-weight:650;color:var(--accent-dark)}
+.flow-marker span{margin-inline-start:16px}
+.flow-branch{margin-top:11px;border-left:3px solid #61a598;padding:8px 11px;background:#f2f7f5;font-size:.91rem}
+.step h4{margin:0 0 6px;color:#164941;line-height:1.35;font-size:1rem}
+#request h3{border-top:1px solid var(--line);padding-top:15px;margin-top:24px}
+#request-jump{display:flex;flex-wrap:wrap;gap:5px 17px;margin-top:4px;margin-bottom:15px}
+:lang(zh-CN) body{font-family:"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+:lang(zh-CN) h1,:lang(zh-CN) h2{font-family:"Noto Serif CJK SC","Songti SC","SimSun",Georgia,serif}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="hero">
+  <div class="wrap">
+    <p class="meta">工程指南 · 32B-Tag · 2026 年 12 月 4 日</p>
+    <h1>Sophon-Realtime 32B-Tag 模型与全链路</h1>
+    <p class="lead">从 checkpoint 文件和张量开始，跟一轮语音请求走过 Thinker、Talker、Code2wav、工具桥和播放器。</p>
+  </div>
+</header>
+<div class="wrap layout">
+  <nav class="toc" aria-label="目录">
+    <p>目录</p>
+    <a href="#answer">正在谈的是哪个模型</a>
+    <a href="#bundle">模型组件与文件格式</a>
+    <a href="#topology">网关、引擎与权重</a>
+    <a href="#startup">启动和加载</a>
+    <a href="#files">文件对应关系</a>
+    <a href="#loaders">权重怎样进入模型</a>
+    <a href="#request">32B-Tag 全链路</a>
+    <a href="#training">自训模型部署</a>
+    <a href="#verify">核查线上模型</a>
+    <a href="#sources">源码与资料</a>
+  </nav>
+  <main id="main">
+    <section id="answer">
+      <h2>正在谈的是哪个模型</h2>
+      <div class="answer">
+        <p><strong>上游 32B-Tag 已经包含训练好的权重。</strong> Thinker 来自 Adventists AI 的 DuplexJev-32B-Para v1.5。发布者把用于写声音标签的 LoRA 合并进发布的 FP8 checkpoint，并配套提供 Tag-TTS 模型和声音条件文件。vLLM-Omni 加载这些产物来做推理。</p>
+        <p><strong>我们自己的 Mario 专用微调仍待证实。</strong> Sophon × Mario v21 计划记录了历史公开引擎的连接，实际加载的 checkpoint 仍未知。T2 回复 LoRA 属于条件性研发计划，目前没有与该服务进程匹配的团队训练导出记录。</p>
+      </div>
+      <p>本地运行公开权重时，模型来源仍是上游。确认内部模型需要串起 <strong>团队训练记录 → 导出产物 → 服务进程实际加载的路径、版本或校验值 → 使用该模型的回复请求</strong>。</p>
+      <p class="refs"><a href="#src-hf-tag">32B-Tag 模型卡</a> <a href="#src-base">DuplexJev 模型卡</a> <a href="#src-project">Mario v21 记录</a></p>
+    </section>
+
+    <section id="bundle">
+      <h2>一个 checkpoint 包，多个训练组件</h2>
+      <p>32B-Tag 的服务 checkpoint 是一个目录。三个阶段是运行时执行单元，目录包含多种训练权重、配置、分词器和声音条件数据。以推理示例中的 32B-Tag 版本为准，各部分职责如下。</p>
+      <div class="steps">
+        <article class="step"><h3>Thinker</h3><p>Qwen3-ASR 音频编码器提取声学表示，投影层将其对齐到语言骨干的输入空间。DuplexJev 语言模型负责生成回复文本、声音标签和话轮判定答案。该发布包还带有视觉塔，供支持的图像输入路径使用。</p></article>
+        <article class="step"><h3>Talker</h3><p>CosyVoice3 语音语言模型把回复文字和声音标签转成离散语音 token，内部含语音嵌入表和输出解码层。</p></article>
+        <article class="step"><h3>Flow 与 HiFT</h3><p>Flow 将语音 token 和声音条件转成 mel 特征。HiFT 是声码器，将这些特征还原为波形。两者一起运行在 Code2wav 阶段。</p></article>
+        <article class="step"><h3>声音条件</h3><p>预置声音文件含参考语音 token、mel 特征和说话人嵌入。它们参与当前请求的合成。声音前端也可以把参考 WAV 转成这组条件张量。</p></article>
+      </div>
+      <figure>
+        <pre><code>32B-Tag/
+  config.json                            Pipeline 标识
+  thinker/
+    config.json, tokenizer.json, chat_template.jinja
+    model.safetensors.index.json         张量名 → 分片文件
+    model-v15-00001-of-00016.safetensors
+    …
+    model-v15-00016-of-00016.safetensors
+    visual.safetensors                   视觉权重
+    audio/
+      config.json, preprocessor_config.json
+      model.safetensors                   独立加载的音频权重
+  talker/
+    config.json                           CosyVoice3 标识
+    CosyVoice-BlankEN/                   内部 Qwen2 配置和 tokenizer
+    llm.pt                               Talker 权重
+    flow.pt, hift.pt                      声学模型与声码器权重
+    flow.decoder.estimator.fp32.onnx      可选 Flow 加速图
+    speech_tokenizer_v3.onnx, campplus.onnx   参考声音前端
+  voices/
+    vivian_zh.pt, vivian_zh.wav, …         声音条件或参考波形</code></pre>
+        <figcaption>来自 Hugging Face 公开版本 <code>5b0a4d19</code> 的主要文件，其余 tokenizer 和预处理辅助文件省略。</figcaption>
+      </figure>
+      <div class="scroll" tabindex="0" role="region" aria-label="模型文件格式">
+        <table>
+          <thead><tr><th scope="col">格式</th><th scope="col">存储内容与作用</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">JSON 与 Jinja</th><td>描述模型架构、词表、预处理、采样参数和对话模板。索引 JSON 按张量名定位文件。</td></tr>
+            <tr><th scope="row"><code>.safetensors</code></th><td>先存 8 字节小端头长度，再存带名称、类型、形状和偏移的 JSON 头，之后是二进制张量数据。加载器按命名张量读入模型。</td></tr>
+            <tr><th scope="row"><code>.pt</code></th><td>所查语音权重是 PyTorch ZIP 归档，包含序列化状态及张量存储。语音模块按指定文件加载；<code>voices/</code> 下同扩展名的文件保存声音条件字典。</td></tr>
+            <tr><th scope="row"><code>.onnx</code> 与 <code>.wav</code></th><td>ONNX 保存计算图及参数。部分图用于参考声音前端，独立的 Flow estimator 可用于 TensorRT 加速。WAV 是可用于提取声音条件的参考录音。</td></tr>
+            <tr><th scope="row">部署 YAML</th><td>配置 GPU 放置、阶段运行限制、流式传输和连接器。阶段及组件关系由已注册的 Pipeline 描述。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="refs"><a href="#src-hf-tag">固定版本的模型包</a> <a href="#src-formats">文件格式</a> <a href="#src-formats-code">CosyVoice3 与声音前端</a></p>
+    </section>
+
+    <section id="topology">
+      <h2>网关在哪，权重又在哪</h2>
+      <p><code>VllmOmniAdapter</code> 是网关中的 Python 协议适配器。参考上游配置连接 <code>ws://127.0.0.1:8000/v1/realtime</code>，单独使用 <code>http://127.0.0.1:8700</code> 工具桥。网关可以在另一台机器或 Windows 上。查实际加载的权重时，以被连接的原生引擎进程或容器为准。</p>
+      <p>同一个原生服务调度三段模型。Thinker 运行 <code>thinker/</code>，Talker 载入 <code>talker/llm.pt</code>，Code2wav 加载 <code>talker/flow.pt</code> 和 <code>talker/hift.pt</code>。Mario 通过应用链路处理业务任务和回传结果。</p>
+      <p class="refs"><a href="#src-live">Live 网关与适配器</a> <a href="#src-tag-code">Tag 阶段定义</a> <a href="#request">全链路图</a></p>
+    </section>
+
+    <section id="startup">
+      <h2>vLLM-Omni 怎样启动并找到权重</h2>
+      <div class="steps">
+        <article class="step"><h3>1. 准备模型目录</h3><p><code>tag/install.sh</code> 安装运行时与插件。默认在缺少根配置时从 ModelScope 把 32B-Tag 下载到 <code>tag/model</code>。<code>MODEL_REPO</code> 指定下载来源，<code>MODEL_DIR</code> 指定启动所用本地目录。</p></article>
+        <article class="step"><h3>2. 渲染部署配置</h3><p><code>tag/start.sh</code> 根据模型配置或 <code>CONFIG</code> 选择预设并写入 <code>logs/deploy_$PORT.yaml</code>。用 <code>vllm serve --omni</code> 启动。启动输出见 <code>logs/server_$PORT.log</code>。</p></article>
+        <article class="step"><h3>3. 绑定 Python 实现</h3><p>根 <code>config.json</code> 声明 <code>sophon_realtime</code> 和 <code>SophonRealtimeForConditionalGeneration</code>。Tag 插件注册 Pipeline、DuplexJev 和 <code>SophonTagTalker</code>，为每个阶段选择架构、模型子目录和 tokenizer。</p></article>
+        <article class="step"><h3>4. 启动 worker 并加载</h3><p>从本地目录或 Hub 快照解析各阶段路径。Thinker 载入 safetensors，Talker 与 Code2wav 载入各自的 PyTorch 文件。启动脚本轮询 <code>/health</code>，并在启用时等待预热。</p></article>
+      </div>
+      <pre><code># Tag 启动参数（节选）
+vllm serve "$MODEL_DIR" --omni --port "$PORT" --trust-remote-code \
+  --deploy-config "logs/deploy_$PORT.yaml"</code></pre>
+      <p>参考 32B YAML 把三个阶段都放到 GPU 0。Thinker 的 <code>max_model_len</code> 为 <code>8192</code>，开启 prefix caching。实际部署取决于最终生成的 YAML 和进程参数。</p>
+      <p class="small">之前的研究使用 Sophon <code>e187202</code>、Tag 插件 1.6.2 和 <code>duplexjev-vllm</code> 0.3.0。本次所查上游快照为 <code>2eddefb</code>、Tag 1.6.3 和 <code>duplexjev-vllm</code> 0.4.0。两版安装脚本都固定 vLLM 与 vLLM-Omni 0.30.0，Tag 启动与阶段映射一致。</p>
+      <p class="refs"><a href="#src-tag-code">安装、启动与预设</a> <a href="#src-omni">vLLM-Omni 路径解析</a></p>
+    </section>
+
+    <section id="files">
+      <h2>具体文件由谁使用</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="文件与加载阶段">
+        <table>
+          <thead><tr><th scope="col">文件</th><th scope="col">使用方</th><th scope="col">用途</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>config.json</code></th><td>vLLM-Omni 与 Tag 插件</td><td>识别 Pipeline 和目录布局。</td></tr>
+            <tr><th scope="row"><code>thinker/config.json</code>、tokenizer、processor、<code>chat_template.jinja</code></th><td>Stage 0、双工插件</td><td>定义 <code>DuplexJevVisionForConditionalGeneration</code>、量化、音文输入处理和对话格式。</td></tr>
+            <tr><th scope="row"><code>thinker/model.safetensors.index.json</code> 和分片</th><td>Stage 0</td><td>根据张量名定位 16 个编号分片和 <code>visual.safetensors</code>。索引中也存在部分音频与投影张量名。</td></tr>
+            <tr><th scope="row"><code>thinker/audio/config.json</code>、<code>thinker/audio/model.safetensors</code></th><td>Stage 0 · DuplexJev</td><td>构造并显式加载音频塔与投影层。主索引列出音频张量的情况下，这个独立文件仍会被读取。</td></tr>
+            <tr><th scope="row"><code>talker/config.json</code>、<code>CosyVoice-BlankEN/</code>、<code>llm.pt</code></th><td>Stage 1</td><td>定义 CosyVoice3 和内部 Qwen2 配置。<code>llm.pt</code> 提供 Transformer、语音嵌入和语音解码层权重。</td></tr>
+            <tr><th scope="row"><code>talker/flow.pt</code>、<code>talker/hift.pt</code></th><td>Stage 2</td><td>前者把语音 token 转成 mel 特征，后者把 mel 特征转成波形。可以加配 Flow estimator 的 ONNX/TensorRT 路径。</td></tr>
+            <tr><th scope="row"><code>voices/</code></th><td>语音合成路径</td><td>参考语音 token、mel 特征和说话人嵌入。改用另一个预置声音会改变合成条件。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>为什么配置里同时看到 BF16 和 FP8。</strong> <code>dtype: bfloat16</code> 是配置里的 dtype。<code>compressed-tensors</code> 另行声明目标线性层使用 8 位浮点权重和动态 8 位激活，视觉塔、音频塔、投影层和输出头在排除列表中。权重精度、计算精度、KV 缓存精度应分别记录。</p>
+      <p><strong>训练来源。</strong> DuplexJev 模型卡将语言骨干追溯到 Qwen3-VL-32B-Instruct，并记录后续的语音和副语言训练、LoRA 以及音频连接层。Tag 发布包进一步加入写声音标签的适配，与 CosyVoice3 系列的 Tag-TTS 配套。</p>
+      <p class="refs"><a href="#src-hf-tag">固定版本、配置与索引</a> <a href="#src-base">DuplexJev 训练来源</a></p>
+    </section>
+
+    <section id="loaders">
+      <h2>模型类怎样把数据读入 GPU</h2>
+      <p>vLLM-Omni 合并阶段拓扑和部署 YAML，解析 <code>model_subdir</code> 与 <code>tokenizer_subdir</code>。Stage 0、1 使用自回归 worker，Stage 2 使用 generation worker。底层 vLLM 创建模型对象、调用各自的权重加载函数，再根据需要处理算子布局，进入推理模式。</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="具体加载函数">
+        <table>
+          <thead><tr><th scope="col">阶段和实现</th><th scope="col">加载过程</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Stage 0 · <code>DuplexJevVisionForConditionalGeneration</code></th><td>vLLM 默认加载器从索引分片读取 <code>(name, tensor)</code>；DuplexJev 调用父类 Qwen3-VL 加载器。它还读取 <code>thinker/audio/config.json</code> 构造音频塔与投影层，显式加载 <code>thinker/audio/model.safetensors</code> 并检查对应参数。</td></tr>
+            <tr><th scope="row">Stage 1 · <code>SophonTagTalker</code>，<code>cosyvoice3_talker</code></th><td><code>CosyVoice3Config</code> 提供默认维度，<code>CosyVoice-BlankEN/</code> 提供内部 Qwen2 配置。<code>load_weights()</code> 直接打开 <code>llm.pt</code>，去掉 Transformer 键的 <code>llm.model.model.</code> 前缀，然后把 <code>speech_embedding.*</code>、<code>llm_decoder.*</code> 装进对应模块。内部 vLLM Qwen2 可以把 Q/K/V 投影装入组合参数。</td></tr>
+            <tr><th scope="row">Stage 2 · <code>SophonTagTalker</code>，<code>cosyvoice3_code2wav</code></th><td>同一个注册类根据 <code>model_stage</code> 创建 Flow 与 HiFT。<code>flow.pt</code> 和 <code>hift.pt</code> 被严格装入各自模块，HiFT 加载时去掉存在的 <code>generator.</code> 前缀。可选 TensorRT estimator 在权重加载后的首次 Code2wav 步骤初始化。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Stage 1 和 Stage 2 都指向 <code>talker/</code>，通过各自的 <code>load_weights()</code> 分支读取指定文件。内层 Qwen2 的运行时参数来自 <code>llm.pt</code>。</p>
+      <h3>追踪一个真实的 FP8 张量</h3>
+      <p>固定版本的 <code>weight_map</code> 把语言模型首层的 <code>q_proj.weight</code> 及 <code>q_proj.weight_scale</code> 都指向 <code>model-v15-00002-of-00016.safetensors</code>。下表为该公开版本的实测文件头。</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Tensor header 实测值">
+        <table>
+          <thead><tr><th scope="col">张量键</th><th scope="col">存储精度</th><th scope="col">形状</th><th scope="col">文件</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>language_model.model.layers.0.self_attn.q_proj.weight</code></th><td><code>F8_E4M3</code></td><td><code>[8192, 5120]</code></td><td>编号 02 分片</td></tr>
+            <tr><th scope="row"><code>language_model.model.layers.0.self_attn.q_proj.weight_scale</code></th><td><code>BF16</code></td><td><code>[8192, 1]</code></td><td>编号 02 分片</td></tr>
+            <tr><th scope="row"><code>audio_tower.conv2d1.weight</code></th><td><code>BF16</code></td><td><code>[480, 1, 3, 3]</code></td><td>音频文件和编号 01 分片</td></tr>
+            <tr><th scope="row"><code>multi_modal_projector.linear_2.weight</code></th><td><code>BF16</code></td><td><code>[5120, 2048]</code></td><td><code>audio/model.safetensors</code></td></tr>
+            <tr><th scope="row"><code>model.visual.patch_embed.proj.weight</code></th><td><code>BF16</code></td><td><code>[1152, 3, 2, 16, 16]</code></td><td><code>visual.safetensors</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>该 FP8 矩阵每行对应一个 BF16 scale。权重数据占 40 MiB，scale 占 16 KiB。先由索引定位分片，再由文件头定位张量。该矩阵在数据区内的范围是 <code>[42639616, 84582656)</code>，加上 8 字节长度前缀与 10,248 字节头长度即可得到文件内偏移。引擎显存还包含参数布局、缓存和工作区。</p>
+      <details>
+        <summary>在本地读取同一张量的 header</summary>
+        <p>把路径换成 32B-Tag 根目录。脚本只读取索引和一个分片文件的头部，使用 Python 标准库。</p>
+        <pre><code>python3 - /path/to/32B-Tag &lt;&lt;'PY'
+from pathlib import Path
+import json
+import struct
+import sys
+
+thinker = Path(sys.argv[1]) / "thinker"
+key = "language_model.model.layers.0.self_attn.q_proj.weight"
+weight_map = json.loads((thinker / "model.safetensors.index.json").read_text())["weight_map"]
+shard = thinker / weight_map[key]
+with shard.open("rb") as stream:
+    header_size, = struct.unpack("&lt;Q", stream.read(8))
+    if not 0 &lt; header_size &lt;= 100_000_000:
+        raise ValueError("Unexpected safetensors header size")
+    header = json.loads(stream.read(header_size))
+
+print(shard.name)
+for name in (key, key + "_scale"):
+    print(name, header[name])
+PY</code></pre>
+      </details>
+      <p class="refs"><a href="#src-formats">格式和 vLLM 读权重代码</a> <a href="#src-base">DuplexJev 加载代码</a> <a href="#src-omni">语音阶段加载代码</a></p>
+    </section>
+
+    <section id="request">
+      <h2>32B-Tag 全链路，从麦克风到扬声器</h2>
+      <p>下面以启用 Live 网关的上游参考部署为例。普通回复把用户原音变成文本 token，再变成语音 token 和 PCM；工具调用、逐字播报和打断在各自的控制点分支。</p>
+      <div id="request-jump" class="refs" aria-label="全链路快速跳转"><a href="#pipeline-runtime">会话与拓扑</a> <a href="#pipeline-turn">话轮控制</a> <a href="#pipeline-stages">模型阶段</a> <a href="#pipeline-branches">工具与插话</a></div>
+      <h3 id="pipeline-runtime">1. 从启动到实时会话</h3>
+      <p>启动脚本把 checkpoint 根目录和渲染后的 YAML 交给 vLLM-Omni。Tag 插件提供 <code>PipelineConfig</code>、各阶段的模型实现和双工会话插件。参考 YAML 选择 <code>session_mode: duplex</code>、<code>async_chunk: true</code> 和共享内存连接器。vLLM-Omni 服务进程管理原生会话并协调阶段 worker。参考配置的三个阶段共用 GPU 0。可选的 Live 网关是独立的协议进程，可以通过网络连接引擎。客户端可以在播放回复时继续采集麦克风输入。</p>
+      <figure class="flow-frame">
+        <div class="gateway-line"><strong>客户端麦克风与扬声器 ↔ Live 网关</strong><br>公开 WebSocket · 可选并行 ASR · 客户端维护播放器队列</div>
+        <div class="flow-marker">16 kHz 浮点 PCM ↓ <span>↑ 文本和音频事件</span></div>
+        <div class="gateway-line"><strong>vLLM-Omni 原生会话 + Sophon 双工插件</strong><br>接收音频 · 构造推理请求 · 暂存或放行回复 · 取消过期输出</div>
+        <div class="flow-marker">多模态请求 ↓</div>
+        <div class="flow" aria-label="Thinker、Talker 和 Code2wav 之间的数据流">
+          <div class="node"><strong>0 · Thinker</strong><span>音频嵌入 + 文本上下文 → 回复文字或工具提议</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>1 · Talker</strong><span>重新分词的回复文字 + 声音标签 → 离散语音 token</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node"><strong>2 · Code2wav</strong><span>语音 token + 声音特征 → mel 特征 → PCM</span></div>
+        </div>
+        <div class="flow-branch"><strong>可选工具路径。</strong> Thinker 的工具提议经 HTTP 工具桥和网关交给应用。验证过的结果返回 Thinker，后续回复仍由同一 Talker 和 Code2wav 合成。</div>
+        <figcaption>阶段之间的箭头表示通过共享内存传递的请求数据。模型权重在各阶段初始化时加载。</figcaption>
+      </figure>
+      <p>GPT-Live 客户端向 <code>/v1/live/sessions</code> 发送 <code>session.start</code>。网关确定语言和声音、整理指令和工具，然后打开原生 <code>/v1/realtime</code> WebSocket。适配器先发送 <code>session.update</code>，随后发送 16 kHz 小端 float32 PCM。公开的 Realtime 兼容入口有自己的网关处理器，也可以连接同一个原生引擎。</p>
+
+      <h3 id="pipeline-turn">2. 边听边起草，再决定何时开口</h3>
+      <p>Live 网关接收 16 或 24 kHz 的 PCM16，统一重采样为 16 kHz 交给适配器。网关可并行运行 ASR，生成转写事件。Thinker 直接接收音频。客户端超过 300 ms 没发包时，网关的空闲补帧任务每 100 ms 发送一块 100 ms 的零值音频。即使客户端省略静音包，原生音频缓冲区也能观察到停顿。</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="典型停顿的默认时序">
+        <table>
+          <thead><tr><th scope="col">停顿时长</th><th scope="col">默认行为</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">50 ms</th><td>已检测到至少 300 ms 的用户语音、且会话可以调度时，可以启动推测回复。引擎可提前生成并暂存事件。</td></tr>
+            <tr><th scope="row">200 / 350 / 500 / 800 / 1,300 / 2,000 ms</th><td>Tag 控制器可在下一个符合条件的检查点询问 Stage 0。阈值依次为 0.95 / 0.85 / 0.70 / 0.50 / 0.35 / 0.25。它将缓冲音频和简短判定问题发给本机 <code>/v1/chat/completions</code>，读取一个文本 token 的 log probabilities。该请求仅做判定，不进入发声路径。</td></tr>
+            <tr><th scope="row">2,000 ms 兜底</th><td>普通兜底路径可以提交待回复话轮。已有可用草稿时放行，否则可以新建回复。用户继续说话会更新生成代次，过期的判定结果或未放行草稿会被丢弃。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">表格描述默认停顿路径。网关的转写切段、原生重叠检测和 Tag 话轮评分各自负责不同的工作。原生 VAD 可检测用户是否在机器人播报时插话，Tag 话轮检查判断缓冲中的用户语音是否可以回复。阈值只表示何时具备调度条件，实际首音还包含推理、传输和设备播放。</p>
+
+      <h3 id="pipeline-stages">3. 顺着数据看三个模型阶段</h3>
+      <div class="steps">
+        <article class="step"><h4>Stage 0 · 听懂并写回复</h4><p>插件把系统指令、可选工具定义、相关文本或音频历史以及本轮音频组成请求。处理器展开音频 token 位置，音频编码器和投影层为这些位置生成嵌入。语言骨干逐步生成回复 token，例如 <code>我先帮您查一下&lt;strong&gt;后排&lt;/strong&gt;座椅配置。</code> 字幕路径和发声路径可分别处理标签。</p></article>
+        <article class="step"><h4>Stage 0 → 1 · 按 Talker 词表重新分词</h4><p><code>thinker2talker_async_chunk()</code> 将 Thinker token 解码成文字，过滤工具标记和未完成声音标签，再按 CosyVoice tokenizer 编码稳定部分。它把累计的 <code>ids.output</code> 连同声音、语言和结束标记发送下游。首个非终止块默认等到有五个稳定的文本 token。</p></article>
+        <article class="step"><h4>Stage 1 · 生成语音编码</h4><p><code>SophonTagTalker</code> 可以在 Thinker 还在写时生成语音编码。参考节奏是每轮送五个文本 token、生成最多 15 个语音 token，最后处理剩余文本和结束 token。语音词表有 6,561 个普通 ID，配置中的停止 ID <code>6562</code> 属于控制 token。</p></article>
+        <article class="step"><h4>Stage 1 → 2 · 组装解码块</h4><p><code>talker2code2wav_async_chunk()</code> 过滤特殊 ID，生成 <code>codes.audio</code>。首块还附带声音条件张量。默认步幅依次为 10、10、20，随后最多 40 个 token，并可带最多 50 个历史 token 作左侧上下文。首块可包含对齐补齐，发送还可能等待前瞻 token。</p></article>
+        <article class="step"><h4>Stage 2 · 解码出波形</h4><p>Flow 根据语音编码、左侧上下文和参考声音条件预测 80 通道 mel 特征。HiFT 把特征还原成可播放波形，并维持跨块状态。参考 Tag 预设采用四步 Flow，关闭 classifier-free guidance，可用匹配的 ONNX/TensorRT estimator 加速。输出波形为 24 kHz。</p></article>
+        <article class="step"><h4>引擎 → 客户端 · 播放回复</h4><p>原生入口发送 <code>response.output_audio.delta</code> 和文本事件。Live 网关重采样到协商速率，通过 <code>session.output_audio.delta</code> 输出，标称每 100 ms 一帧，空闲时补零。客户端负责调度播放。排查延迟时分别记录引擎首块、网关转发和设备实际发声时间。</p></article>
+      </div>
+      <p><strong>区分三个时间量。</strong> 按 25 个 codec token/秒计算，10 个新 token 表示约 400 ms 的语音内容。Live 网关的 100 ms 是传输节奏。引擎计算耗时和用户听到首音的时间需要独立测量。</p>
+
+      <p><strong>语音自然度。</strong> 可先用 <code>/say</code> 和同一预置声音固定一句话，分别听引擎原始 PCM 和客户端实际播放。对比 Flow 时固定文本、语音 token 和声音条件；对比 HiFT 时固定 mel 特征。这样可以测出具体更改对声音的影响。</p>
+
+      <h3 id="pipeline-branches">4. 工具调用、逐字播报和插话</h3>
+      <div class="scroll" tabindex="0" role="region" aria-label="工具、逐字播报和插话路径">
+        <table>
+          <thead><tr><th scope="col">分支</th><th scope="col">路径与责任</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">S1 · 函数调用</th><td>配置的 Thinker 工具调用转为应用事件。Mario 集成中的函数是 <code>mario_request</code>。业务操作由 Mario 校验和执行，网关按原生 <code>call_id</code> 关联结果并通过工具桥回传。需要播报时，结果进入 Thinker 上下文，后续回复继续经过 Stage 1 和 Stage 2。</td></tr>
+            <tr><th scope="row">S2 · 客户端委托</th><td>启用客户端委托后，上游 Live 注册 <code>delegate</code>，发布 <code>session.delegation.created</code>，并保存公开 <code>delegation_id</code> 与原生 <code>call_id</code> 的映射。客户端可发送 <code>session.commentary.append</code>，网关决定如何转交引擎。<code>query_evidence_v1</code> 是 Mario v21 的能力要求。记录中的 S2 联调由于没有回显该能力，在发送音频前停止。</td></tr>
+            <tr><th scope="row">逐字播报</th><td>工具桥 <code>/say</code> 将 Stage 0 约束为给定文本。Stage 1 和 Stage 2 仍用所选声音合成音频。可以用这条路径固定汽车销售话术，对比声音或引擎设置。</td></tr>
+            <tr><th scope="row">用户插话</th><td>原生引擎可以取消活动回复或数据面流，并推进会话 epoch 来过滤旧输出。Live 网关在检测到重叠或收到原生取消时清空待发音频。已经排到设备上的音频由播放器按对应协议处理。Mario 业务操作是否取消，需要单独确认其执行状态。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>业务分发需要输入证据。</strong> 所查插件在处理 Stage 0 完成时，可以先发布工具提议，再检查推测输出是否仍在暂存。应用侧受理业务操作前，需要独立核验已提交输入与原生调用的绑定。</p>
+      <p>以“这款车后排能通风吗？”为例。Thinker 听到原音后可以提出查询。Mario 核对车型和配置后返回已验证事实。Thinker 用该事实写回复，Talker 和 Code2wav 生成语音。<code>POST /v1/chat/completions</code> 可用固定音频验证推理输出，设备实际播放和插话需要实时会话验证。</p>
+      <details>
+        <summary>联调时沿链路采集证据</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="全链路观测点">
+          <table>
+            <thead><tr><th scope="col">观测位置</th><th scope="col">采集信息</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Live 网关</th><td>会话及输入事件 ID、采样率、到达时间，以及启用 ASR 时的转写条目。</td></tr>
+              <tr><th scope="row">原生会话和 Tag 插件</th><td>原生会话、请求和回复标识，话轮判定、草稿放行或丢弃、epoch 变化。</td></tr>
+              <tr><th scope="row">三个模型阶段</th><td>Stage 0 首段可用文本、首次交接、Stage 2 首块波形、采样率和阶段错误。</td></tr>
+              <tr><th scope="row">Mario（有调用时）</th><td>适用的公开委托 ID、原生调用 ID、受理的业务操作、结果附着证据。</td></tr>
+              <tr><th scope="row">播放器</th><td>首次实际发声、播放下溢、插话后丢弃的旧音频。可用时记录回复 ID 和播放代次。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p class="refs"><a href="#src-pipeline-runtime">会话控制、阶段传输与工具桥</a> <a href="#src-tag-code">Pipeline 与部署预设</a> <a href="#src-project">Mario v21 联调证据</a></p>
+      <h3>跨边界数据速查</h3>
+      <div class="scroll" tabindex="0" role="region" aria-label="跨阶段数据字段">
+        <table>
+          <thead><tr><th scope="col">边界</th><th scope="col">主要数据</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">网关 → Thinker</th><td>16 kHz PCM、指令、历史和可选工具 schema。<code>&lt;|audio|&gt;</code> 展开为音频位置，投影后的嵌入填入这些位置。</td></tr>
+            <tr><th scope="row">Thinker → Talker</th><td>Talker 词表下累计且稳定的 <code>ids.output</code>、<code>meta.finished</code>、speaker 和 language。</td></tr>
+            <tr><th scope="row">Talker → Code2wav</th><td>整型张量 <code>codes.audio</code>、<code>meta.left_context_size</code>、流结束字段；首块另含 <code>embed.speech_token</code>、<code>embed.speech_feat</code>、<code>embed.embedding</code> 和相应长度。</td></tr>
+            <tr><th scope="row">Code2wav → 服务端</th><td><code>audio</code> 波形和 <code>sr</code> 采样率，再按会话音频格式编码、转发和播放。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>每轮推理运行已经加载的参数，并可产生或复用临时的 KV 缓存。提示词、工具结果、历史和声音选择都是请求输入。训练和导出生成新的权重产物。</p>
+      <p class="refs"><a href="#src-tag-turn">多模态请求与阶段交接源码</a> <a href="#src-formats-code">Payload 字段</a></p>
+    </section>
+
+    <section id="training">
+      <h2>我们训练的模型怎样部署</h2>
+      <p>训练 checkpoint 可能含 LoRA 张量、适配器配置和训练状态。服务产物可采用完整导出权重，或兼容底座加服务格式的 LoRA。使用哪种形式由启动路径决定。完整 Thinker 导出仍要满足 Tag 的架构、词表、提示模板和音频输入约定；换 Talker 时还要满足 Code2wav 的 codec 词表、时序与条件张量约定。</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="不同部署路径的 LoRA 接入">
+        <table>
+          <thead><tr><th scope="col">路径</th><th scope="col">加载内容与自训接入点</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">32B-Tag vLLM-Omni<br><code>tag/start.sh</code></th><td>加载 <code>thinker/</code>、<code>talker/</code>、<code>voices/</code>。发布的 Thinker 已合并原厂标签 LoRA。所查启动脚本没有接入 <code>SOPHON_REPLY_LORA</code>。团队可以验证兼容的合并导出，或另行实现并验证显式 adapter 接入。</td></tr>
+            <tr><th scope="row">原生 32B-E2E 自研引擎<br><code>scripts/start.sh</code></th><td>普通 vLLM 把 <code>base/</code> 作为 <code>dj</code>，把回复 LoRA 注册为 <code>sophon</code>。<code>SOPHON_REPLY_LORA</code> 指向未合并导出。话轮判定走底座别名，回复用 LoRA 别名，语音引擎另读 <code>talker220/</code>。</td></tr>
+            <tr><th scope="row">32B-E2E vLLM-Omni<br><code>e2e/start.sh</code></th><td>根据 E2E 插件加载合并的 <code>thinker/</code> 和 <code>talker220/</code>。同一仓库中的 <code>base/</code> 与 <code>adapters/tag/</code> 属于另一条部署路径。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><strong>平台上的同名仓库可能有不同目录。</strong> 已核对的 Hugging Face <code>Sophon-Realtime-v1</code> 和 <code>Sophon-Realtime-32B-Tag</code> 固定版本在根配置与 <code>thinker/</code>、<code>talker/</code>、<code>voices/</code> 的文件标识相同。上游训练指南从 ModelScope 家族仓库取 <code>base/</code>、<code>adapters/</code>，其 <code>scripts/start.sh</code> 示例还需要 E2E 的 <code>talker220/</code>。</div>
+      <p>上游 32B T2 参考流程用 ms-swift 在带音频的样本上继续训练原厂标签 LoRA，再用 <code>sophon_swift.adapters to-vllm</code> 导出。验证工具选择与参数、事实回复、标签、音质和话轮。Tag 的同一份 Stage 0 权重既写回复又做话轮检查，替换 Thinker 后这两类行为都需要评测。</p>
+      <p class="refs"><a href="#src-finetune">训练与部署源码</a> <a href="#src-hf-family">不同仓库的布局</a> <a href="#src-project">项目 T2 范围</a></p>
+    </section>
+
+    <section id="verify">
+      <h2>核查当前服务加载了哪个模型</h2>
+      <p>从处理该测试请求的原生引擎查起。v21 设想中它位于 Windows 网关背后。将引擎身份、启动日志、模型产物和训练记录对应起来。</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="模型身份核查证据">
+        <table>
+          <thead><tr><th scope="col">证据</th><th scope="col">能确认什么</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">PID 或容器、镜像、启动时间与命令</th><td>处理测试的服务实例，以及该进程收到的模型路径和部署参数。</td></tr>
+            <tr><th scope="row">解析后的版本路径、各阶段启动日志和最终 YAML</th><td>实际初始化的架构、阶段目录、量化和软件版本。</td></tr>
+            <tr><th scope="row">Hub 固定 revision 或产物清单加校验值</th><td>确认权重分片、tokenizer、配置、语音阶段文件和适用的 adapter。Hub revision 与本地路径都需记录。</td></tr>
+            <tr><th scope="row">训练与导出记录、服务挂载</th><td>产物是否来自团队训练，以及回复路径是否使用它。未合并 LoRA 还应关联真实路径、版本、校验值和回复中的适配器别名。</td></tr>
+            <tr><th scope="row">公开模型别名、握手和返回音频</th><td>能观察到的 API 行为。v21 S1 收发过音频，S2 停在能力协商。加载模型身份仍待验证。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <details open>
+        <summary>Linux Tag 引擎的只读检查</summary>
+        <p>进入实际服务的 <code>tag/</code> 目录。把 <code>PORT</code> 设为实际端口，<code>MODEL_DIR</code> 取正在运行的进程或容器使用的目录。</p>
+        <pre><code>port=${PORT:-8000}
+pid=$(cat "logs/server_$port.pid")
+ps -p "$pid" -o pid=,lstart=,args=
+model_dir=$(realpath -- "${MODEL_DIR:-./model}")
+printf 'Resolved model directory: %s\n' "$model_dir"
+
+rg -n -i 'loading|loaded|thinker|talker|quant|dtype|adapter|lora' \
+  "logs/server_$port.log" | tail -n 70
+rg -n 'stage_id|devices|gpu_memory_utilization|max_model_len|async_chunk' \
+  "logs/deploy_$port.yaml"
+
+python3 - "$model_dir" &lt;&lt;'PY'
+from pathlib import Path
+import json
+import sys
+
+root = Path(sys.argv[1])
+for name in ("config.json", "thinker/config.json", "talker/config.json"):
+    data = json.loads((root / name).read_text())
+    keys = ("model_type", "architectures", "dtype", "torch_dtype", "quantization_config")
+    print(name, json.dumps({key: data[key] for key in keys if key in data}))
+
+index = json.loads((root / "thinker/model.safetensors.index.json").read_text())
+weights = [root / "thinker" / name for name in sorted(set(index["weight_map"].values()))]
+weights += [root / name for name in (
+    "thinker/audio/model.safetensors", "talker/llm.pt", "talker/flow.pt", "talker/hift.pt"
+)]
+for path in weights:
+    print("present" if path.is_file() else "MISSING", path.relative_to(root))
+PY</code></pre>
+        <p>Hub 缓存应记录 <code>snapshots/&lt;commit&gt;</code>。复制或内部导出的模型包按发布或训练清单核对哈希。上述命令读取元数据和文件存在性。</p>
+      </details>
+      <p><strong>已验证的范围。</strong> 本文核对的是上游源码和公开 checkpoint 文件头；项目实际运行的引擎、团队 LoRA 及其训练来源仍需部署证据。</p>
+      <p class="refs"><a href="#src-project">v21 联调记录</a></p>
+    </section>
+    <section id="sources">
+      <h2>源码与资料</h2>
+      <ul class="compact">
+        <li id="src-formats"><strong>Checkpoint 格式与 vLLM 基础加载。</strong> <a href="https://github.com/safetensors/safetensors#format">Safetensors 格式规范</a> · <a href="https://docs.pytorch.org/docs/stable/notes/serialization.html#serialized-file-format-for-torch-save">PyTorch 序列化</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/base_loader.py#L55-L93">vLLM 0.30.0 BaseModelLoader</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/default_loader.py#L208-L242">分片选择</a> · <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/model_executor/model_loader/default_loader.py#L415-L443">权重加载函数</a></li>
+        <li id="src-formats-code"><strong>语音配置和请求数据。</strong> <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/arg_utils.py#L327-L360">架构覆盖</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/transformers_utils/configs/cosyvoice3.py#L7-L86">CosyVoice3 默认配置</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/data_entry_keys.py#L152-L184">连接器 payload 字段</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3.py#L1239-L1242">Code2wav 音频与采样率</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/voices.py#L33-L92">声音前端</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/talker_tag.py#L1-L19">Tag Talker 生成节奏</a></li>
+        <li id="src-project"><strong>项目联调证据。</strong> <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-fda7fd749a30819190946fa7429a255e_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Sophon × Mario v21 集成计划</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-5c90b2af6e308191877c60274f0191e4_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">v21 中文协议指南</a> · <a href="https://chatgpt.com/library?file_id=libfile_fde3_f-24553d1757fc8191b931c735772ec928_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">前版 Sophon 协议研究指南</a></li>
+        <li id="src-hf-tag"><strong>公开 Tag 产物。</strong> HF revision <code>5b0a4d19</code>. <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/README.md">模型卡</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/tree/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a">文件清单</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/thinker/config.json">Thinker 配置</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-Tag/blob/5b0a4d19ff6f896c69e1752fb33dfc7ebe34ab6a/thinker/model.safetensors.index.json">权重索引</a></li>
+        <li id="src-hf-family"><strong>家族模型包。</strong> HF revision <code>f028e21d</code>. <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v1/blob/f028e21de88f7ccebf4e7ab4db7cccb5c4f2a7ff/README.md">HF 家族模型卡</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-v1/tree/f028e21de88f7ccebf4e7ab4db7cccb5c4f2a7ff">HF 文件</a> · <a href="https://www.modelscope.cn/models/AdventistsAI/Sophon-Realtime-v1">ModelScope 家族仓库</a> · <a href="https://huggingface.co/adventists-ai/Sophon-Realtime-32B-E2E/tree/6360c8210770748da8bb0eedde594357005d2733">E2E 固定版本文件</a></li>
+        <li id="src-base"><strong>Thinker 训练与运行实现。</strong> <a href="https://huggingface.co/adventists-ai/DuplexJev-32B-Para">DuplexJev-32B-Para 模型卡</a> · <a href="https://pypi.org/project/duplexjev-vllm/0.4.0/#files">DuplexJev vLLM 0.4.0 distribution, <code>duplexjev_vllm/vision_model.py</code></a></li>
+        <li id="src-tag-code"><strong>Tag 实现。</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/install.sh">安装脚本</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/start.sh#L6-L47">启动脚本</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/config/sophon_realtime_tag_1gpu.yaml">部署 YAML</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/pipeline.py#L13-L42">阶段映射</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/__init__.py#L12-L53">插件注册</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/e187202824738290d76dde27adb748fe3c14da6e/tag/install.sh#L13-L28">前版安装脚本</a></li>
+        <li id="src-live"><strong>网关边界。</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/adapters.py#L26-L111">VllmOmniAdapter</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L604-L613">网关默认端点</a></li>
+        <li id="src-pipeline-runtime"><strong>全链路与协议边界。</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L451-L542">停顿、放行与兜底</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L625-L667">阶段输出与推测门控</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L417-L439">清空 Live 播放队列</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/gateway.py#L472-L588">委托、Live 音频输出与补静音</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/live/sophon_live/realtime.py#L322-L338">Realtime 工具结果</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L1098-L1140">原生工具提议和结果</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/duplex/session/runner.py#L728-L794">原生插话与 epoch</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/distributed/omni_connectors/connectors/shm_connector.py">共享内存传输</a></li>
+        <li id="src-tag-turn"><strong>原生请求路径。</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L197-L215">话轮检查</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/duplex.py#L848-L944">多模态回复请求</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/tag/plugin/sophon_realtime/proc.py#L130-L248">阶段交接与声音条件</a></li>
+        <li id="src-omni"><strong>vLLM-Omni v0.30.0.</strong> <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/engine/stage_init_utils.py#L234-L290">阶段模型和 tokenizer 路径</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3.py#L1246-L1286">CosyVoice3 加载器</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a8576ccb725c4e21cd13c3eb5f9a546b21149d2b/vllm_omni/model_executor/models/cosyvoice3/cosyvoice3_code2wav.py#L520-L542">Flow 与 HiFT 加载器</a> · <a href="https://docs.vllm.ai/projects/vllm-omni/en/latest/configuration/stage_configs/">Pipeline 与配置参考</a></li>
+        <li id="src-finetune"><strong>训练导出和 E2E 启动。</strong> <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/finetune/README.md">ms-swift 流程</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/scripts/start.sh#L4-L36">独立 LoRA 启动脚本</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/sophon_expressive/gateway.py">底座与回复分发</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/e2e/plugin/sophon_realtime/pipeline.py">E2E Omni 映射</a></li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

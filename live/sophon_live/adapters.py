@@ -3,7 +3,7 @@
   {"t": "audio", "pcm": np.float32 mono, "sr": int, "rid": str|None}   assistant audio
   {"t": "text", "delta": str, "rid": str|None}                         assistant transcript (spoken text only, no tool calls)
   {"t": "done", "rid": str|None, "status": str}                        a reply finished (completed / cancelled ...)
-  {"t": "cancel"}                                                      barge-in: drop audio not yet played
+  {"t": "cancel", "rid": str (optional)}                              audio cancellation; scope only if native provided it
   {"t": "tool_call", "call_id", "name", "arguments"}                   the model called a tool (e.g. delegate)
   {"t": "error", "message": str}
 
@@ -312,7 +312,12 @@ class VllmOmniAdapter:
                     event = await self._speech_event({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
                     if event is not None: await self.q.put(event)
                 elif t == "audio.cancelled":
-                    await self.q.put({"t": "cancel"})
+                    event = {"t": "cancel"}
+                    # Preserve explicit native scope; never infer it from the
+                    # latest output or a speech-control generation counter.
+                    if type(rid) is str and 0 < len(rid) <= 128 and rid.strip():
+                        event["rid"] = rid
+                    await self.q.put(event)
                 elif t == "session.updated":
                     fut = next((f for f in self._acks.values() if not f.done()), None)
                     self._diag.event("session_update_ack", "receipt", "received", debug=True, mapping="unbound", operation="update")

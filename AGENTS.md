@@ -28,6 +28,7 @@
 
 ## 4. 编码要求
 
+- 通用约定见[编码风格](.claude/rules/ecc/common/coding-style.md)。修改 Python 时按实际调用方选择规则。实现产品行为的模块（包括客户端、服务和插件）使用 [Python 产品开发规则](.claude/rules/python-development.md)，独立的诊断、基准和维护脚本使用 [Python 工具规则](.claude/rules/python-tooling.md)。
 - 优先可读性和维护性，而不是炫技写法。
 - 函数职责尽量单一，避免隐藏副作用。
 - 保持数据流和控制流清晰。
