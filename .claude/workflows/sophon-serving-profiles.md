@@ -110,7 +110,7 @@ Machine paths, hosts, ports and device selections stay outside repository rules.
 | Test fixtures | Exact approved S1/S2 synthetic WAV/provenance pairs transferred unchanged, hash-verified and admitted by existing consumers under artifact-root task storage | Source-only payload still does not imply arbitrary binary/model deployment; no new speech generation or private-audio substitution |
 | User-selected multi-turn audio | v46 fully decoded both privately hash-pinned AAC/stereo48kHz originals with installed PyAV19.0.2 into contained mono24kPCM16 WAVs:48128/97280samples, about2.005s/4.053s. Derived bytes match replay metadata; originals unchanged | v46 completed ASR for both inputs and scoped native diagnostics passed. User-provided-private origin preserved; not fictional/stockvoice or nonsensitive provenance. No decoder installation or media transfer |
 | v46 mock multi-turn development | Selected Linux3.12.16:audio-tooling12PASS, stable mock6PASS, runner/query/witness78PASS and4default gateway regressions PASS; focused compile/default/help checks passed. Internal journal opt-in; public/native events unchanged | v46 native S1/S2 PASS:one WS/two inputs each,greeting0mock,business1jump/1terminal, separate answers; owned cleanup complete/product pending0. Native attachment/semantic commit/playback/resident pending unverified; no real Mario/Qwen inference |
-| Selected Mario planner for authorized real-model work | User selected the existing Qwen3.8-27B-FP8 API on the Linux server; health200/models200 advertise exact model/matching root. Private mario-planner binding records endpoint/model ID. Weight config qwen3_5/FP8;66indexed shards/30.87GB | API metadata only: generation/JSON-tool contract/checkpoint/GPU-capacity unqualified; listener-to-launch-PID mapping not established. Reuse existing service, do not provision another. Current explicit mock mode remains unchanged; selection grants no new model attempts |
+| Selected Mario planner for authorized real-model work | User-supplied update2026-12-04: existing planner API registered for s1_a on the selected Linux server; one GET /v1/models returned HTTP200, advertising API alias `qwen`. Private mario-planner binding owns the server-local endpoint/model ID | Availability/API alias only, not checkpoint, structured-response or model-quality proof. No inference made; three human-triggered Mario requests reported unused. Reuse existing service; preserve explicit mock mode and actual authorization/budgets. Selection grants no new model attempts |
 | Selected Python/dependencies | CPython3.12.16; original110offline passes, then S2 correction28/query29PASS and compile2PASS; numpy2.3.5/aiohttp3.14.5/websockets17.4, torch2.13.0/transformers5.14.1; actual ASR/runtime exercised | NumPy differs from shared2.5.5 pin. Corrected S2 also passed scoped v44R live retest; not full serving/production qualification. v44/v44R and v46 allowances consumed. Scoped v46 DONE in current section46; this inventory grants no new runtime attempt |
 
 Sophon-Realtime-32B-Tag is the main full-duplex voice/tool model;
@@ -132,7 +132,7 @@ Do not silently provision an alternate ASR model or weaken query-evidence gates.
 ## Mario planner model selection
 
 User-selected default for **authorized real Mario-planner work** is the already
-running Qwen3.8-27B-FP8 API on the selected Linux server. Reuse that service;
+running planner API registered for `s1_a` on the selected Linux server. Reuse that service;
 do not download the weights again, provision another model instance, install a
 serving stack, or start/restart services merely because an integration task
 mentions Mario. Do not silently substitute a cloud endpoint or another model
@@ -147,9 +147,14 @@ into repository rules/templates. Keep this role separate from
 `sophon-deployment` (voice/native transport), ASR weights and SSH/test interpreter
 selection; a planner choice does not replace the Sophon voice model.
 
-The served model_id is an API alias, not checkpoint attestation. Current proof
-is health/models metadata only; generation, Mario JSON/action validation, tool
-behavior and workload capacity are unqualified. Use the existing strict reply
+The latest user-supplied receipt (2026-12-04) reports one `GET /v1/models`
+returning HTTP200 and advertising `qwen`; no inference requests were made. The
+served model_id is an API alias, not checkpoint attestation or confirmation of
+the previously recorded Qwen3.8-27B-FP8 identity. Availability/API alias are
+verified by that receipt only; structured responses, model quality, Mario
+JSON/action validation, tool behavior and workload capacity remain unqualified.
+The three human-triggered Mario requests are reported unused; this rules update
+neither consumes them nor grants new attempts. Use the existing strict reply
 validators and an applicable bounded authorized model check when real-planner
 work calls for it. Selection alone grants no inference or business action and
 does not reset historical request/token/concurrency/timeout/retry limits. Keep
