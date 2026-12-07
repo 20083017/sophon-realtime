@@ -257,20 +257,27 @@ unknown native IDs/release and incomplete full traces are explicit.
 A completed browser scenario intentionally exits **5**, with result
 `scenario_browser_complete_application_evidence_required`. Browser proposal,
 HTTP200, audio or spoken facts do not prove application guard/execution,
-context-update ACK, result submission or native continuation.
+accepted function output or native continuation.
 
-Both the first script switch and the first DEMO_CAR field population revise
-application context. Verification requires a successful serialized context ACK
-for **each** action, not only the switch. A local real-producer seam regression
-runs as `live.tests.test_s1_recording_integration` with `windows-test`; the
-ordinary tooling suite remains standard-library-only on `windows-control`.
+For the approved v2 contract, **both S1B and S1A** keep native instructions and
+tool schemas immutable. Initial configuration still requires a real successful
+ACK; changed script logic, required fields and state revision travel in the
+validated `sophon.s1.result.v1` full-context `function_call_output`, not a
+mid-result instructions overwrite or a no-op context ACK. The executor owns
+state. The first switch carries revision **1**, and the first DEMO_CAR skill
+result carries revision **2**. A local real-producer seam regression runs as
+`live.tests.test_s1_recording_integration` with `windows-test`; the ordinary
+tooling suite remains standard-library-only on `windows-control`. Offline A
+coverage uses a mocked planner; the browser/live scenario remains S1B, Mario0.
 
 The operator must enable the application's opt-in `--diagnostics-file` under
 its task-owned artifact root, then collect the private JSONL **after the browser
 run**. Collection is a separate authorized operation, not performed by this CLI.
-The schema is `sophon.s1.application-observation.v1`, an application observation
-file, NOT a wire protocol. It retains closed fixture facts only. Keep the
-browser evidence and collected file within user-local `Sophon/evidence`.
+The current schema is `sophon.s1.application-observation.v2`, an application
+observation file, NOT a wire protocol. It retains closed fixture facts only.
+Actual result events carry `context_delivery='function_call_output'` and an
+integer `context_revision`; these fields are explicitly null on proposed,
+configuration and terminal events. Keep the browser evidence and collected file within user-local `Sophon/evidence`.
 
 ```powershell
 py -3.14 -B -m live.s1_browser_smoke --verify-recording $out --application-evidence $collectedApplicationJsonl
@@ -281,15 +288,37 @@ Chrome, open a socket, spend another session, overwrite summary/sequence or
 reset a claim. It cannot be combined with live-run flags. The callable
 `live.s1_browser_scenario.verify_recording(run_dir, application_evidence)` uses
 the same validation. It joins gateway session/input/call aliases and checks the
-ordered proposal/execution/context-ACK/result-submission/response-create events,
-completed operations, exact closed synthetic available=true/seats=4 facts,
+ordered proposal -> execution -> result submission, followed by both
+`response_create_submitted` and `tool_result_accepted` (either order), before
+execution of the next call; its native proposal may race ahead of that receipt. Acceptance means the gateway emitted a matching
+`conversation.item.created(function_call_output)` echo of the **exact original
+call_id/output**, after bridge HTTP200 **and** JSON `ok: true`; sending alone is
+not acceptance. Product acceptance is bounded, has no retry, and leaves the
+call unsettled until the genuine receipt. If receipt arrives during the awaited
+output write, its event is deferred until that write succeeds but retains its
+actual receive timestamp. The verifier permits only this same-call sample
+between execution and submission completion; other clock regressions remain
+invalid and the clock high-water mark is not reset. Event sequence is emission
+order, not a fabricated replacement for the sampled receipt time.
+The consumer checks correct per-call
+delivery/revision, completed operations, exact closed synthetic
+available=true/seats=4 facts,
 source=`synthetic_fixture`, Script_4, and complete zero-drop application cleanup.
 Unknown fields, status/schema/order/alias mismatches or absent evidence exit5
 with a bounded payload-free outcome; valid collected flow exits0. That proves
-application boundaries observed plus browser continuation/render, not native
-receipt of a submitted result, full four-hop trace, physical playback, resident
-KV or general model quality. Collect the selected browser session separately;
-a mixed multi-session file is intentionally non-passing.
+application/gateway accepted-result boundaries plus browser continuation/render,
+not native semantic commitment, native KV attachment, full four-hop trace,
+physical playback or general model quality. Collect the selected browser session
+separately; a mixed multi-session file is intentionally non-passing.
+
+Historical `sophon.s1.application-observation.v1` is interpreted strictly: both
+actions still require their serialized real context-update ACK before result
+submission/response-create. Versions cannot mix in one file; v1 evidence is
+never reinterpreted as v2. The failed historical R8 recording remains failed.
+Missing, unknown, mismatched or duplicate receipts, failed initial config,
+mid-result context-update events in v2, wrong revisions and incomplete cleanup
+remain non-passing. Closed diagnostics are evidence of the producer boundary,
+not an independently reconstructed bridge response from browser proposals.
 
 ### Additional isolated checks
 

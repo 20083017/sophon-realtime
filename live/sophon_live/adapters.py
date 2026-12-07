@@ -266,8 +266,27 @@ class VllmOmniAdapter:
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/result", json={"call_id": call_id, "output": output, "speak": speak},
                                        timeout=aiohttp.ClientTimeout(total=10)) as r:
-                self._diag.event("bridge_request", "terminal", "accepted" if r.status == 200 else "not_accepted", operation="tool_result", call_id=call_id, status_code=r.status)
-                return r.status == 200
+                accepted = False
+                if r.status == 200:
+                    # Same bounded stream-read contract as speech-control. HTTP
+                    # success alone is not bridge acceptance of the original call.
+                    try:
+                        body = await r.content.readexactly(4097)
+                    except asyncio.IncompleteReadError as exc:
+                        body = exc.partial
+                    if len(body) <= 4096:
+                        def unique(pairs):
+                            result = {}
+                            for key, value in pairs:
+                                if key in result: raise ValueError("duplicate field")
+                                result[key] = value
+                            return result
+                        def nonfinite(_):
+                            raise ValueError("nonfinite field")
+                        result = json.loads(body.decode("utf-8"), object_pairs_hook=unique, parse_constant=nonfinite)
+                        accepted = type(result) is dict and result.get("ok") is True
+                self._diag.event("bridge_request", "terminal", "accepted" if accepted else "not_accepted", operation="tool_result", call_id=call_id, status_code=r.status)
+                return accepted
         except Exception as e:  # noqa: BLE001
             self._diag.event("bridge_request", "terminal", "failed", operation="tool_result", call_id=call_id, exception_type=type(e).__name__)
             return False

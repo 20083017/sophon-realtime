@@ -57,14 +57,15 @@ def reply(sequence, turn):
         drain=dict(response_id=rid, item_id=f'item_reply{turn}',status='complete',sample_end=2,consumed_samples=2))
 
 
-def application_rows(sequence):
+def application_rows(sequence, schema='sophon.s1.application-observation.v2'):
     """Controlled fixture implementing the documented product seam, not live observations."""
     rows=[]
     def add(kind, **values):
-        rows.append(dict(schema=scenario.APPLICATION_SCHEMA,event_seq=len(rows)+1,event=kind,
+        rows.append(dict(schema=schema,event_seq=len(rows)+1,event=kind,
             **tool.timed_record('controlled_fixture_application'),session_id=sequence.session,
             identity_scope='gateway_session_input_call_aliases_not_native',turn_id=None,generation_id=None,
-            delivery_id=None,speculative_release='unknown',trace_complete=False,**values))
+            delivery_id=None,speculative_release='unknown',trace_complete=False,
+            **((dict(context_delivery=None,context_revision=None) if schema.endswith('.v2') else {}) | values)))
     add('session_configuration_completed',operation_state='completed',update_kind='initial_session_config')
     for row in sequence.records:
         if row['event'] != 'tool_proposal':continue
@@ -73,10 +74,16 @@ def application_rows(sequence):
         values=dict(common, operation_state='completed',script_after='Script_4',
             result_status='switched' if row['tool_name']=='switch_script' else 'skill',
             skill_result=None if row['tool_name']=='switch_script' else scenario.FACTS)
+        if schema.endswith('.v2'):
+            values.update(context_delivery='function_call_output',
+                          context_revision=1 if row['tool_name']=='switch_script' else 2)
         add('tool_execution_completed',**values)
-        add('context_update_completed',update_kind='tool_context_change',**values)
+        if schema.endswith('.v1'):
+            add('context_update_completed',update_kind='tool_context_change',**values)
         add('tool_result_submitted',**values)
         add('response_create_submitted',**values)
+        if schema.endswith('.v2'):
+            add('tool_result_accepted',**values)
     add('application_session_closed',diagnostics_complete=True,diagnostics_dropped=0,
         diagnostics_errors=0,diagnostics_error_codes=[],unsettled_calls=0)
     return rows
@@ -188,6 +195,121 @@ class ScenarioTests(unittest.TestCase):
         self.app.unlink()
         self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
 
+    def test_v2_result_receipt_partial_order_and_revision_boundaries(self):
+        rows=self.write_evidence(self.complete_sequence())
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+        # A genuine receipt may arrive while response.create send is awaited.
+        raced=deepcopy(rows)
+        for call in ('call_tool0','call_tool1'):
+            indices=[i for i,r in enumerate(raced) if r.get('call_id')==call and
+                     r['event'] in ('response_create_submitted','tool_result_accepted')]
+            a,b=indices; raced[a],raced[b]=raced[b],raced[a]
+        self.renumber_and_save(raced)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+        cases=[]
+        for kind in ('tool_result_accepted','response_create_submitted','tool_result_submitted'):
+            cases.append([r for r in deepcopy(rows) if r['event']!=kind])
+        for kind in ('tool_execution_completed','tool_result_submitted',
+                     'response_create_submitted','tool_result_accepted'):
+            for field,value in (('context_revision',True),('context_revision',0),
+                    ('context_revision',2),('context_revision',None),
+                    ('context_delivery','instructions_update'),('context_delivery',None),
+                    ('call_id','unknown_call'),('operation_state','rejected')):
+                bad=deepcopy(rows)
+                next(r for r in bad if r['event']==kind)[field]=value
+                cases.append(bad)
+            bad=deepcopy(rows)
+            next(r for r in bad if r['event']==kind).pop('context_revision')
+            cases.append(bad)
+            bad=deepcopy(rows)
+            next(r for r in bad if r['event']==kind and r['tool_name']=='mario_skill')['skill_result']=None
+            cases.append(bad)
+        for kind in ('session_configuration_completed','tool_call_proposed','application_session_closed'):
+            for field in ('context_revision','context_delivery'):
+                bad=deepcopy(rows);next(r for r in bad if r['event']==kind)[field]=1
+                cases.append(bad)
+        for change in ('missing_initial','browser_only','missing_null_delivery','wrong_skill_revision'):
+            bad=deepcopy(rows)
+            if change=='missing_initial':bad.pop(0)
+            if change=='browser_only':bad[0]['update_kind']='browser_session_config'
+            if change=='missing_null_delivery':bad[-1].pop('context_delivery')
+            if change=='wrong_skill_revision':bad[10]['context_revision']=1
+            cases.append(bad)
+        for kind in ('tool_result_accepted','context_update_completed'):
+            bad=deepcopy(rows);extra=deepcopy(rows[4]);extra['event']=kind
+            bad.insert(5,extra);cases.append(bad)
+        # Acceptance before submission or continuation after next call is invalid.
+        for a,b in ((3,5),(5,7),(6,7)):
+            bad=deepcopy(rows);bad[a],bad[b]=bad[b],bad[a];cases.append(bad)
+        bad=deepcopy(rows);bad[0]['operation_state']='rejected';cases.append(bad)
+        bad=deepcopy(rows);bad[5]['native_turn_id']='fabricated';cases.append(bad)
+        bad=deepcopy(rows);bad[5]['clock_origin']='other_process';cases.append(bad)
+        for n,bad in enumerate(cases):
+            with self.subTest(case=n):
+                self.renumber_and_save(bad)
+                self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+
+    def renumber_and_save(self,rows):
+        # Isolate causal order rather than seq/clock errors in reordering tests.
+        timestamps=sorted(r['mono_ms'] for r in rows)
+        for n,(row,stamp) in enumerate(zip(rows,timestamps),1):
+            row['event_seq']=n;row['mono_ms']=stamp
+        self.save_rows(rows)
+
+    def test_deferred_receipt_preserves_its_actual_pre_send_completion_timestamp(self):
+        rows=self.write_evidence(self.complete_sequence())
+        # Controlled one-origin samples: receipt inside the awaited write is
+        # emitted after successful submission, but retains its actual sample.
+        for i,row in enumerate(rows):row['mono_ms']=float(10*(i+1))
+        rows[4],rows[5]=rows[5],rows[4]
+        for i,row in enumerate(rows,1):row['event_seq']=i
+        rows[4]['mono_ms']=35.0
+        rows[5]['mono_ms']=60.0
+        self.save_rows(rows)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+        for stamp in (5.0,25.0):
+            rows[4]['mono_ms']=stamp
+            self.save_rows(rows)
+            self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        rows[4]['mono_ms']=35.0
+        rows[5]['mono_ms']=38.0  # high-water mark must NOT reset at receipt.
+        self.save_rows(rows)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+
+    def test_next_native_proposal_can_race_before_previous_result_receipt(self):
+        rows=self.write_evidence(self.complete_sequence())
+        # Bridge follow-up can propose its next call before HTTP acceptance is
+        # echoed over the public socket. The application queues it, but cannot
+        # execute it until the preceding acceptance/continuation are observed.
+        proposal=rows.pop(6)
+        rows.insert(4,proposal)
+        self.renumber_and_save(rows)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+
+    def test_historical_v1_keeps_both_context_acks_and_never_mixes_versions(self):
+        sequence=self.complete_sequence();self.write_evidence(sequence)
+        rows=application_rows(sequence,'sophon.s1.application-observation.v1')
+        self.save_rows(rows)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+        for name in ('switch_script','mario_skill'):
+            bad=[r for r in deepcopy(rows) if not (r['event']=='context_update_completed' and r['tool_name']==name)]
+            self.renumber_and_save(bad)
+            self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        for index in (0,3,-1):
+            bad=deepcopy(rows);bad[index]['schema']='sophon.s1.application-observation.v2'
+            self.save_rows(bad)
+            self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        bad=deepcopy(rows);bad[3]['event']='tool_result_accepted';self.save_rows(bad)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        for value in ('context_delivery','context_revision'):
+            bad=deepcopy(rows);bad[3][value]=None;self.save_rows(bad)
+            self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        # Relabelling v1 cannot replace genuine v2 result receipts.
+        for row in rows:
+            row.update(schema='sophon.s1.application-observation.v2',context_delivery=None,context_revision=None)
+        self.save_rows(rows)
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+
     def test_collected_sequence_corruption_never_verifies(self):
         sequence=self.complete_sequence();self.write_evidence(sequence)
         original=deepcopy(sequence.records)
@@ -216,6 +338,19 @@ class ScenarioTests(unittest.TestCase):
         result=subprocess.run(command+['--execute'],cwd=tool.ROOT.parent,check=False,capture_output=True,timeout=10)
         self.assertEqual(result.returncode,2)
         self.assertEqual(json.loads(result.stdout)['result'],'offline_verification_arguments_required')
+        self.assertEqual(result.stderr.decode().strip(),
+                         'S1 browser diagnostic did not qualify; see the safe JSON result.')
+        rows=application_rows(self.complete_sequence())
+        self.save_rows([r for r in rows if r['event']!='tool_result_accepted'])
+        before={p:p.read_bytes() for p in self.output.iterdir() if p.is_file()}
+        evidence_before=self.app.read_bytes()
+        result=subprocess.run(command,cwd=tool.ROOT.parent,check=False,capture_output=True,timeout=10)
+        self.assertEqual(result.returncode,5)
+        self.assertEqual(json.loads(result.stdout)['result'],'incomplete_or_invalid_collected_evidence')
+        self.assertEqual(result.stderr.decode().strip(),
+                         'S1 browser diagnostic did not qualify; see the safe JSON result.')
+        self.assertEqual({p:p.read_bytes() for p in self.output.iterdir() if p.is_file()},before)
+        self.assertEqual(self.app.read_bytes(),evidence_before)
 
 
     def test_full_runner_one_claim_human_reserve_and_payload_free_default(self):
@@ -288,7 +423,6 @@ class ScenarioTests(unittest.TestCase):
                         self.send_event(dict(type='response.function_call_arguments.done',call_id=f'call_tool{i}',response_id=f'resp_tool{i}',
                             name=name,arguments=json.dumps(args)))
                         self.send_event(dict(type='response.done',response=dict(id=f'resp_tool{i}',status='completed')))
-                        if i==0:self.send_event(dict(type='session.updated',session={'id':'sess_fixture'}))
                 rid,item=f'resp_reply{turn}',f'item_reply{turn}'
                 value=('你好。','虚构车辆 DEMO_CAR 可用，有4个座位。','刚才查询的是 DEMO_CAR。')[turn-1]
                 self.send_event(dict(type='response.output_audio_transcript.delta',response_id=rid,delta=value))

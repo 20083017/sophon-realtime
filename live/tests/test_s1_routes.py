@@ -398,3 +398,38 @@ class RouteBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(s.snapshot()['fields']['vehicle_id'])
         self.assertNotIn(private, r.output + repr(r) + json.dumps(r.metadata()))
         self.assertEqual(r.action_count, 1)
+
+
+class ImmutablePolicyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_both_routes_keep_initial_policy_and_deliver_executor_context(self):
+        for mode in ('s1_b', 's1_a'):
+            planner = SequencePlanner([
+                {'type':'SWITCH','target_script':'Script_4'},
+                {'type':'SKILL','skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}},
+                {'type':'FINAL','response':'Synthetic DEMO_CAR is available with four seats.'},
+            ])
+            s = RouteSession(mode, 'immutable', planner=planner if mode == 's1_a' else None)
+            self.addAsyncCleanup(s.close)
+            instructions, tools = s.instructions, s.tools
+            self.assertIn('Initial context snapshot (not current after tool results)', instructions)
+            self.assertIn('latest validated function_call_output', instructions)
+            detached = s.tools
+            detached[0]['parameters']['properties'].clear()
+            if mode == 's1_b':
+                first = await s.execute('switch','switch_script',{'target_script':'Script_4'},input_id='one')
+                result = await s.execute('skill','mario_skill',{'skill':'vehicle_query',
+                    'params':{'vehicle_id':'DEMO_CAR'}},input_id='one')
+                self.assertEqual(json.loads(first.output)['context']['revision'],1)
+                facts = json.loads(result.output)['result']
+            else:
+                result = await s.execute('mario','mario_request',{'task':'Synthetic query'},input_id='one')
+                facts = json.loads(result.output)['result']['skill_result']
+            context = json.loads(result.output)['context']
+            self.assertEqual(context['revision'],2)
+            self.assertEqual(context['current_script'],'Script_4')
+            self.assertEqual(context['fields'],{'vehicle_id':'DEMO_CAR'})
+            self.assertEqual(context['script']['fields'],['vehicle_id'])
+            self.assertIn('read-only vehicle_query',context['script']['logic'])
+            self.assertEqual((facts['available'],facts['seats']),(True,4))
+            self.assertEqual((s.instructions,result.instructions),(instructions,instructions))
+            self.assertEqual(s.tools,tools)

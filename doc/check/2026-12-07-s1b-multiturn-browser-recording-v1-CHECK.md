@@ -64,3 +64,297 @@ Private final artifacts: s1b-multiturn-live-parent-20261207-session1/{attempt1/s
 Manual URL was promptly handed off at07:07:05UTC with one5minslot/deadline15:23:07UTC+8; latest07:10:38.118149UTC capabilityHTTP200/Btrue/Afalse/1remaining. Stack/forward/watchdogs deliberately LEFT ACTIVE until fixed deadline, no earlycleanup/userinterrupt. Later human usage unknown; do not reset counters. Runtime expiry cleanup not independently re-audited yet.
 
 Canonical blocker category7: required3turn/tool/video LIVE acceptance cannot be met within the exhausted single assistant-attempt allowance after observed context rejection. Affected phase3 stops; do not spend reserved human slot or auto-renew. Smallest next decision: scoped diagnosis of native context refusal and, if a confirming rerun is needed, explicit fresh attempt/window resources. Parent owns next transition; read-only diagnosis is not another inferred inference grant. Offline features/checks delivered, full v1 live acceptance NOT DONE; v21P5/P6 qualification remains incomplete. Final documentation includes --observe-s180 forwarded-endpoint headroom and real-producer/diagnostics offline regressions, no CLI default/wire/source51 change.
+
+## Actual user resumes diagnosis/correction using selected reference
+
+Actual user supplies their s2s_sophon checkout location and asks: "please check this project's code, and try to find out why our s1_b tool-call failed, and fix this for me." Resume Diagnose -> supported targeted Correct/offline Retest under the existing approved S1B objective/acceptance; do not infer a fresh native attempt/window or protected-service restart. Existing phase3 category7 live allowance remains exhausted. If diagnosis proves a material architecture/protocol/service boundary, record the concrete choice and obtain that decision instead of patching a hypothesis.
+
+Use mario-reference/server-session for a bounded read-only reference-code question: how that user-selected project's session/context update, tool-result and continuation path differs from ours. Reference checkout remains read-only; no edits, service calls or process inspection there, no migration. Parent owns local caller trace and canonical records; one remote operator owns only scoped reference/dependency-source discovery. No duplicate discovery. Source evidence does not attest the resident native process. Preserve all pre-existing source, tooling, records and unrelated protocol/user-note edits.
+
+
+## Diagnosis result — native context mismatch; proposed v2 awaiting approval
+
+CODE-CONFIRMED: reference initial configuration waits for session.updated, but
+its mid-call instructions-only update is send-only and tool-result POST proceeds
+without an ACK. This does not prove the new instructions were accepted. Our
+public function_call_output/response.create already reaches the equivalent
+native bridge POST with the original call ID and final speak=true; R8 stopped
+before that path. A transport rewrite or suppressed rejection is not justified.
+
+ENV/SOURCE-CONFIRMED in the selected development interpreter's installed source:
+on_session_update rejects changed instructions with instructions_update_unsupported
+when context_locked is true; successful append sets that lock. Selected editable
+Tag create_session_state returns the default locking state. Local Tag instead
+returns _SophonSessionState, whose lock stays false because reply prompts are
+rebuilt from current runtime config. The accepted 51-file manifest contains no
+Tag files: Live source verification did not align or activate this native provider.
+Resident native process/provider identity remains UNVERIFIED. Do not claim its
+exact historical R8 code was recovered or that the selected test interpreter is
+necessarily the resident model environment. Other native rejection paths exist.
+
+CHECK-CONFIRMED: parent ran py -3.14 -I -B - using the captured selected native
+on_session_update function and controlled config/model-state/output objects.
+Exit0, three assertions: changed instructions plus extra_body rejected;
+reference instructions-only patch rejected; unchanged instructions accepted.
+Both rejection cases emitted instructions_update_unsupported and left original
+instructions unchanged. No project/native-framework import, model request,
+GPU load or service start/restart. This exercises the extracted lock guard, not
+a complete framework or resident runtime. Windows-control Python3.14 is the
+local diagnostic role, NOT a substituted Linux product acceptance run.
+Private evidence: s1b-native-update-source-20261207-session1/
+lock-gate-reproduction.json, native-runtime-update.json, native-installed-tag.json;
+reference evidence remains in s2s-source-reference-20261207-session1.
+Native control source SHA256:
+8ae0f8b6c7e84d1c17bc80ee802673908926890b7415f0d9ff4aef6253d7feda.
+
+Material category5: the intended mutable mid-session native context contract is
+not supported by the selected installed provider; resident provider remains
+unattested. Category1 applies to the recommended stable-policy/tool-result-context
+alternative because it changes explicit per-result native-ACK acceptance.
+Protected-native activation instead crosses existing resource exclusions and
+requires separately authorized operational action. Category7 still blocks live
+verification under the exhausted v1 single-attempt allowance.
+
+Parent recorded proposed v2 in the SAME existing plan file: stable S1B native
+policy; authoritative full changed context in the validated result; genuine
+matching result-acceptance evidence, not fabricated/no-op context ACK; S1A
+preserved; focused local/Linux/Chrome checks and one explicitly proposed new
+20-minute live window with one assistant session and one human reserve.
+This proposal is AWAITING_USER_CONFIRMATION, not approval. V1 history and other
+plans remain preserved. No product code edited for this correction, no source
+upload, protected restart or new inference allowance consumed/created. No live
+fix or completed three-turn/video run claimed. Next transition: actual v2
+approval -> Develop -> focused Retest -> selected Linux/Chrome verification ->
+proposed finite live phase only within that approval.
+
+Record-maintenance note: one oversized Bash heredoc failed parsing before
+execution (exit2); split bounded writes succeeded. This was not a product test
+failure and did not execute the intended failed-command writes.
+
+Record checks: git diff --check for this plan/CHECK/CURRENT exited0 (Git emitted
+only LF-to-CRLF advisory warnings). Canonical target existence/containment check
+passed. Separate Windows-control executable check: Windows / Python3.14.7;
+required diagnostic stdlib imports passed. No changed product Python or product
+suite run in this diagnosis-only step; v2 product/Linux/Chrome/live checks remain
+unrun and unapproved. Only canonical records changed in repository for this step.
+
+## Actual user approves amended v2 — Develop IN_PROGRESS
+
+Actual approval: "I explicitly approve Proposed v2 and authorize transitioning
+to Develop -> Focused Retest -> Selected Linux/Chrome Verification -> Finite Live
+Verification." Same message explicitly applies immutable native instructions/tool
+schemas and dynamic state delivery through validated function_call_output to BOTH
+S1B and S1A, removing per-result instructions overwrite/ACK expectation in both.
+This approved amendment supersedes the proposal's S1A exception; no generated
+approval or extra version gate. Existing v1 failed run/history remains preserved.
+
+Parent owns records/acceptance. One product writer owns routes/application/
+diagnostics/adapter and direct tests; one tooling writer owns scenario verifier,
+its scenario/integration tests, browser docs/skills. Shared v2 evidence handoff is
+recorded in the plan: actual context via results, genuine matching accepted-output
+receipt, honest partial ordering and strict historical-v1 interpretation. Both A
+and B get offline checks; A planner is mocked. Live S1B/Mario0 only. Selected
+Linux and isolated actual-Chrome gates precede any finite live activation.
+
+Fresh approved resources: one20min window, one3turn assistant session max4min,
+onehuman reserve max5min/oneconcurrent, oneauxiliaryGPU6ASRload+startupwarmup.
+Protected native/reference/planner untouched; no Tag uploads/restarts, install,
+retry/reset/extension or inference from old R8 ledgers. Proceed continuously
+through unchanged approved phases. Product implementation and v2 checks pending.
+
+Parent acceptance inspection of unchanged gateway: _sys derives native policy
+from configured instructions/language/tools/BackOffice settings, not script-core
+state or changing transcript text. With owned policy frozen and no per-result
+session.update, business results do not rebuild/overwrite that native policy.
+In the approved BackOffice-OFF path, _flush_outputs emits the matching output
+item only after engine.tool_result returns True. Other internal BackOffice
+futures have different receipt semantics and are not live-qualified here.
+
+Exploratory offline PCM envelope scan of pinned fixtures (no file changes or
+playback): one internal turn2 quiet span was about520.000ms under a simple RMS
+threshold; this is not the actual VAD algorithm or proof of the earlier ASR
+segmentation cause. Do not alter pinned audio or infer a fix from this scan.
+V2's one live run remains subject to genuine ASR/turn/tool behavior. Approval
+record whitespace check exited0. Implementation owners are still working;
+no product/Chrome/Linux pass or live activation inferred from interim activity.
+
+Tooling owner returned its released scope: 40 Windows-control3.14.7 tests with
+actual isolated Chrome PASS/no skips/exit0; compile3 and scoped whitespace PASS.
+Actual controlled WebM playable,37frames/832320decoded samples/304948nonzero,
+owned cleanup PASS. Private s1-v2-tooling-check-8zqrzb31/offline-chrome.log.
+Windows-test3.12 integration at that time had one pass/one error because the
+parallel product had not yet removed its result-time update; retained as a real
+pending cross-owner integration, not accepted or weakened. Product owner still
+working; no native/live success inferred.
+
+Parent takes ownership of released tooling files for acceptance correction:
+actual gateway result HTTP and native-event paths can race, so a next native
+PROPOSAL may arrive before prior result receipt, while application execution
+must wait for both prior acceptance and continuation submission. Added focused
+regression test_next_native_proposal_can_race_before_previous_result_receipt:
+RED exit1 (verifier5 vs expected0), targeted correction to require next EXECUTION
+after preceding boundaries, not next proposal. GREEN three targeted tests exit0,
+including strict invalid-order/revision and historical-v1 cases. Initial config
+must still precede proposals, both receipt and continuation still mandatory.
+Full corrected41test actual-Chrome rerun is now running under parent private
+evidence s1-v2-parent-20261207-session1/tooling-chrome-final.log; outcome pending.
+No product file ownership change or live resource consumption.
+
+Parent corrected-tooling verification COMPLETE: Windows-control3.14.7, full
+41tests including real isolated Chrome PASS/no skips/exit0; compile3exit0.
+Authoritative parent tooling-chrome-final.log and tooling-chrome-final-result.json
+under s1-v2-parent-20261207-session1. Browser docs clarify next EXECUTION gate,
+not proposal-arrival order. Product cross-owner integration still pending.
+
+Linux preparation owner returned: fresh mandatory SSH pin/expected identity
+PASS, remote baseline51/51 hashes+modes verified, exact configured Linux3.12.16
+metadata observed, dependency metadata numpy2.3.5/aiohttp3.14.5/websockets17.4/
+httpx0.29.0. NumPy differs from shared2.5.5 pin; no install. New private contained
+controller in s1-v2-linux-20261207-session1; no product freeze, preview/upload,
+tests, GPU/service/model effects yet. Parent takes released preparation ownership.
+
+Parent pre-execution review found the prepared helper rejected ALL skips despite
+the required existing Linux suite's two Windows-only tests. Targeted harness
+correction permits exactly those test IDs/reasons and still rejects unexpected
+skips/failures/expected-failure substitutions. It records platform-skips.json.
+Original controller pins retained before this attributable change; current pins
+updated explicitly and helper syntax compiled exit0. No historical hashes,
+approval or acceptance changed. Actual Linux results remain pending frozen product.
+
+V2 product owner COMPLETE: both route policies/tools frozen; no result-time
+session.update/ACK; full validated context and revisions delivered in results;
+matching exact-call/output accepted receipt required; strict bounded bridge
+HTTP200+JSONboolean acceptance. Product8files (7replacements+new
+live/tests/test_s1_adapter_acceptance.py), no protected-native changes. Owner
+Windows-test3.12.16:83run82pass1symlink-privilege skip, core/planner20pass,
+logging-boundaries25pass via existing discover entry, compile8exit0. Private
+s1-v2-product-20261207-160242/focused-final.log. Parent critical-seam review and
+real-producer integration3tests PASS, including receipt inside output write.
+
+Parent corrected the consumer's genuine deferred-receipt sampling edge:
+RED verifier5 vs0; GREEN4 targeted tests. Only v2 same-call accepted receipt
+immediately emitted after successful submission may retain a sample between
+its matching execution and that submission. All clock origins unchanged;
+clock high-water preserved, unrelated regressions still rejected. No timestamp
+fabrication, cross-clock arithmetic or relaxed result-acceptance requirement.
+Final Windows-control42tests including actual isolated Chrome PASS/no skips/
+exit0, compile3exit0; authoritative tooling-chrome-v2-final.log. Three real
+producer integration tests with bound Windows-test PASS/exit0.
+
+Source sync reviewed exact8 (7replacements+1newtest),0conflicts; upload8verified.
+44other baseline files preserved; final52 union verified before/after checks,
+no Tag/control/.claude/doc/book/private payload. Final manifest private
+s1-v2-linux-20261207-session1/final-union-verification-manifest.json SHA256
+54d46a903104a1ce1fe1a5390b8feef634d525b07fc7d60c5758b371326263e7.
+Required selected Linux3.12.16:119run117pass2knownWindows-onlyskips,0failures/
+errors, exit0, loaded source matched local; compile8/imports/interpreter exit0.
+NumPy2.3.5 mismatch disclosed, no installation. Owned process groups absent,
+scratch empty, source unchanged; cleanup exit0. No models/GPU/services invoked.
+
+Validation-wrapper corrections preserved: initial prepared SSH argv truncated
+long quoted command (remote shell EOF, Python stage never started); subsequent
+imports/compile prereqs failed without running checks. Parent changed only
+private controller transport to strict pinned SSH bash-stdin, retaining worker
+JSON in a guarded heredoc; source-sync helper/exclusions untouched. One string
+code-generation syntax error corrected before remote execution; original/current
+pins retained with attribution. Interpreter/imports/compile then passed. No
+upload retry/claim reset or historical ledger mutation. Parent's extra combined
+Windows run used a wrong module entry for logging_boundaries:137run/1importerror/
+1skip; corrected to original discover invocation, rerun still pending. No product
+assertion removed and no failed run reported as passing. Live not started yet.
+
+Final Windows recovery COMPLETE: original logging discover entry25PASS/exit0;
+corrected combined product/caller/real-producer suite136run135pass1symlink
+privilege skip/exit0. Logging import error was invocation-only; no source patch.
+All required pre-live gates now met: Windows product+integration,42actualChrome
+checks, selected Linux119run117pass2platformskips, compile/imports, final52 source
+verification and owned offline cleanup. Parent starts approved finite live phase
+through one runtime operator, new R9 task identity, no Tag/protected changes.
+Prepare all guarded controllers and v2 privacy collector before starting lease;
+operator opens0app/native sessions. Parent alone will consume the one assistant
+3turn attempt; reserve1human5min. Actual live readiness/load/expiry still pending,
+no inference/resource consumption presumed from startup assignment.
+
+R9 runtime READY (actual operator handoff, not renewed authority): one auxiliary
+GPU6ASR load+one startupwarmup completed;0operator app/native sessions,2unused
+slots/oneconcurrent. Source52/imports/strictSSH/contained ownership and protected
+identities verified, BackOfficeOFF/Btrue/Afalse/Mario0. Server expiry actual
+2026-12-07T09:08:16.494Z (17:08:16.494UTC+8); Windows hardcap09:08:35.494Z.
+Owned stack/forward/watchdogs left active until fixed expiry. Parent promptly
+published localhost18782 URL and deadline, asking human to wait until automatic
+session finishes. Actual cleanup after expiry remains unverified.
+
+Private R9 readiness-receipt.json/final-outcome.json under
+v21-p5-r9-activation-20261207-session1. Parent verified frozen product/control/
+fixture identities, dry-run exit0 at08:50:22.985UTC (no connection/output/claim).
+Parent launched exactly one --execute --scenario s1b-tool-flow --record-sequence
+--record-video --observe-s180 --timeout-s240 invocation. It is running; actual
+claim/session/flow/video outcome pending, not inferred from launch. No retry,
+window extension, human-slot appropriation or protected service operation.
+
+R9 one actual assistant attempt COMPLETE/FAILED: CLIexit4
+invalid_server_or_wire_data, attempt_claimedTrue,one socket/handshake101,
+oneof3logicalturns complete. Sent275audio frames; observed3VADstarts/2stops/
+2commits but only1completed ASR (greeting3chars);2completed native responses,
+36audio packets/84480sourcePCM samples at24k (82622nonzero). No observed tool
+proposal/execution, no context update or rejection, no public error codes.
+Owned Chrome/session/media/profile cleanup alltrue,exit0. Actual session WebM
+not finalized; partial sequence/conversation retained in parent live-attempt1.
+This does not exercise or prove the intended live tool-result continuation.
+
+Strict v2 collector after browser close exited0:2events for actual gateway
+session (configuration completed, session closed), diagnostics_completeTrue,
+unsettled0. That attests complete empty-tool observations, NOT business success.
+Offline verify-recording correctly exited5. Capacity observed08:52:30UTC:
+Btrue/Afalse/1human slot remaining. Manual URL/deadline promptly republished,
+human mayStart now; later usage unknown. Stack left active to09:08:16.494UTC
+fixed expiry; no retry/renewal or reserved-slot use by assistant.
+
+Payload-free owned-log read scoped to the assistant session confirms turn2
+VADstop -> VADrestart -> pending ASR cancelled, then a zero-text response with
+9600source samples (400.000ms source-audio duration, NOT latency) before close.
+First reply74880samples/14textchars. Exact local reducer rejection code was
+collapsed by Observations.frame into umbrella error and is not retained; do not
+assert malformed bytes or the old context-update cause. No extra model calls.
+
+Category7 blocks further LIVE acceptance: one assistant allowance consumed.
+Actual user then asks to continue diagnosing this failure, and separately asks
+why index.html response audio is not smooth. Resume bounded owned-log/source
+Diagnose and CPU/offline distinguishing checks only, not fresh native authority.
+Parent owns VAD/ASR question; one read-only diagnostician owns client playback
+source/available numeric metrics, no tests/edits/model calls or duplicate VAD work.
+Initial Windows-test offline replay of actual resample/_vad_energy using ASR=None
+and inert websocket, five incoming block sizes, exits0: each prematurely stops
+inside fixture2 (e.g. VAD16k sample66560) before remaining source audio. Linux
+resampler/history/chunk mapping still to distinguish; no guessed product patch.
+
+Requested diagnosis distinguishing check COMPLETE (no new model/ASR request):
+Windows-test3.12 actual gateway.resample + RealtimeSession._vad_energy with an
+inert websocket, ASR=None/engine=None. Forced exact default energy parameters
+RMS0.015/K3.0/start300ms; replayed pinned greeting+fixture2 with0/2/4second
+inter-source silence. All three trials generated greeting start/stop plus TWO
+start/stop segments for fixture2. Within fixture2, first endpoint is about
+4175.500ms after its source start; a later speech fragment restarts detection.
+This reproduces premature input splitting after greeting history, whereas
+standalone fixture2 trials only committed its first portion. No private user
+recording, native/GPU/service effect, code patch or guessed tool result.
+Private vad-history-replay.stdout.json and vad-offline-replay.stdout.json.
+It is supplementary Windows/no-SciPy replay, not the exact Linux/browser stream.
+Source energy VAD hardcodes500ms quiet endpoint (realtime.py:563); _user calls
+_invalidate_input, which cancels pending ASR. Actual R9 logs show that same
+stop/restart/cancel chain. This is a supported input-boundary failure mechanism;
+it does not recover the exact discarded reducer error or prove why native output
+was zero-text/400.000ms. Full live tool flow remains unexercised/non-pass.
+
+Read-only playback owner returned source findings (no tests/edits/network):
+playback.js forwards chunks immediately without startup jitter reserve; worklet
+zero-fills when queue empty and does not advance source consumption; source24k
+is mapped to render rate by sample-and-hold (no interpolation/filter); every
+speech_started abruptly flushes output without fade. Gateway100ms payloads are
+not paced100ms arrivals. These can cause gaps/roughness/cutoffs but no actual
+human underrun/jitter/physical-audibility measurement exists. Automatic output
+was muted, render summary null because scenario didn't finish, not proof of no
+render. Agent recommends one CPU staggered-chunk harness test; not run. Node
+was unavailable; no installation or broader test/toolchain added. No presumed
+latency or cross-clock subtraction. User's rough-sound attribution remains
+PARTIAL/source-supported mechanisms, not a measured primary runtime cause.

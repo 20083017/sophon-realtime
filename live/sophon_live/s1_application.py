@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import json
 import os
 from pathlib import Path
@@ -20,7 +20,7 @@ import websockets
 
 from .gateway import API_KEYS, static_response
 from .mario_closed_worker import strict_json
-from .s1_core import S1Error
+from .s1_core import S1Error, bounded_number
 from .s1_diagnostics import ApplicationDiagnostics, DiagnosticsError, result_fields, validate_target
 
 MAX_MESSAGE = 1048576
@@ -161,12 +161,26 @@ class PlannerAllowance:
             self.lock_path.unlink()
 
 
+@dataclass
+class _PendingResult:
+    output: str = field(repr=False)
+    future: asyncio.Future = field(repr=False)
+    fields: dict | None = field(repr=False)
+    operation_state: str | None = None
+    submitted: bool = False
+    received: bool = False
+    observed_at: tuple | None = None
+    emitted: bool = False
+    failed: bool = False
+
+
 class S1ApplicationSession:
     """One application owner over an existing public S1 session, never an ASR/model."""
-    def __init__(self, browser, upstream, route, session_factory, *, timeout_s=300, diagnostics=None, close_diagnostics=True):
+    def __init__(self, browser, upstream, route, session_factory, *, timeout_s=300, diagnostics=None, close_diagnostics=True, result_receipt_timeout_s=10):
         self.browser, self.upstream = browser, upstream
         self.route, self.session_factory = route, session_factory
         self.timeout_s = timeout_s
+        self.result_receipt_timeout_s = bounded_number(result_receipt_timeout_s, .001, 30)
         self.session = None
         self.closed = False
         self.ready = asyncio.Event()
@@ -179,6 +193,8 @@ class S1ApplicationSession:
         self.transcripts = {}
         self.claims = {}
         self.submitted = set()
+        self.pending_results = {}
+        self._policy_json = None
         self.diagnostics = diagnostics
         self.close_diagnostics = close_diagnostics
         self.pending_observation = None
@@ -203,24 +219,25 @@ class S1ApplicationSession:
         await self.browser.send(json.dumps(dict(type='error',error=dict(
             type='application_error',code=code,message=code))))
 
-    async def update(self, session, *, call=None, fields=None):
+    async def update(self, session):
         async with self.update_lock:
             if self.closed: raise ApplicationError('application-closed')
+            if self._policy_json is None: raise ApplicationError('application-session-unavailable')
+            owned = dict(session)
+            owned.update(json.loads(self._policy_json))
             future = asyncio.get_running_loop().create_future()
             self.pending_update = future
-            kind = ('tool_context_change' if call is not None else
-                    'browser_session_config' if self.configured else 'initial_session_config')
-            self.pending_observation = (call, fields, kind)
+            kind = 'browser_session_config' if self.configured else 'initial_session_config'
+            self.pending_observation = kind
             try:
-                await self.upstream.send(json.dumps(dict(type='session.update',session=session)))
+                await self.upstream.send(json.dumps(dict(type='session.update',session=owned)))
                 async with asyncio.timeout(10):
                     if not await future: raise ApplicationError('native-context-update-rejected')
             except BaseException:
                 # on_upstream observes ACK/refusal at receipt; timeout/send/cancel
                 # have no receipt and must not be labelled successful updates.
                 if self.pending_observation is not None:
-                    event = 'context_update_failed' if call else 'session_configuration_failed'
-                    self.observation_failure(event, call, fields=fields)
+                    self.observation_failure('session_configuration_failed')
                 raise
             finally:
                 if self.pending_update is future:
@@ -229,13 +246,12 @@ class S1ApplicationSession:
 
     def observe_update(self, accepted):
         if self.pending_observation is None: return
-        call, fields, kind = self.pending_observation
-        event = ('context_update_' if call else 'session_configuration_') + ('completed' if accepted else 'failed')
+        kind = self.pending_observation
+        event = 'session_configuration_' + ('completed' if accepted else 'failed')
         if not accepted and self.diagnostics is not None: self.diagnostics.fail()
-        self.observe(event, call, fields=fields,
-                     operation_state='completed' if accepted else 'rejected', update_kind=kind)
+        self.observe(event, operation_state='completed' if accepted else 'rejected', update_kind=kind)
         self.pending_observation = None
-        if accepted and call is None: self.configured = True
+        if accepted: self.configured = True
 
     async def from_browser(self):
         async for raw in self.browser:
@@ -247,11 +263,13 @@ class S1ApplicationSession:
                 config = event.get('session')
                 if not isinstance(config,dict): raise ApplicationError('session-config-required')
                 owned = {k:v for k,v in config.items() if k in ('audio','output_modalities')}
-                owned.update(instructions=self.session.instructions,tools=self.session.tools,tool_choice='auto')
                 await self.update(owned)
             elif kind in ('input_audio_buffer.append','input_audio_buffer.clear','input_audio_buffer.commit',
                           'response.cancel','conversation.item.truncate'):
                 if not self.ready.is_set(): raise ApplicationError('session-not-ready')
+                if kind in ('response.cancel','conversation.item.truncate'):
+                    self.input_epoch += 1
+                    self.fence_results()
                 await self.upstream.send(json.dumps(event))
             else:
                 await self.error('browser-event-not-owned-by-this-route')
@@ -263,6 +281,10 @@ class S1ApplicationSession:
             sid = (event.get('session') or {}).get('id')
             if not identity(sid): raise ApplicationError('native-session-identity-rejected')
             self.session = self.session_factory(self.route,sid)
+            # Freeze once at session creation, including nested tool schemas.
+            # Repeated browser config cannot refresh policy from mutable state.
+            self._policy_json = json.dumps(dict(instructions=self.session.instructions,
+                tools=self.session.tools, tool_choice='auto'))
             if self.diagnostics is not None: self.diagnostics.bind(sid)
             self.ready.set()
         elif kind == 'session.updated':
@@ -270,6 +292,7 @@ class S1ApplicationSession:
                 self.observe_update(True)
                 self.pending_update.set_result(True)
         elif kind == 'error':
+            self.fence_results()
             if self.pending_update is not None and not self.pending_update.done():
                 self.observe_update(False)
                 self.pending_update.set_result(False)
@@ -279,9 +302,11 @@ class S1ApplicationSession:
             return
         elif kind == 'input_audio_buffer.speech_started':
             self.input_epoch += 1
+            self.fence_results()
         elif kind == 'input_audio_buffer.committed':
             item = event.get('item_id')
             if not identity(item): raise ApplicationError('input-identity-rejected')
+            if item != self.current_input: self.fence_results()
             self.current_input = item
         elif kind == 'conversation.item.input_audio_transcription.completed':
             item, text = event.get('item_id'),event.get('transcript')
@@ -291,6 +316,10 @@ class S1ApplicationSession:
                 if item in self.transcripts and self.transcripts[item]!=text:
                     raise ApplicationError('conflicting-input-transcription')
                 self.transcripts[item]=text
+        elif kind == 'conversation.item.created':
+            item = event.get('item')
+            if isinstance(item,dict) and item.get('type') == 'function_call_output':
+                self.receive_result(item)
         elif kind == 'response.function_call_arguments.done':
             call, name, arguments = event.get('call_id'),event.get('name'),event.get('arguments')
             if not identity(call) or not isinstance(name,str): raise ApplicationError('call-identity-rejected')
@@ -316,15 +345,65 @@ class S1ApplicationSession:
             if not isinstance(event,dict): raise ApplicationError('native-json-event-required')
             await self.on_upstream(event)
 
+    def fence_results(self):
+        # This revokes local continuation/observation eligibility, not native GPU
+        # work already submitted. A failed/ambiguous write is never reposted.
+        for pending in self.pending_results.values():
+            pending.failed = True
+            if not pending.future.done(): pending.future.set_result(False)
+
+    def result_current(self, call, pending):
+        _, _, item, epoch = self.claims[call]
+        return (not self.closed and not pending.failed and epoch == self.input_epoch
+                and item == self.current_input)
+
+    def observe_receipt(self, call, pending):
+        if pending.submitted and pending.received and not pending.emitted and self.result_current(call, pending):
+            pending.emitted = True
+            self.observe('tool_result_accepted', call, fields=pending.fields,
+                         operation_state=pending.operation_state, observed_at=pending.observed_at)
+
+    def receive_result(self, item):
+        # Sample the receive boundary before validation or browser forwarding.
+        observed_at = self.diagnostics.sample() if self.diagnostics is not None else None
+        call = item.get('call_id')
+        pending = self.pending_results.get(call) if identity(call) else None
+        if (pending is None or pending.received or not self.result_current(call, pending)
+                or type(item.get('output')) is not str or item['output'] != pending.output):
+            if self.diagnostics is not None: self.diagnostics.fail('invalid_observation')
+            self.fence_results()
+            return
+        pending.received = True
+        pending.observed_at = observed_at
+        if not pending.future.done(): pending.future.set_result(True)
+        # A receipt can arrive while send() is still awaited. Retain its actual
+        # sample, but emit only after the original output write succeeds.
+        self.observe_receipt(call, pending)
+
     async def submit_result(self, call, output, fields=None, *, operation_state=None):
-        # Never automatically repost after an ambiguous send.
+        if call in self.submitted: raise ApplicationError('result-already-submitted')
+        pending = _PendingResult(output, asyncio.get_running_loop().create_future(),
+                                 fields, operation_state)
+        # Reserve the receipt owner BEFORE the first transport write.
+        self.pending_results[call] = pending
         self.submitted.add(call)
-        await self.upstream.send(json.dumps(dict(type='conversation.item.create',item=dict(
-            type='function_call_output',call_id=call,output=output))))
-        self.observe('tool_result_submitted', call, fields=fields, operation_state=operation_state)
-        await self.upstream.send(json.dumps(dict(type='response.create')))
-        self.observe('response_create_submitted', call, fields=fields, operation_state=operation_state)
-        if self.diagnostics is not None: self.diagnostics.unsettled.discard(call)
+        try:
+            async with asyncio.timeout(self.result_receipt_timeout_s):
+                if not self.result_current(call, pending): raise ApplicationError('result-scope-expired')
+                await self.upstream.send(json.dumps(dict(type='conversation.item.create',item=dict(
+                    type='function_call_output',call_id=call,output=output))))
+                self.observe('tool_result_submitted', call, fields=fields, operation_state=operation_state)
+                pending.submitted = True
+                self.observe_receipt(call, pending)
+                if not self.result_current(call, pending): raise ApplicationError('result-scope-expired')
+                await self.upstream.send(json.dumps(dict(type='response.create')))
+                self.observe('response_create_submitted', call, fields=fields, operation_state=operation_state)
+                if not await pending.future or not self.result_current(call, pending):
+                    raise ApplicationError('native-result-not-accepted')
+                if self.diagnostics is not None: self.diagnostics.unsettled.discard(call)
+        finally:
+            self.pending_results.pop(call, None)
+            if not pending.future.done(): pending.future.cancel()
 
     async def execute_tools(self):
         while not self.closed:
@@ -345,12 +424,12 @@ class S1ApplicationSession:
             try:
                 result = await self.session.execute(call,name,arguments,input_id=item,
                     original_input=self.transcripts[item])
+                observed_at = self.diagnostics.sample() if self.diagnostics is not None else None
+                fields = result_fields(result)
+                if fields is None: raise ApplicationError('application-result-rejected')
                 if self.diagnostics is not None:
-                    observed_at = self.diagnostics.sample()
-                    fields = result_fields(result)
-                    if fields is None: self.diagnostics.fail('invalid_observation')
                     self.observe('tool_execution_completed', call, fields=fields, observed_at=observed_at)
-                    if fields is None or result.operation_state != 'completed':
+                    if result.operation_state != 'completed':
                         self.observation_failure('tool_execution_failed', call, fields=fields,
                                                  operation_state=result.operation_state)
                 if self.closed or epoch!=self.input_epoch or item!=self.current_input:
@@ -361,27 +440,26 @@ class S1ApplicationSession:
                     self.submitted.add(call)
                     await self.error('business-outcome-unknown-no-automatic-retry')
                     continue
-                if result.context_changed:
-                    await self.update(dict(instructions=result.instructions,tools=self.session.tools,tool_choice='auto'),
-                                      call=call, fields=fields)
-                if self.closed or epoch!=self.input_epoch or item!=self.current_input:
-                    self.observation_failure('tool_execution_failed', call, operation_state='stale', fields=fields)
-                    await self.error('stale-speech-withheld-business-not-rolled-back')
-                    continue
                 await self.submit_result(call, result.output, fields)
             except asyncio.CancelledError:
                 self.observation_failure('tool_execution_failed', call, operation_state='cancelled', fields=fields)
                 raise
             except S1Error as error:
-                self.submitted.add(call)
                 self.observation_failure('tool_execution_failed', call, operation_state='rejected')
                 if self.closed or epoch!=self.input_epoch or item!=self.current_input or error.code=='input_outcome_unknown':
+                    self.submitted.add(call)
                     await self.error('business-outcome-unknown-no-automatic-retry')
                     continue
                 output=json.dumps(dict(schema='sophon.s1.result.v1',status='rejected',error=error.code))
                 # A rejected wire output is not a validated RouteResult; keep
                 # result_status/skill_result null in this private observation.
-                await self.submit_result(call, output, operation_state='rejected')
+                try:
+                    await self.submit_result(call, output, operation_state='rejected')
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    self.observation_failure('tool_execution_failed', call)
+                    await self.error('application-operation-failed-or-unknown')
             except Exception:
                 self.submitted.add(call)
                 self.observation_failure('tool_execution_failed', call, fields=fields)
@@ -410,11 +488,15 @@ class S1ApplicationSession:
 
     async def _close(self, caller):
         self.closed=True
+        self.fence_results()
         try:
             for task in self.tasks:
                 if task is not caller and not task.done(): task.cancel()
             await asyncio.gather(*(t for t in self.tasks if t is not caller),return_exceptions=True)
             if self.pending_update is not None and not self.pending_update.done(): self.pending_update.cancel()
+            for pending in self.pending_results.values():
+                if not pending.future.done(): pending.future.cancel()
+            self.pending_results.clear()
             if self.session is not None: await self.session.close()
         except BaseException:
             if self.diagnostics is not None: self.diagnostics.fail('cleanup_failed')

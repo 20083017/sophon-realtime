@@ -3,7 +3,6 @@ import asyncio
 import json
 from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 from live.sophon_live.s1_application import (
@@ -28,11 +27,14 @@ class FakeRoute:
     instructions='SYNTHETIC current script'
     tools=[dict(type='function',name='switch_script')]
     def __init__(self):
+        from live.sophon_live.s1_routes import RouteSession
+        self.real=RouteSession('s1_b','sess_test')
         self.calls=[]; self.started=asyncio.Event(); self.release=asyncio.Event(); self.closed=False
     async def execute(self,*args,**kwargs):
         self.calls.append((args,kwargs)); self.started.set(); await self.release.wait()
-        return SimpleNamespace(output='SYNTHETIC state result',instructions='SYNTHETIC new script',context_changed=True,operation_state='completed')
-    async def close(self): self.closed=True
+        return await self.real.execute(*args,**kwargs)
+    async def close(self):
+        self.closed=True; await self.real.close()
 
 
 class ConfigTests(unittest.TestCase):
@@ -89,15 +91,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.upstream.changed.clear()
             async with asyncio.timeout(1): await self.upstream.changed.wait()
 
-    async def test_context_ack_precedes_original_call_result_and_one_continuation(self):
-        await self.call(); self.route.release.set(); await self.wait_sent(1)
-        self.assertEqual(self.upstream.sent[0]['type'],'session.update')
-        self.assertEqual(len(self.upstream.sent),1)
-        await self.s.on_upstream(dict(type='session.updated',session=dict(id='sess_test')))
-        await self.wait_sent(3)
-        output=self.upstream.sent[1]
+    async def test_result_then_standard_continuation_without_context_update(self):
+        await self.call(); self.route.release.set(); await self.wait_sent(2)
+        output=self.upstream.sent[0]
         self.assertEqual((output['type'],output['item']['call_id']),('conversation.item.create','call_one'))
-        self.assertEqual(self.upstream.sent[2],dict(type='response.create'))
+        self.assertEqual(json.loads(output['item']['output'])['context']['revision'],1)
+        self.assertEqual(self.upstream.sent[1],dict(type='response.create'))
+        await self.s.on_upstream(dict(type='conversation.item.created',item=output['item']))
         self.assertEqual(self.route.calls[0][1]['original_input'],'SYNTHETIC user original')
         await self.s.on_upstream(dict(type='response.function_call_arguments.done',call_id='call_one',
                                      name='switch_script',arguments='{"target_script":"Script_4"}'))
@@ -147,11 +147,11 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.browser.sent,[dict(type='error',error=dict(
             type='application_error',code='native-request-rejected',message='native-request-rejected'))])
 
-    async def test_native_context_rejection_never_posts_a_success_result(self):
-        await self.call(); self.route.release.set(); await self.wait_sent(1)
+    async def test_native_result_rejection_never_reposts(self):
+        await self.call(); self.route.release.set(); await self.wait_sent(2)
         await self.s.on_upstream(dict(type='error',error=dict(code='refused',message='SYNTHETIC private')))
         await self.wait_error('application-operation-failed-or-unknown')
-        self.assertEqual(len(self.upstream.sent),1)
+        self.assertEqual(len(self.upstream.sent),2)
         self.assertIn('call_one',self.s.submitted)
 
     async def test_conflicting_public_call_is_rejected_not_reexecuted(self):
@@ -186,6 +186,19 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.route.calls,[])
         self.assertEqual(self.upstream.sent,[])
 
+    async def test_invalid_route_result_is_withheld_even_without_diagnostics(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        original=self.route.execute
+        async def invalid(*args,**kwargs):
+            result=await original(*args,**kwargs)
+            return replace(result,revision=True)
+        with patch.object(self.route,'execute',side_effect=invalid):
+            await self.call(); self.route.release.set()
+            await self.wait_error('application-operation-failed-or-unknown')
+        self.assertEqual(self.upstream.sent,[])
+        self.assertIn('call_one',self.s.submitted)
+
 
 class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
     async def exercise(self,route,diagnostics=False):
@@ -193,7 +206,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
         import websockets
         from live.sophon_live import s1_application as module
         from live.sophon_live.s1_routes import RouteSession
-        native_inputs=[]; planner_steps=[]; state_results=[]; sessions=[]
+        native_inputs=[]; planner_steps=[]; state_results=[]; sessions=[]; policies=[]
         async def planner(request):
             planner_steps.append(request)
             return json.dumps((dict(type='SWITCH',target_script='Script_4'),
@@ -204,10 +217,15 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
             sessions.append(session); return session
         async def upstream(ws):
             await ws.send(json.dumps(dict(type='session.created',session=dict(id='sess_loopback'))))
-            greeted=False; rounds=0
+            greeted=False; rounds=0; pending=None
             async for raw in ws:
                 ev=json.loads(raw); native_inputs.append(ev)
                 if ev['type']=='session.update':
+                    policy={k:ev['session'][k] for k in ('instructions','tools','tool_choice')}
+                    if policies and policy != policies[0]:
+                        await ws.send(json.dumps(dict(type='error',error={'code':'context_locked'})))
+                        continue
+                    policies.append(policy)
                     await ws.send(json.dumps(dict(type='session.updated',session=dict(id='sess_loopback'))))
                     if not greeted:
                         greeted=True
@@ -218,8 +236,9 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                                  arguments=json.dumps(dict(target_script='Script_4') if route=='s1_b' else dict(task='SYNTHETIC demo request')))):
                             await ws.send(json.dumps(event))
                 elif ev['type']=='conversation.item.create':
-                    state_results.append(json.loads(ev['item']['output']))
+                    state_results.append(json.loads(ev['item']['output'])); pending=ev['item']
                 elif ev['type']=='response.create':
+                    await ws.send(json.dumps(dict(type='conversation.item.created',item=pending)))
                     rounds+=1
                     if route=='s1_b' and rounds==1:
                         await ws.send(json.dumps(dict(type='response.function_call_arguments.done',call_id='call_skill',name='mario_skill',
@@ -242,6 +261,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                     if diagnostics:
                         from live.sophon_live.s1_diagnostics import ApplicationDiagnostics
                         app.diagnostics=await ApplicationDiagnostics.open(str(root),str(root/'observations.jsonl'))
+                        if route=='s1_a': app.allowance=PlannerAllowance(app.config)
                     try:
                         async with websockets.serve(app.handler,'127.0.0.1',0,process_request=app.process_request) as relay:
                             relay_port=relay.sockets[0].getsockname()[1]
@@ -259,9 +279,19 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                         records=[json.loads(line) for line in (root/'observations.jsonl').read_text().splitlines()]
                         self.assertTrue(records[-1]['diagnostics_complete'])
                         self.assertEqual(records[-1]['event'],'application_session_closed')
-                        self.assertEqual(sum(r['event']=='tool_execution_completed' for r in records),2)
-                        self.assertEqual(sum(r['event']=='response_create_submitted' for r in records),2)
+                        self.assertEqual(sum(r['event']=='tool_execution_completed' for r in records),1 if route=='s1_a' else 2)
+                        self.assertEqual(sum(r['event']=='response_create_submitted' for r in records),1 if route=='s1_a' else 2)
+                        self.assertEqual(sum(r['event']=='tool_result_accepted' for r in records),1 if route=='s1_a' else 2)
+                        if route=='s1_a':
+                            for record in records:
+                                if record['event'] in ('tool_execution_completed','tool_result_submitted',
+                                        'response_create_submitted','tool_result_accepted'):
+                                    self.assertEqual(record['context_revision'],2)
+                                    self.assertEqual(record['result_status'],'final')
+                                    self.assertEqual(record['skill_result']['seats'],4)
+                                    self.assertIs(record['skill_result']['available'],True)
                         self.assertTrue(app.diagnostics.stream.closed)
+        self.assertEqual(len(policies),1)
         self.assertTrue(sessions[0].snapshot()['closed'])
         self.assertEqual(len(planner_steps),3 if route=='s1_a' else 0)
         self.assertEqual(len(state_results),1 if route=='s1_a' else 2)
@@ -276,7 +306,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
         await self.exercise('s1_b',diagnostics=True)
 
     async def test_actual_route_a_with_fake_planner_through_real_loopback_relay(self):
-        await self.exercise('s1_a')
+        await self.exercise('s1_a',diagnostics=True)
 
     async def test_actual_http_planner_binding_and_new_grant_consumption(self):
         from aiohttp import web
@@ -384,6 +414,12 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         await self.s.on_upstream(dict(type='input_audio_buffer.committed',item_id='input_one'))
         await self.s.on_upstream(dict(type='conversation.item.input_audio_transcription.completed',
             item_id='input_one',transcript='PRIVATE history audio credentials transcript'))
+        self.settled=asyncio.Event()
+        submit=self.s.submit_result
+        async def tracked(*args,**kwargs):
+            await submit(*args,**kwargs)
+            self.settled.set()
+        self.s.submit_result=tracked
         self.worker=asyncio.create_task(self.s.execute_tools()); self.s.tasks.append(self.worker)
 
     async def asyncTearDown(self):
@@ -415,147 +451,235 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
     async def finish(self):
         await self.s.close(); return await self.records()
 
-    async def test_actual_result_ack_and_awaited_send_boundaries_and_exact_privacy(self):
-        config=asyncio.create_task(self.s.update({'audio':{}})); self.s.tasks.append(config)
-        await self.wait_sent(1)
-        self.assertEqual(await self.records(), [])
-        await self.ack(); await config
-        first=(await self.records())[0]
-        self.assertEqual(first['event'],'session_configuration_completed')
-        self.assertEqual(first['update_kind'],'initial_session_config'); self.assertIsNone(first['call_id'])
-        self.upstream.gate('conversation.item.create'); self.upstream.gate('response.create')
+    async def receipt(self, *, call=None, output=None, kind='conversation.item.created'):
+        item=next(e['item'] for e in reversed(self.upstream.sent) if e['type']=='conversation.item.create').copy()
+        if call is not None: item['call_id']=call
+        if output is not None: item['output']=output
+        await self.s.on_upstream(dict(type=kind,item=item))
+
+    async def settle(self):
+        async with asyncio.timeout(2): await self.settled.wait()
+
+    async def test_missing_receipt_times_out_unsettled_no_repost(self):
+        self.s.result_receipt_timeout_s=.02
         await self.proposal(); await self.wait_sent(2)
-        records=await self.records()
-        self.assertEqual([r['event'] for r in records][-2:], ['tool_call_proposed','tool_execution_completed'])
-        await self.ack()
+        await self.wait_error('application-operation-failed-or-unknown')
+        await self.proposal()
+        records=await self.finish()
+        self.assertFalse(records[-1]['diagnostics_complete'])
+        self.assertEqual(records[-1]['unsettled_calls'],1)
+        self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
+        self.assertEqual([e['type'] for e in self.upstream.sent],['conversation.item.create','response.create'])
+
+    async def test_result_receipt_and_awaited_boundaries_exact_v2_privacy(self):
+        config=asyncio.create_task(self.s.update({'audio':{}})); self.s.tasks.append(config)
+        await self.wait_sent(1); self.assertEqual(await self.records(),[])
+        await self.ack(); await config
+        self.upstream.gate('conversation.item.create'); self.upstream.gate('response.create')
+        await self.proposal()
         await asyncio.wait_for(self.upstream.entered['conversation.item.create'].wait(),2)
-        self.assertEqual((await self.records())[-1]['event'], 'context_update_completed')
+        self.assertEqual([r['event'] for r in await self.records()][-2:],
+                         ['tool_call_proposed','tool_execution_completed'])
         self.upstream.gates['conversation.item.create'].set()
         await asyncio.wait_for(self.upstream.entered['response.create'].wait(),2)
-        self.assertEqual((await self.records())[-1]['event'], 'tool_result_submitted')
-        self.upstream.gates['response.create'].set(); await self.wait_sent(4)
-        await self.proposal('call_skill','mario_skill', {'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
-        await self.wait_sent(5); await self.ack(); await self.wait_sent(7)
+        self.assertEqual((await self.records())[-1]['event'],'tool_result_submitted')
+        self.assertIn('call_switch',self.observation.unsettled)
+        await self.receipt()
+        self.assertEqual((await self.records())[-1]['event'],'tool_result_accepted')
+        self.assertIn('call_switch',self.observation.unsettled)
+        self.upstream.gates['response.create'].set(); await self.settle()
+        self.settled.clear()
+        await self.proposal('call_skill','mario_skill',{'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
+        await self.wait_sent(5); await self.receipt(); await self.settle()
         records=await self.finish()
-        events=[r['event'] for r in records]
-        self.assertEqual(events, ['session_configuration_completed'] + [
-            'tool_call_proposed','tool_execution_completed','context_update_completed',
-            'tool_result_submitted','response_create_submitted']*2 + ['application_session_closed'])
+        self.assertEqual([r['event'] for r in records],['session_configuration_completed',
+            'tool_call_proposed','tool_execution_completed','tool_result_submitted','tool_result_accepted',
+            'response_create_submitted','tool_call_proposed','tool_execution_completed','tool_result_submitted',
+            'response_create_submitted','tool_result_accepted','application_session_closed'])
         self.assertTrue(records[-1]['diagnostics_complete'])
-        self.assertEqual([r['event_seq'] for r in records],list(range(1,len(records)+1)))
-        self.assertEqual([r['mono_ms'] for r in records], sorted(r['mono_ms'] for r in records))
         allowed={'schema','event','event_seq','ts_utc','mono_ms','clock_domain','clock_origin',
             'identity_scope','session_id','input_id','call_id','tool_name','operation_state','script_after',
             'result_status','skill_result','update_kind','turn_id','generation_id','delivery_id',
-            'speculative_release','trace_complete'}
+            'speculative_release','trace_complete','context_delivery','context_revision'}
         for record in records[:-1]: self.assertEqual(set(record),allowed)
-        self.assertEqual(set(records[-1]),allowed | {'diagnostics_complete','diagnostics_dropped',
+        self.assertEqual(set(records[-1]),allowed|{'diagnostics_complete','diagnostics_dropped',
             'diagnostics_errors','diagnostics_error_codes','unsettled_calls'})
-        for record in records[1:-1]:
-            self.assertEqual(record['session_id'],'sess_fixture'); self.assertEqual(record['input_id'],'input_one')
-            self.assertIn(record['call_id'],('call_switch','call_skill'))
-        skill=[r for r in records if r['event']=='tool_execution_completed' and r['call_id']=='call_skill'][0]
-        self.assertEqual(skill['result_status'],'skill')
-        self.assertEqual(skill['skill_result'],dict(source='synthetic_fixture',synthetic=True,vehicle_id='DEMO_CAR',available=True,seats=4))
+        for record in records:
+            self.assertEqual(record['schema'],'sophon.s1.application-observation.v2')
+            if record['event'] in ('session_configuration_completed','application_session_closed','tool_call_proposed'):
+                self.assertIsNone(record['context_delivery']); self.assertIsNone(record['context_revision'])
+            else:
+                self.assertEqual(record['context_delivery'],'function_call_output')
+                self.assertEqual(record['context_revision'],1 if record['call_id']=='call_switch' else 2)
+        skill=next(r for r in records if r['event']=='tool_result_accepted' and r['call_id']=='call_skill')
+        self.assertEqual(skill['skill_result'],dict(source='synthetic_fixture',synthetic=True,
+            vehicle_id='DEMO_CAR',available=True,seats=4))
+        self.assertEqual([r['event_seq'] for r in records],list(range(1,len(records)+1)))
         self.assertNotIn('PRIVATE',self.path.read_text())
         self.assertNotIn('instructions',self.path.read_text()); self.assertNotIn('arguments',self.path.read_text())
 
-    async def test_context_refusal_has_no_ack_or_success_submission(self):
-        await self.proposal(); await self.wait_sent(1)
-        await self.s.on_upstream(dict(type='error',error={'message':'PRIVATE refusal'}))
-        await self.wait_error('application-operation-failed-or-unknown')
-        records=await self.finish(); events=[r['event'] for r in records]
-        self.assertIn('context_update_failed',events)
-        self.assertNotIn('context_update_completed',events)
-        self.assertNotIn('tool_result_submitted',events); self.assertNotIn('response_create_submitted',events)
+    async def test_wrong_output_unknown_and_duplicate_receipts_cannot_complete(self):
+        await self.proposal(); await self.wait_sent(2)
+        await self.receipt(output='PRIVATE wrong output'); await self.receipt(call='unknown')
+        await self.wait_error('application-operation-failed-or-unknown'); await self.receipt()
+        records=await self.finish()
         self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertNotIn('PRIVATE', self.path.read_text())
+        self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
+        self.assertEqual(len(self.upstream.sent),2); self.assertNotIn('PRIVATE',self.path.read_text())
 
-    async def test_duplicate_does_not_reexecute_or_claim_complete(self):
-        await self.proposal(); await self.wait_sent(1); await self.ack(); await self.wait_sent(3)
+    async def test_duplicate_accepted_receipt_marks_incomplete_without_second_acceptance(self):
+        await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
+        await self.receipt()
+        records=await self.finish()
+        self.assertEqual(sum(r['event']=='tool_result_accepted' for r in records),1)
+        self.assertFalse(records[-1]['diagnostics_complete'])
+
+    async def test_added_and_done_are_not_the_created_acceptance(self):
+        await self.proposal(); await self.wait_sent(2)
+        await self.receipt(kind='conversation.item.added'); await self.receipt(kind='conversation.item.done')
+        self.assertIn('call_switch',self.observation.unsettled)
+        self.assertNotIn('tool_result_accepted',[r['event'] for r in await self.records()])
+        await self.receipt(); await self.settle()
+        self.assertTrue((await self.finish())[-1]['diagnostics_complete'])
+
+    async def test_receipt_during_response_send_samples_at_receipt(self):
+        from unittest.mock import patch
+        self.upstream.gate('response.create')
+        await self.proposal(); await asyncio.wait_for(self.upstream.entered['response.create'].wait(),2)
+        with patch('live.sophon_live.s1_diagnostics.time.monotonic_ns',return_value=123_456_789):
+            await self.receipt()
+        accepted=next(r for r in await self.records() if r['event']=='tool_result_accepted')
+        self.assertEqual(accepted['mono_ms'],123.457)
+        self.assertIn('call_switch',self.observation.unsettled)
+        self.upstream.gates['response.create'].set(); await self.settle()
+        self.assertTrue((await self.finish())[-1]['diagnostics_complete'])
+
+    async def test_receipt_inside_output_write_is_reserved_and_deferred_not_lost(self):
+        from unittest.mock import patch
+        original=self.upstream.send
+        async def receipt_inside(raw):
+            await original(raw)
+            event=json.loads(raw)
+            if event['type']=='conversation.item.create':
+                self.assertIn('call_switch',self.s.pending_results)
+                await self.s.on_upstream(dict(type='conversation.item.created',item=event['item']))
+                self.assertNotIn('tool_result_accepted',[r['event'] for r in await self.records()])
+        with patch.object(self.upstream,'send',side_effect=receipt_inside):
+            await self.proposal(); await self.settle()
+        names=[r['event'] for r in await self.finish()]
+        self.assertLess(names.index('tool_result_submitted'),names.index('tool_result_accepted'))
+        self.assertTrue(self.observation.complete)
+
+    async def test_initial_config_refusal_is_not_faked(self):
+        task=asyncio.create_task(self.s.update({'audio':{}})); self.s.tasks.append(task)
+        await self.wait_sent(1)
+        await self.s.on_upstream(dict(type='error',error={'message':'PRIVATE refusal'}))
+        with self.assertRaises(ApplicationError): await task
+        records=await self.finish()
+        self.assertIn('session_configuration_failed',[r['event'] for r in records])
+        self.assertNotIn('session_configuration_completed',[r['event'] for r in records])
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertFalse(self.s.configured)
+
+    async def test_repeated_browser_config_uses_detached_frozen_policy(self):
+        instructions,tools=self.route.instructions,self.route.tools
+        await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
+        self.s.session._instructions='PRIVATE mutated owner value'
+        self.s.session._tools_json=json.dumps([{'name':'PRIVATE changed tool'}])
+        self.browser.q.put_nowait(dict(type='session.update',session=dict(instructions='PRIVATE browser',
+            tools=[{'name':'PRIVATE'}],tool_choice='none',audio={},output_modalities=['audio'])))
+        self.browser.q.put_nowait(None)
+        task=asyncio.create_task(self.s.from_browser()); self.s.tasks.append(task)
+        await self.wait_sent(3)
+        config=self.upstream.sent[-1]['session']
+        self.assertEqual(config['instructions'],instructions); self.assertEqual(config['tools'],tools)
+        self.assertEqual(config['tool_choice'],'auto')
+        await self.ack(); await task
+        self.assertNotIn('Active context:',config['instructions'])
+        self.assertTrue((await self.finish())[-1]['diagnostics_complete'])
+
+    async def test_stale_during_output_send_withholds_continuation(self):
+        self.upstream.gate('conversation.item.create')
+        await self.proposal(); await asyncio.wait_for(self.upstream.entered['conversation.item.create'].wait(),2)
+        await self.s.on_upstream(dict(type='input_audio_buffer.speech_started'))
+        self.upstream.gates['conversation.item.create'].set()
+        await self.wait_error('application-operation-failed-or-unknown')
+        self.assertEqual([e['type'] for e in self.upstream.sent],['conversation.item.create'])
+        self.assertFalse((await self.finish())[-1]['diagnostics_complete'])
+
+    async def test_cancel_fences_late_receipt(self):
+        await self.proposal(); await self.wait_sent(2)
+        self.browser.q.put_nowait(dict(type='response.cancel')); self.browser.q.put_nowait(None)
+        await self.s.from_browser(); await self.receipt()
+        await self.wait_error('application-operation-failed-or-unknown')
+        records=await self.finish()
+        self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
+        self.assertFalse(records[-1]['diagnostics_complete'])
+
+    async def test_duplicate_proposal_and_conflict_do_not_reexecute(self):
+        await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
         await self.proposal()
+        with self.assertRaises(ApplicationError): await self.proposal(arguments={'target_script':'PRIVATE conflict'})
         records=await self.finish()
         self.assertEqual(sum(r['event']=='tool_execution_completed' for r in records),1)
-        self.assertEqual(len(self.upstream.sent),3)
-        self.assertIn('tool_call_duplicate',[r['event'] for r in records])
-        self.assertFalse(records[-1]['diagnostics_complete'])
+        self.assertEqual(len(self.upstream.sent),2); self.assertFalse(records[-1]['diagnostics_complete'])
 
-    async def test_guard_rejection_has_no_validated_status_or_result(self):
+    async def test_guard_rejection_has_no_validated_status_result_or_context(self):
         await self.proposal('bad','switch_script',{'target_script':'PRIVATE not allowed'})
-        await self.wait_sent(2)
+        await self.wait_sent(2); await self.receipt(); await self.settle()
         records=await self.finish()
         self.assertNotIn('tool_execution_completed',[r['event'] for r in records])
-        self.assertIn('tool_execution_failed',[r['event'] for r in records])
         for record in records:
             self.assertIsNone(record['result_status']); self.assertIsNone(record['skill_result'])
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertNotIn('PRIVATE', self.path.read_text())
+            self.assertIsNone(record['context_revision']); self.assertIsNone(record['context_delivery'])
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text())
 
-    async def test_stale_after_execution_withholds_result_and_marks_incomplete(self):
-        await self.proposal(); await self.wait_sent(1)
-        await self.s.on_upstream(dict(type='input_audio_buffer.speech_started'))
-        await self.ack(); await self.wait_error('stale-speech-withheld-business-not-rolled-back')
-        records=await self.finish()
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertNotIn('tool_result_submitted',[r['event'] for r in records])
-
-    async def test_cancel_during_context_wait_flushes_once_and_joins_resources(self):
-        await self.proposal(); await self.wait_sent(1)
-        records=await self.finish(); await self.s.close()
-        self.assertEqual(sum(r['event']=='application_session_closed' for r in records),1)
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertTrue(self.route.snapshot()['closed']); self.assertTrue(self.upstream.closed)
-
-    async def test_unknown_returned_outcome_is_not_submitted_or_complete(self):
+    async def test_unknown_returned_outcome_not_submitted_or_complete(self):
         async def broken(*args): raise OSError('PRIVATE integration details')
         self.route._skill_runner=broken
-        await self.proposal(); await self.wait_sent(1); await self.ack(); await self.wait_sent(3)
+        await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
         await self.proposal('call_skill','mario_skill',{'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
         await self.wait_error('business-outcome-unknown-no-automatic-retry')
         records=await self.finish()
-        returned=[r for r in records if r['call_id']=='call_skill' and r['event']=='tool_execution_completed'][0]
+        returned=next(r for r in records if r['event']=='tool_execution_completed' and r['call_id']=='call_skill')
         self.assertEqual(returned['operation_state'],'outcome_unknown')
-        self.assertEqual(returned['result_status'],'outcome_unknown')
-        self.assertIsNone(returned['skill_result'])
+        self.assertEqual(returned['context_revision'],1)
         self.assertFalse(any(r['event']=='tool_result_submitted' and r['call_id']=='call_skill' for r in records))
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text())
 
-    async def test_diagnostic_write_failure_does_not_break_game_session(self):
-        from unittest.mock import patch
-        with patch.object(self.sink,'_write_line',side_effect=OSError('PRIVATE file failure')):
-            await self.proposal(); await self.wait_sent(1); await self.ack(); await self.wait_sent(3)
-            await self.s.close()
-        self.assertEqual([e['type'] for e in self.upstream.sent],
-            ['session.update','conversation.item.create','response.create'])
-        self.assertEqual(self.browser.sent[-1]['type'],'session.updated')
-        self.assertFalse(self.observation.complete)
-        self.assertEqual(self.route.snapshot()['current_script'],'Script_4')
-        self.assertNotIn('PRIVATE',self.path.read_text())
-
-    async def test_send_failure_records_no_unawaited_success_and_never_retries(self):
+    async def test_send_failure_no_unawaited_success_and_no_retry(self):
         from unittest.mock import patch
         original=self.upstream.send
         async def fail_output(raw):
             if json.loads(raw)['type']=='conversation.item.create': raise OSError('PRIVATE send failure')
             await original(raw)
         with patch.object(self.upstream,'send',side_effect=fail_output):
-            await self.proposal(); await self.wait_sent(1); await self.ack()
-            await self.wait_error('application-operation-failed-or-unknown')
+            await self.proposal(); await self.wait_error('application-operation-failed-or-unknown')
             await self.proposal()
-            records=await self.finish()
-        self.assertFalse(any(r['event'] in ('tool_result_submitted','response_create_submitted') for r in records))
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertEqual(len(self.upstream.sent),1)
-
-    async def test_conflicting_duplicate_marks_incomplete_without_payload(self):
-        await self.proposal(); await self.wait_sent(1)
-        with self.assertRaises(ApplicationError):
-            await self.proposal(arguments={'target_script':'PRIVATE_CONFLICT'})
         records=await self.finish()
-        self.assertIn('tool_call_conflict',[r['event'] for r in records])
-        self.assertFalse(records[-1]['diagnostics_complete'])
-        self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertFalse(any(r['event'] in ('tool_result_submitted','response_create_submitted','tool_result_accepted') for r in records))
+        self.assertEqual(self.upstream.sent,[]); self.assertFalse(records[-1]['diagnostics_complete'])
+        self.assertEqual(self.s.pending_results,{})
+
+    async def test_continuation_failure_after_acceptance_stays_unsettled(self):
+        from unittest.mock import patch
+        original=self.upstream.send
+        async def fail_continuation(raw):
+            if json.loads(raw)['type']=='response.create':
+                await self.receipt(); raise OSError('PRIVATE ambiguous continuation')
+            await original(raw)
+        with patch.object(self.upstream,'send',side_effect=fail_continuation):
+            await self.proposal(); await self.wait_error('application-operation-failed-or-unknown')
+        records=await self.finish(); names=[r['event'] for r in records]
+        self.assertIn('tool_result_accepted',names); self.assertNotIn('response_create_submitted',names)
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertEqual(records[-1]['unsettled_calls'],1)
+
+    async def test_diagnostic_write_failure_does_not_break_result_delivery(self):
+        from unittest.mock import patch
+        with patch.object(self.sink,'_write_line',side_effect=OSError('PRIVATE file failure')):
+            await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
+            await self.s.close()
+        self.assertEqual([e['type'] for e in self.upstream.sent],['conversation.item.create','response.create'])
+        self.assertFalse(self.observation.complete); self.assertNotIn('PRIVATE',self.path.read_text())
 
     async def test_execution_timestamp_sample_precedes_result_parsing(self):
         from unittest.mock import patch
@@ -566,24 +690,88 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
                 clock.return_value=999_000_000
                 return original(result)
             with patch.object(module,'result_fields',side_effect=parsed):
-                await self.proposal(); await self.wait_sent(1)
-                records=await self.records()
-                completed=[r for r in records if r['event']=='tool_execution_completed'][0]
+                await self.proposal(); await self.wait_sent(2)
+                completed=next(r for r in await self.records() if r['event']=='tool_execution_completed')
                 self.assertEqual(completed['mono_ms'],200.0)
 
-
-    async def test_run_cancellation_owns_and_joins_all_session_tasks(self):
-        self.worker.cancel()
-        await asyncio.gather(self.worker,return_exceptions=True)
+    async def test_run_cancellation_joins_receipt_wait_and_resources_once(self):
+        self.worker.cancel(); await asyncio.gather(self.worker,return_exceptions=True)
         running=asyncio.create_task(self.s.run())
-        await self.proposal(); await self.wait_sent(1)
+        await self.proposal(); await self.wait_sent(2)
         running.cancel()
         with self.assertRaises(asyncio.CancelledError): await running
         records=await self.records()
         self.assertFalse(records[-1]['diagnostics_complete'])
         self.assertEqual(sum(r['event']=='application_session_closed' for r in records),1)
-        self.assertTrue(all(t.done() for t in self.s.tasks))
-        self.assertTrue(self.upstream.closed)
+        self.assertTrue(all(t.done() for t in self.s.tasks)); self.assertTrue(self.upstream.closed)
+        self.assertEqual(self.s.pending_results,{})
+
+    async def test_ambiguous_output_write_with_early_receipt_never_claims_acceptance(self):
+        from unittest.mock import patch
+        original=self.upstream.send
+        async def ambiguous(raw):
+            await original(raw)
+            event=json.loads(raw)
+            if event['type']=='conversation.item.create':
+                await self.s.on_upstream(dict(type='conversation.item.created',item=event['item']))
+                raise OSError('PRIVATE uncertain write')
+        with patch.object(self.upstream,'send',side_effect=ambiguous):
+            await self.proposal(); await self.wait_error('application-operation-failed-or-unknown')
+            await self.proposal()
+        records=await self.finish(); names=[r['event'] for r in records]
+        self.assertNotIn('tool_result_submitted',names); self.assertNotIn('tool_result_accepted',names)
+        self.assertNotIn('response_create_submitted',names)
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertEqual(len(self.upstream.sent),1)
+
+    async def test_new_input_fences_pending_receipt_without_continuation_repost(self):
+        await self.proposal(); await self.wait_sent(2)
+        await self.s.on_upstream(dict(type='input_audio_buffer.committed',item_id='input_new'))
+        await self.receipt(); await self.wait_error('application-operation-failed-or-unknown')
+        records=await self.finish()
+        self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertEqual(len(self.upstream.sent),2)
+
+    async def test_truncate_fences_output_pending_at_write(self):
+        self.upstream.gate('conversation.item.create')
+        await self.proposal(); await asyncio.wait_for(self.upstream.entered['conversation.item.create'].wait(),2)
+        self.browser.q.put_nowait(dict(type='conversation.item.truncate',item_id='synthetic_item',audio_end_ms=0))
+        self.browser.q.put_nowait(None); await self.s.from_browser()
+        self.upstream.gates['conversation.item.create'].set()
+        await self.wait_error('application-operation-failed-or-unknown')
+        self.assertNotIn('response.create',[e['type'] for e in self.upstream.sent])
+        self.assertFalse((await self.finish())[-1]['diagnostics_complete'])
+
+    async def test_continuation_write_timeout_after_receipt_stays_unsettled(self):
+        self.s.result_receipt_timeout_s=.1
+        self.upstream.gate('response.create')
+        await self.proposal(); await asyncio.wait_for(self.upstream.entered['response.create'].wait(),2)
+        await self.receipt(); await self.wait_error('application-operation-failed-or-unknown')
+        records=await self.finish(); names=[r['event'] for r in records]
+        self.assertIn('tool_result_accepted',names); self.assertNotIn('response_create_submitted',names)
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertEqual(records[-1]['unsettled_calls'],1)
+        self.assertEqual(self.s.pending_results,{})
+
+    async def test_disconnect_joins_pending_receipt_without_success(self):
+        self.worker.cancel(); await asyncio.gather(self.worker,return_exceptions=True)
+        running=asyncio.create_task(self.s.run()); await self.proposal(); await self.wait_sent(2)
+        self.upstream.q.put_nowait(None)
+        await asyncio.wait_for(running,2)
+        records=await self.records()
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertTrue(self.upstream.closed)
+        self.assertEqual(self.s.pending_results,{})
+        self.assertTrue(all(task.done() for task in self.s.tasks))
+
+    async def test_next_proposal_can_arrive_but_execution_waits_for_prior_acceptance(self):
+        await self.proposal(); await self.wait_sent(2)
+        await self.proposal('call_skill','mario_skill',{'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
+        await self.records()
+        self.assertEqual(self.route.snapshot()['operations'],1)
+        await self.receipt(); await self.wait_sent(4)
+        self.settled.clear()
+        await self.receipt(); await self.settle()
+        results=[json.loads(e['item']['output']) for e in self.upstream.sent if e['type']=='conversation.item.create']
+        self.assertEqual([value['context']['revision'] for value in results],[1,2])
+        self.assertTrue((await self.finish())[-1]['diagnostics_complete'])
 
 
 class DiagnosticServiceTests(unittest.IsolatedAsyncioTestCase):

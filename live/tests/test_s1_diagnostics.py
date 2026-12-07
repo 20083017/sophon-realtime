@@ -64,7 +64,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r['event_seq'] for r in records], [1, 2])
         self.assertEqual([r['event'] for r in records], ['tool_call_proposed', 'application_session_closed'])
         for record in records:
-            self.assertEqual(record['schema'], 'sophon.s1.application-observation.v1')
+            self.assertEqual(record['schema'], 'sophon.s1.application-observation.v2')
             self.assertEqual(record['identity_scope'], 'gateway_session_input_call_aliases_not_native')
             self.assertEqual(record['clock_domain'], 'backend_monotonic')
             self.assertTrue(record['clock_origin'].startswith('process_'))
@@ -102,7 +102,8 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         route = RouteSession('s1_b', 'sess_fixture')
         try:
             switched = await route.execute('switch', 'switch_script', {'target_script':'Script_4'}, input_id='input_one')
-            self.assertEqual(result_fields(switched), dict(operation_state='completed', script_after='Script_4', result_status='switched', skill_result=None))
+            self.assertEqual(result_fields(switched), dict(operation_state='completed', script_after='Script_4', result_status='switched', skill_result=None,
+                context_delivery='function_call_output', context_revision=1))
             skill = await route.execute('skill', 'mario_skill', {'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}}, input_id='input_one')
             fields = result_fields(skill)
             self.assertEqual(fields['skill_result'], dict(source='synthetic_fixture', synthetic=True, vehicle_id='DEMO_CAR', available=True, seats=4))
@@ -193,3 +194,39 @@ class WindowsTargetTests(unittest.TestCase):
             finally: link.rmdir()
             for name in ('CON','NUL.jsonl','out.jsonl:stream','out.jsonl.'):
                 with self.subTest(name=name), self.assertRaises(DiagnosticsError): validate_target(str(root),str(root/name))
+
+
+class ResultContextTests(unittest.IsolatedAsyncioTestCase):
+    async def test_revision_script_fields_and_envelope_are_from_executor_only(self):
+        from dataclasses import replace
+        route=RouteSession('s1_b','sess_fixture'); self.addAsyncCleanup(route.close)
+        result=await route.execute('switch','switch_script',{'target_script':'Script_4'},input_id='one')
+        for key,value in [('revision',True),('revision',2),('generation',False),
+                          ('script',{'logic':'PRIVATE altered'}),('fields',{'vehicle_id':'PRIVATE'})]:
+            body=json.loads(result.output); body['context'][key]=value
+            self.assertIsNone(result_fields(replace(result,output=json.dumps(body))))
+        self.assertIsNone(result_fields(replace(result,revision=True)))
+        self.assertIsNone(result_fields(replace(result,generation=False)))
+        for key,value in [('result',{'private':'PRIVATE'}),('error','PRIVATE')]:
+            body=json.loads(result.output); body[key]=value
+            self.assertIsNone(result_fields(replace(result,output=json.dumps(body))))
+
+    async def test_v2_rejects_unbound_context_metadata_and_old_context_ack_event(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); path=root/'observations.jsonl'
+            sink=await ApplicationDiagnostics.open(str(root),str(path))
+            try:
+                observer=sink.session(); observer.bind('sess_fixture')
+                for fields in ({'context_revision':1}, {'context_delivery':'function_call_output'},
+                    {'context_delivery':'function_call_output','context_revision':True},
+                    {'context_delivery':'instructions','context_revision':1}):
+                    observer.emit('tool_execution_completed',**fields)
+                observer.emit('tool_call_proposed',context_delivery='function_call_output',context_revision=1)
+                observer.emit('context_update_completed')
+                await observer.close()
+                records=[json.loads(line) for line in path.read_text().splitlines()]
+                self.assertEqual(len(records),1)
+                self.assertFalse(records[-1]['diagnostics_complete'])
+                self.assertEqual(records[-1]['diagnostics_error_codes'],['invalid_observation'])
+                self.assertIsNone(records[-1]['context_delivery']); self.assertIsNone(records[-1]['context_revision'])
+            finally: await sink.close()

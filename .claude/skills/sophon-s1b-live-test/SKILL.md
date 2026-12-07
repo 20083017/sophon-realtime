@@ -95,8 +95,18 @@ explicit scenario. Do not make any live-run payloads public.
 A browser-complete scenario exits5 pending separately collected application
 evidence. The operator enables application `--diagnostics-file` under its
 task-owned root and collects it AFTER the browser run, within existing actual
-authority. Offline verification validates guard/execution, context ACK, closed
-facts, submissions, aliases and complete diagnostics, without another session. The CLI never starts the gateway, ASR or SSH forward.
+authority. For application-observation.v2, offline verification validates real
+initial config ACK, guard/execution, closed facts, per-call
+`context_delivery='function_call_output'` and revision (switch1/skill2), result
+submission, response-create and genuine matching accepted function-output echo,
+aliases and complete diagnostics, without another session. Both continuation
+boundaries precede execution of the next call (its proposal may race ahead), and receipt may race with response-create send
+completion. No mid-result context ACK is expected in v2: both S1B/S1A policies
+and tool schemas stay immutable; full context travels in validated result output.
+Historical v1 still requires both context ACKs; never mix schemas or reinterpret
+the failed R8 recording. Acceptance is gateway/bridge output receipt after
+HTTP200 plus JSON ok=true, not native KV/semantic commitment. The CLI never
+starts the gateway, ASR or SSH forward.
 
 ## Evidence
 

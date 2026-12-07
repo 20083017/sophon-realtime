@@ -22,7 +22,13 @@ class RecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
     write_evidence = fixtures.ScenarioTests.write_evidence
     save_rows = fixtures.ScenarioTests.save_rows
 
-    async def test_actual_producer_requires_context_ack_for_both_actions(self):
+    async def test_actual_producer_immutable_config_and_matching_receipts_for_both_actions(self):
+        await self.assert_actual_flow(False)
+
+    async def test_actual_producer_receipt_inside_output_write_keeps_real_sample(self):
+        await self.assert_actual_flow(True)
+
+    async def assert_actual_flow(self, receipt_inside_output):
         sequence = self.complete_sequence()
         self.write_evidence(sequence)
         self.app.unlink()  # Only this test's just-created controlled placeholder.
@@ -32,11 +38,31 @@ class RecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self):
                 self.owner = None
                 self.continued = asyncio.Queue()
+                self.updates = []
+                self.outputs = []
             async def send(self, raw):
                 value = json.loads(raw)
-                if value['type'] == 'session.update' and self.owner is not None:
+                if self.owner is None:
+                    return
+                if value['type'] == 'session.update':
+                    self.updates.append(value['session'])
+                    if len(self.updates) > 1:
+                        # Model the installed locked-native guard, not a fake
+                        # successful context ACK after each business action.
+                        await self.owner.on_upstream(dict(type='error',error={'code':'context_locked'}))
+                        return
                     await self.owner.on_upstream(dict(type='session.updated', session={'id':sequence.session}))
+                if value['type'] == 'conversation.item.create':
+                    self.outputs.append(value['item'])
+                    if receipt_inside_output:
+                        await self.owner.on_upstream(dict(type='conversation.item.created',
+                            item=dict(self.outputs[-1])))
                 if value['type'] == 'response.create':
+                    # Fake only external transport. This is the gateway's exact
+                    # accepted function output echo, not a native session ACK.
+                    if not receipt_inside_output:
+                        await self.owner.on_upstream(dict(type='conversation.item.created',
+                            item=dict(self.outputs[-1])))
                     self.continued.put_nowait(True)
             async def close(self):
                 pass
@@ -47,7 +73,10 @@ class RecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
         upstream.owner = session
         try:
             await session.on_upstream(dict(type='session.created', session={'id':sequence.session}))
-            await session.update(dict(audio={}))
+            await session.update(dict(audio={},instructions=session.session.instructions,
+                tools=session.session.tools,tool_choice='auto'))
+            initial_instructions=session.session.instructions
+            initial_tools=session.session.tools
             await session.on_upstream(dict(type='input_audio_buffer.committed', item_id='item_input2'))
             await session.on_upstream(dict(type='conversation.item.input_audio_transcription.completed',
                 item_id='item_input2', transcript=scenario.TEXTS[1]))
@@ -64,9 +93,20 @@ class RecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
             await session.close()
             await sink.close()
         rows = [json.loads(line) for line in self.app.read_text(encoding='utf-8').splitlines()]
-        self.assertEqual([r['tool_name'] for r in rows if r['event']=='context_update_completed'],
-                         ['switch_script', 'mario_skill'])
+        self.assertEqual(len(upstream.updates),1)
+        self.assertEqual(upstream.updates[0]['instructions'],initial_instructions)
+        self.assertEqual(upstream.updates[0]['tools'],initial_tools)
+        self.assertFalse(any(r['event']=='context_update_completed' for r in rows))
+        self.assertEqual([r['tool_name'] for r in rows if r['event']=='tool_result_accepted'],
+                         ['switch_script','mario_skill'])
+        self.assertTrue(all(r['schema']==scenario.APPLICATION_SCHEMA for r in rows))
+        outputs=[json.loads(item['output']) for item in upstream.outputs]
+        self.assertEqual([o['schema'] for o in outputs],['sophon.s1.result.v1']*2)
+        self.assertEqual([o['context']['revision'] for o in outputs],[1,2])
+        self.assertTrue(all(o['context']['current_script']=='Script_4' for o in outputs))
+        self.assertEqual([item['call_id'] for item in upstream.outputs],['call_tool0','call_tool1'])
         self.assertTrue(rows[-1]['diagnostics_complete'])
+        self.assertEqual(rows[-1]['unsettled_calls'],0)
         self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 0)
 
     async def test_incorrect_seat_counts_and_negative_availability_rejected(self):

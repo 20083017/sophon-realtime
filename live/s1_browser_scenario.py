@@ -13,7 +13,8 @@ SCENARIO = 's1b-tool-flow'
 MANIFEST_SHA256 = 'bd34f592b115b129b7f813868f7a4a917aa4f052a24680c59413551a269c844d'
 TEXTS = ('你好。', '请查询虚构车辆 DEMO_CAR 是否可用，有几个座位。', '刚才我们查询的车辆标识是什么？')
 SEQUENCE_SCHEMA = 'sophon.s1.browser-sequence.v1'
-APPLICATION_SCHEMA = 'sophon.s1.application-observation.v1'
+APPLICATION_SCHEMA = 'sophon.s1.application-observation.v2'
+LEGACY_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v1'
 MAX_TEXT = 4096
 MAX_EVENTS = 1024
 MAX_VIDEO_BYTES = 32 * 1024 * 1024
@@ -258,11 +259,13 @@ class Sequence:
 def read_jsonl(path, schema, order_key):
     raw = api().bounded_file(path, 2 * 1024 * 1024)
     rows, origins = [], {}
+    schemas = (schema,) if isinstance(schema, str) else schema
     for line in raw.splitlines():
         if len(rows) >= MAX_EVENTS:
             reject('evidence_event_budget_exhausted')
         row = api().parse_json(line)
-        if (not isinstance(row, dict) or row.get('schema') != schema
+        if (not isinstance(row, dict) or row.get('schema') not in schemas
+                or (rows and row.get('schema') != rows[0]['schema'])
                 or type(row.get(order_key)) is not int or row[order_key] != len(rows) + 1
                 or row.get('clock_domain') != 'backend_monotonic'
                 or not isinstance(row.get('clock_origin'), str) or not 1 <= len(row['clock_origin']) <= 128
@@ -271,9 +274,24 @@ def read_jsonl(path, schema, order_key):
             reject()
         api().utc(row.get('ts_utc'))
         origin = row['clock_origin']
-        if row['mono_ms'] < origins.get(origin, 0):
-            reject('evidence_clock_order_invalid')
-        origins[origin] = row['mono_ms']
+        high_water = origins.get(origin, 0)
+        if row['mono_ms'] < high_water:
+            # A genuine receipt inside awaited output-send may be emitted only
+            # after that write succeeds. Preserve its real sample: permit this
+            # one deferred observation, never unrelated clock regressions.
+            previous = rows[-1] if rows else {}
+            executions = [r for r in rows if r.get('event') == 'tool_execution_completed'
+                          and r.get('call_id') == row.get('call_id')]
+            if not (row['schema'] == APPLICATION_SCHEMA
+                    and row.get('event') == 'tool_result_accepted'
+                    and previous.get('event') == 'tool_result_submitted'
+                    and previous.get('call_id') == row.get('call_id')
+                    and previous.get('clock_origin') == origin
+                    and len(executions) == 1
+                    and executions[0].get('clock_origin') == origin
+                    and executions[0]['mono_ms'] <= row['mono_ms'] <= previous['mono_ms']):
+                reject('evidence_clock_order_invalid')
+        origins[origin] = max(high_water, row['mono_ms'])
         rows.append(row)
     if not rows:
         reject('evidence_empty')
@@ -321,18 +339,35 @@ def verify_recording(run_dir, application_evidence):
             reject('browser_tools_incomplete')
         for proposal in proposals:
             tool_arguments(proposal['tool_name'], proposal.get('arguments'))
-        events = read_jsonl(evidence, APPLICATION_SCHEMA, 'event_seq')
+        events = read_jsonl(evidence, (LEGACY_APPLICATION_SCHEMA, APPLICATION_SCHEMA), 'event_seq')
+        result_delivery = events[0]['schema'] == APPLICATION_SCHEMA
         event_names = {'session_configuration_completed','tool_call_proposed','tool_execution_completed','context_update_completed',
                        'tool_result_submitted','response_create_submitted','application_session_closed'}
+        if result_delivery:
+            event_names.remove('context_update_completed')
+            event_names.add('tool_result_accepted')
         permitted = {'schema','event','event_seq','ts_utc','mono_ms','clock_domain','clock_origin',
             'session_id','input_id','call_id','tool_name','operation_state','script_after','result_status',
             'skill_result','native_session_id','turn_id','generation_id','delivery_id',
             'speculative_release','trace_complete','native_turn_id','native_generation_id','identity_scope',
             'update_kind','diagnostics_complete','diagnostics_dropped','diagnostics_errors',
             'diagnostics_error_codes','unsettled_calls'}
+        if result_delivery:
+            permitted.update(('context_delivery','context_revision'))
         if len({e['clock_origin'] for e in events}) != 1:
             reject('application_clock_origin_changed')
+        actual_results = {'tool_execution_completed','tool_result_submitted',
+                          'response_create_submitted','tool_result_accepted'}
         for event in events:
+            if result_delivery:
+                if not {'context_delivery','context_revision'} <= set(event):
+                    reject('application_context_delivery_missing')
+                if event['event'] in actual_results:
+                    if (event['context_delivery'] != 'function_call_output'
+                            or type(event['context_revision']) is not int):
+                        reject('application_context_delivery_invalid')
+                elif event['context_delivery'] is not None or event['context_revision'] is not None:
+                    reject('application_context_delivery_unbound')
             facts = event.get('skill_result')
             if facts is not None and (facts != FACTS or type(facts.get('seats')) is not int
                     or facts.get('available') is not True or facts.get('synthetic') is not True):
@@ -359,6 +394,9 @@ def verify_recording(run_dir, application_evidence):
         if not configs or any(e.get('operation_state') != 'completed' or e.get('call_id') is not None
                 or e.get('update_kind') not in ('initial_session_config','browser_session_config') for e in configs):
             reject('application_configuration_unconfirmed')
+        if result_delivery and (events[0]['event'] != 'session_configuration_completed'
+                or events[0].get('update_kind') != 'initial_session_config'):
+            reject('application_initial_configuration_unconfirmed')
         for config in configs:
             if any(config.get(k) is not None for k in ('input_id','tool_name','script_after','result_status','skill_result')):
                 reject('application_configuration_malformed')
@@ -367,21 +405,35 @@ def verify_recording(run_dir, application_evidence):
         tool_events = [e for e in events[:-1] if e['event'] != 'session_configuration_completed']
         if {e.get('call_id') for e in tool_events} != {p['call_id'] for p in proposals}:
             reject('application_call_alias_mismatch')
-        previous = max(e['event_seq'] for e in configs)
+        configuration_boundary = max(e['event_seq'] for e in configs)
+        previous = configuration_boundary
         for proposal in proposals:
             call_events = [e for e in events if e.get('call_id') == proposal['call_id']]
-            names = ['tool_call_proposed','tool_execution_completed']
-            # Both first switch and first vehicle-field population revise the
-            # real RouteSession context, so both require the serialized ACK.
-            names += ['context_update_completed']
-            names += ['tool_result_submitted','response_create_submitted']
-            if ([e['event'] for e in call_events] != names
+            names = [e['event'] for e in call_events]
+            if result_delivery:
+                # The gateway receipt can race with awaited response.create send
+                # completion. A next proposal may race ahead of the receipt,
+                # but its execution must wait for both preceding boundaries.
+                ordered = (names[:3] == ['tool_call_proposed','tool_execution_completed','tool_result_submitted']
+                    and len(names) == 5 and set(names[3:]) == {'response_create_submitted','tool_result_accepted'})
+            else:
+                # Historical v1 requires BOTH real context-update ACKs. Do not
+                # reinterpret old failed evidence under the v2 result contract.
+                ordered = names == ['tool_call_proposed','tool_execution_completed',
+                    'context_update_completed','tool_result_submitted','response_create_submitted']
+            if (not ordered or call_events[0]['event_seq'] <= configuration_boundary
                     or call_events[1]['event_seq'] <= previous):
                 reject('application_tool_order_or_result_incomplete')
             previous = call_events[-1]['event_seq']
             if call_events[0].get('operation_state') != 'proposed':
                 reject('application_proposal_not_observed')
             for e in call_events:
+                if result_delivery and e['event'] in actual_results:
+                    revision = 1 if proposal['tool_name'] == 'switch_script' else 2
+                    if e['context_revision'] != revision:
+                        reject('application_context_revision_mismatch')
+                    if proposal['tool_name'] == 'mario_skill' and e.get('skill_result') != FACTS:
+                        reject('application_synthetic_facts_invalid')
                 if (e.get('input_id') != proposal['input_id'] or e.get('tool_name') != proposal['tool_name']
                         or e.get('script_after') != 'Script_4' and e['event'] != 'tool_call_proposed'):
                     reject('application_alias_or_script_mismatch')

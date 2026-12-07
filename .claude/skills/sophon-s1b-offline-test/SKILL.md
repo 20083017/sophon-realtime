@@ -41,7 +41,7 @@ keep the external Linux venv read-only. Missing prerequisites are reported, not
 silently installed. Bound each subprocess and preserve its real exit status.
 
 ```text
-<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_realtime_query_readiness live.tests.test_realtime_terminal_status -v
+<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_terminal_status -v
 ```
 
 Shared route/application tests include mocked A/B boundaries, not planner-model
@@ -50,9 +50,16 @@ selected-Linux regressions after product changes.
 
 For local `windows-test`, also run `live.tests.test_s1_recording_integration`
 with that exact product executable. It joins the real application diagnostics
-producer/RouteSession to the recording verifier using synthetic transport, and
-checks rejection of incorrect spoken facts. This local consumer test needs the
-Windows tooling sources; do not assume those were uploaded for `linux-test`.
+producer/RouteSession to the recording verifier using synthetic transport.
+The fake upstream supplies a matching accepted function-output echo, rejects
+mid-result instruction changes, and retains a genuine initial configuration
+ACK. The v2 consumer requires correct result delivery/revision (switch1, skill2)
+and both response-create/accepted-receipt boundaries before execution of the next call; its proposal may race ahead and their
+relative order may race. Tests retain strict historical v1 context-ACK checks,
+reject mixed schemas/missing or duplicate receipts, and reject incorrect spoken
+facts. Both S1B and S1A product policies/tool schemas are immutable; mocked A
+product coverage does not authorize Mario or live A requests. This local consumer
+test needs the Windows tooling sources; do not assume those were uploaded for `linux-test`.
 
 For the browser CLI use registered `windows-control`, separately:
 

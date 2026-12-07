@@ -2,12 +2,14 @@
 
 mono_ms is sampled at the named application boundary before queueing disk work.
 It uses this process clock, not a gateway/browser clock. Aliases identify only
-the gateway session/input/call. Send is not native receipt; session.updated is
-the existing serialized update ACK, not native KV attachment or a full trace.
+the gateway session/input/call. Send is not acceptance: a matching created output
+item confirms gateway/bridge acceptance only, not native KV attachment or a full
+trace. session.updated remains the real serialized configuration ACK.
 """
 from __future__ import annotations
 
 import asyncio
+from dataclasses import asdict
 from datetime import datetime, timezone
 import json
 import os
@@ -18,8 +20,9 @@ import uuid
 
 from .mario_closed_worker import strict_json
 from .s1_routes import RouteResult
+from .s1_core import DEFAULT_SCRIPTS, ERROR_CODES
 
-SCHEMA = 'sophon.s1.application-observation.v1'
+SCHEMA = 'sophon.s1.application-observation.v2'
 MAX_EVENTS = 2048
 MAX_BYTES = 4 * 1024 * 1024
 MAX_EVENT_BYTES = 4096
@@ -28,9 +31,11 @@ MAX_SESSIONS = 10
 _TOKEN = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
 _EVENTS = frozenset(('tool_call_proposed', 'tool_call_duplicate', 'tool_call_conflict',
     'tool_execution_completed', 'tool_execution_failed', 'tool_result_submitted',
-    'response_create_submitted', 'context_update_completed', 'context_update_failed',
+    'response_create_submitted', 'tool_result_accepted',
     'session_configuration_completed', 'session_configuration_failed',
     'application_session_closed'))
+_RESULT_EVENTS = frozenset(('tool_execution_completed', 'tool_execution_failed',
+    'tool_result_submitted', 'response_create_submitted', 'tool_result_accepted'))
 _STATES = frozenset(('completed', 'rejected', 'outcome_unknown', 'stale', 'cancelled', 'proposed', 'submitted', 'duplicate'))
 _ERRORS = frozenset(('queue_full', 'event_limit', 'size_limit', 'write_failed', 'invalid_observation',
     'unbound_session', 'unsettled_calls', 'operation_failed', 'duplicate', 'cleanup_failed', 'session_failed'))
@@ -131,7 +136,7 @@ def _open_private(root, path):
 
 
 def result_fields(result):
-    """Copy closed values from an actual RouteResult, never raw output/text.
+    """Validate the closed result envelope; project bounded evidence, never text.
 
     Unknown/extended fixture facts invalidate evidence rather than fabricating
     success. A planner final response is deliberately not copied.
@@ -145,12 +150,36 @@ def result_fields(result):
                 result.operation_state not in ('completed', 'rejected', 'outcome_unknown') or
                 type(value['context']) is not dict or value['context'].get('current_script') not in _SCRIPTS):
             return None
+        context = value['context']
+        spec = DEFAULT_SCRIPTS[context['current_script']]
+        expected_script = json.loads(json.dumps(asdict(spec)))
+        if (set(context) != {'session_id', 'generation', 'current_script', 'revision', 'fields', 'synthetic', 'script'} or
+                type(context['session_id']) is not str or not _TOKEN.fullmatch(context['session_id']) or
+                type(result.revision) is not int or result.revision < 0 or
+                type(result.generation) is not int or result.generation < 0 or
+                type(context['revision']) is not int or context['revision'] != result.revision or
+                type(context['generation']) is not int or context['generation'] != result.generation or
+                context['synthetic'] is not True or context['script'] != expected_script or
+                type(context['fields']) is not dict or set(context['fields']) != {'vehicle_id'} or
+                context['fields']['vehicle_id'] not in (None, 'DEMO_CAR')):
+            return None
         status = value['status']
         if (status in ('rejected', 'outcome_unknown')) != (result.operation_state != 'completed'): return None
         if status in ('rejected', 'outcome_unknown') and status != result.operation_state: return None
+        if result.operation_state == 'completed':
+            if value['error'] is not None or result.error is not None: return None
+        elif (type(value['error']) is not str or value['error'] not in ERROR_CODES or
+              value['error'] != result.error or value['result'] is not None):
+            return None
+        if status in ('switched', 'noop') and value['result'] is not None: return None
         facts = None
-        if status == 'skill':
-            facts = value['result']
+        if status == 'final':
+            final = value['result']
+            if (type(final) is not dict or set(final) not in ({'response'}, {'response', 'skill_result'}) or
+                    type(final['response']) is not str or not final['response'].strip() or
+                    len(final['response'].encode('utf-8')) > 4096): return None
+        if status == 'skill' or status == 'final' and 'skill_result' in value['result']:
+            facts = value['result'] if status == 'skill' else value['result']['skill_result']
             if (type(facts) is not dict or set(facts) != {'source', 'synthetic', 'vehicle_id', 'available', 'seats'} or
                     facts['source'] != 'synthetic_fixture' or facts['synthetic'] is not True or
                     facts['vehicle_id'] != 'DEMO_CAR' or facts['available'] is not True or
@@ -158,7 +187,8 @@ def result_fields(result):
                 return None
             facts = dict(facts)
         return dict(operation_state=result.operation_state, script_after=value['context']['current_script'],
-                    result_status=status, skill_result=facts)
+                    result_status=status, skill_result=facts,
+                    context_delivery='function_call_output', context_revision=result.revision)
     except (ValueError, TypeError, KeyError, RecursionError):
         return None
 
@@ -187,14 +217,18 @@ class ApplicationObservation:
         self.complete = False
 
     def emit(self, event, *, input_id=None, call_id=None, tool_name=None,
-             operation_state=None, script_after=None, result_status=None, skill_result=None, update_kind=None, observed_at=None):
+             operation_state=None, script_after=None, result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None, observed_at=None):
         if self._close_task is not None: return
         if observed_at is None: observed_at = self.sample()
         if (event not in _EVENTS or event == 'application_session_closed' or
                 operation_state is not None and operation_state not in _STATES or
                 script_after is not None and script_after not in _SCRIPTS or
                 result_status is not None and result_status not in _STATUSES or
-                update_kind not in (None, 'initial_session_config', 'browser_session_config', 'tool_context_change')):
+                update_kind not in (None, 'initial_session_config', 'browser_session_config') or
+                (context_delivery is None) != (context_revision is None) or
+                context_delivery not in (None, 'function_call_output') or
+                context_revision is not None and (type(context_revision) is not int or context_revision < 0) or
+                event not in _RESULT_EVENTS and (context_delivery is not None or context_revision is not None)):
             self.fail('invalid_observation'); return
         for value in (input_id, call_id):
             if value is not None and (type(value) is not str or not _TOKEN.fullmatch(value)):
@@ -210,7 +244,8 @@ class ApplicationObservation:
             skill_result = dict(skill_result)
         record = self.owner.record(self, event, observed_at=observed_at, input_id=input_id, call_id=call_id, tool_name=tool_name,
             operation_state=operation_state, script_after=script_after, result_status=result_status,
-            skill_result=skill_result, update_kind=update_kind)
+            skill_result=skill_result, update_kind=update_kind,
+            context_delivery=context_delivery, context_revision=context_revision)
         self.owner.enqueue(self, record)
 
     async def close(self):
@@ -265,7 +300,7 @@ class ApplicationDiagnostics:
             clock_domain='backend_monotonic', clock_origin=self.clock_origin,
             identity_scope='gateway_session_input_call_aliases_not_native', session_id=observer.session_id,
             input_id=None, call_id=None, tool_name=None, operation_state=None, script_after=None,
-            result_status=None, skill_result=None, update_kind=None,
+            result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None,
             turn_id=None, generation_id=None, delivery_id=None, speculative_release='unknown', trace_complete=False) | fields
 
     def enqueue(self, observer, record):
