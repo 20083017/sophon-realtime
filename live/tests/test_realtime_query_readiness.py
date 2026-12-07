@@ -481,8 +481,18 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
-        await asyncio.gather(first, second, return_exceptions=True)
-        self.assertFalse(self.workers)
+        # Natural restarts now retain these two owners. Finish each resource
+        # explicitly; the third input must not launch or borrow either result.
+        first_worker = await self.real_wait_for(self.entered.get(), 1)
+        self.assertEqual(len(self.workers), 1)
+        first_worker.set_result(QUERY)
+        await self.real_wait_for(first, 1)
+        second_worker = await self.real_wait_for(self.entered.get(), 1)
+        self.assertEqual(len(self.workers), 2)
+        second_worker.set_result(CORRECTION)
+        await self.real_wait_for(second, 1)
+        self.assertFalse(first.cancelled() or second.cancelled())
+        self.assertEqual(len(self.workers), 2)
         self.s._queue_tool(proposal())
         await self.drain()
         self.unavailable()
@@ -543,3 +553,99 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
             await task
             await self.drain()
             self.assertEqual(len(self.published()), 1)
+
+    async def test_natural_restart_retains_asr_but_fences_old_tool_proposals(self):
+        old = self.s._user()
+        self.s._queue_tool(proposal('call_old'))
+        await self.waiting()
+        task, worker = await self.cut()
+        self.s._user('synthetic_followup')
+        await self.drain()
+        self.assertFalse(task.cancelling())
+        self.assertFalse(self.s._inputs[old]['ready'].is_set())
+        self.assertTrue(self.s.asr_lock.locked())
+        worker.set_result(QUERY)
+        await task
+        self.assertEqual(self.s._inputs[old]['text'], QUERY)
+        self.assertTrue(self.s._inputs[old]['ready'].is_set())
+        self.assertEqual([e['item_id'] for e in self.s.ws.events if
+            e['type'] == 'conversation.item.input_audio_transcription.completed'], [old])
+        self.assertFalse(self.published())
+        self.wait_entered.clear()
+        self.s._queue_tool(proposal('call_new', 'kite'))
+        await self.waiting()
+        current, resource = await self.cut()
+        resource.set_result(CORRECTION)
+        await current
+        await self.drain()
+        self.assertEqual([e['call_id'] for e in self.published()], ['call_new'])
+        self.assertEqual(self.s._inputs['synthetic_followup']['text'], CORRECTION)
+
+    async def test_natural_restart_keeps_asr_before_its_first_step(self):
+        old = self.s._user()
+        task = self.s._cut_user(np.zeros(3200, np.float32))
+        self.s._user('synthetic_followup')
+        self.assertFalse(task.cancelling())
+        worker = await self.real_wait_for(self.entered.get(), 1)
+        worker.set_result(QUERY)
+        await task
+        self.assertEqual(self.s._inputs[old]['status'], 'available')
+        self.assertEqual(self.s._inputs[old]['text'], QUERY)
+        self.assertEqual(self.s._inputs['synthetic_followup']['status'], 'pending')
+        self.assertFalse(self.published())
+
+    async def test_explicit_cancel_still_fences_a_retained_asr(self):
+        old = self.s._user()
+        task, worker = await self.cut()
+        self.s._user('synthetic_followup')
+        await self.s.on_event({'type': 'response.cancel'})
+        await asyncio.gather(task, return_exceptions=True)
+        self.assertTrue(task.cancelled())
+        self.assertEqual(self.s._inputs[old]['status'], 'unavailable')
+        self.assertTrue(self.s.asr_lock.locked())
+        released = asyncio.Event()
+        worker.add_done_callback(lambda _: released.set())
+        worker.set_result(QUERY)
+        await released.wait()
+        self.assertFalse(self.s.asr_lock.locked())
+        self.assertFalse(any(e['type'].endswith('transcription.completed') for e in self.s.ws.events))
+
+    async def test_close_joins_retained_asr_without_publishing_late_text(self):
+        self.s._user()
+        task, worker = await self.cut()
+        self.s._user('synthetic_followup')
+        closing = asyncio.create_task(self.s.close())
+        await asyncio.gather(task, return_exceptions=True)
+        self.assertTrue(self.s.closed)
+        worker.set_result(QUERY)
+        await self.real_wait_for(closing, 1)
+        self.assertFalse(self.s._asr_workers)
+        self.assertFalse(any(e['type'].endswith('transcription.completed') for e in self.s.ws.events))
+
+    async def test_evicted_retained_record_cannot_publish_an_orphan_transcript(self):
+        old = self.s._user()
+        task, worker = await self.cut()
+        self.s._user('synthetic_followup')
+        record = self.s._inputs.pop(old)
+        worker.set_result(QUERY)
+        await asyncio.gather(task, return_exceptions=True)
+        self.assertTrue(record['ready'].is_set())
+        self.assertFalse(any(e['type'].endswith('transcription.completed') for e in self.s.ws.events))
+
+
+    async def test_natural_restart_waits_for_original_transcript_publication(self):
+        self.s.ws = TranscriptWS()
+        old = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.s._user('synthetic_followup')
+        self.assertFalse(task.cancelling())
+        self.assertFalse(self.s._inputs[old]['ready'].is_set())
+        self.s.ws.release.set()
+        await task
+        self.assertEqual(self.s._inputs[old]['status'], 'available')
+        self.assertEqual(self.s._inputs['synthetic_followup']['status'], 'pending')
+        self.assertEqual([e['item_id'] for e in self.s.ws.events if
+            e['type'].endswith('transcription.completed')], [old])
+        self.assertFalse(self.published())

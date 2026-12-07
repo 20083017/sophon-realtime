@@ -333,3 +333,52 @@ capture, output worklets, one socket, ordered replies, real page WebM with
 nonzero decoded audio, sequence correspondence, bounded media rejection and
 owned cleanup. Its generated response signal and controlled application JSONL
 are explicitly synthetic transport fixtures, not native tool-flow evidence.
+
+
+### Focused offline playback regression (v3)
+
+With the bound `windows-test` executable (CPython 3.12.16), run
+`-B -m unittest live.tests.test_live_playback_browser -v`. Select installed Chrome
+with the existing `DIAGNOSTIC_VIEWER_BROWSER` environment override if the shared
+finder would otherwise select Edge. This controller imports the synthetic Python
+producer/ledger and needs the existing product test dependencies; it is not the
+stdlib-only Windows-control CLI above. No browser or package download is needed.
+
+The isolated installed browser loads this checkout's actual index, player, S1
+adapter and output-worklet class. Its existing fake clock, frame renderer,
+AudioContext/capture and socket boundaries provide deterministic assertions;
+this is not an actual device render, microphone, native/model or live-window
+check. The owned browser exits and its ephemeral profile is removed, including
+on an assertion failure. Test logs belong in private task storage.
+
+The worklet retains one PCM queue/owner. Startup reserves 100.000 ms of SOURCE
+samples (2400 at 24 kHz, 1600 at 16 kHz), or releases a partial queue after
+100.000 ms from first chunk receipt on that AudioContext's render clock (plus
+scheduling quantum). Idle open time does not use the allowance. Natural done
+releases a shorter queue immediately at the next render. Startup runs once, not
+per packet or underrun; it does not eliminate arbitrary delivery jitter.
+
+Linear interpolation retains integer phase and the actual next sample across
+packets at both 48 kHz and 44.1 kHz. A missing interpolation neighbour produces
+silence without advancing phase or source coordinates. Natural done holds the
+last value only through its remaining fractional source interval, rounding up
+the number of render frames while consuming exactly the declared integer source
+count. Partial reports retain the fully traversed integer source prefix; reading
+a lookahead sample does not declare its interval consumed. Source ranges stay
+half-open and do not establish physical audibility.
+
+Stop/discard immediately fences and frees queued PCM and freezes the terminal
+source prefix once. Only synthetic linear decay from the last rendered amplitude
+may remain, for at most `ceil(render_rate_hz * 5 / 1000)` frames (5.000 ms rounded
+up to a frame). That decay consumes no old or next-owner source samples, cannot
+mix queued old speech with the next owner, and can delay the next owner's first
+sample only by those frames. Duplicate/retired controls do not restart it;
+shutdown clears it. S1 `speech_started` still fences ownership synchronously.
+This fade is neither physical-stop evidence nor native cancellation proof.
+
+Assertions cover source-rate thresholds, timeout/short done, prefill cancellation,
+staggered two-packet startup and later starvation, split/unsplit interpolation,
+fractional/one-sample tails, exact flush prefixes, next-owner/cancel/duplicate/
+shutdown races, S1 barge-in and existing replay/identity/once-only invariants.
+The synthetic 90-second/96-kHz report stream also runs through the unchanged
+Python ledger capacity/range checks. V2 tool-result contracts are unchanged.

@@ -137,7 +137,9 @@ def run_browser():
         results['lifetime']['failures'].extend(transport.errors + transport.unexpected + health + budget_errors)
         print('Browser assertions:', sum(r['checks'] for r in results.values()), flush=True)
         transport.command('Browser.close', page=False)
-        if process.wait(timeout=5) != 0:
+        exit_code = process.wait(timeout=5)
+        print('Owned browser exit:', exit_code, flush=True)
+        if exit_code != 0:
             raise RuntimeError('browser exited unsuccessfully')
         return results
     finally:
@@ -181,6 +183,9 @@ class LivePlaybackBrowserTests(unittest.TestCase):
     def test_07_tail_and_lifetime(self): self.verify('lifetime')
     def test_08_sustained_96khz_reports(self): self.verify('sustained')
     def test_09_s1_windows_page_and_local_render(self): self.verify('s1')
+    def test_10_startup_reserve_and_starvation(self): self.verify('startup')
+    def test_11_linear_interpolation_packet_invariance(self): self.verify('interpolation')
+    def test_12_flush_fade_and_owner_races(self): self.verify('fade')
 
 
 if __name__ == '__main__':

@@ -25,7 +25,7 @@ function owner(env, name, start = 0, extra = {}) {
 }
 function packet(env, p, seq, start, count, value = 8192, extra = {}) {
   const data = new Uint8Array(count * 2), v = new DataView(data.buffer);
-  for (let i = 0; i < count; i++) v.setInt16(i * 2, value, true);
+  for (let i = 0; i < count; i++) v.setInt16(i * 2, typeof value === 'function' ? value(i) : value, true);
   const ev = {type: 'session.output_audio.delta', playback: {...p, sequence: seq,
     start_sample: start, end_sample: start + count, ...extra}, delta: b64(data)};
   env.s.receive(ev); return ev;
@@ -66,20 +66,147 @@ class History {
   }
   followup() { if (!this.cacheReady) throw Error('followup crossed invalid cache'); return [...this.turns.values()].join(''); }
 }
+// Synthetic render-clock waits never consume PCM or create source positions.
+const ready = () => { __advance(100); __pump(); };
+const closeEnough = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-7);
+function fadeTail(amplitude) {
+  const frames = Math.ceil(sampleRate * 5 / 1000);
+  return closeEnough(__render(frames + 128), Array.from({length:frames + 128}, (_,i) =>
+    i < frames ? amplitude * (frames-i-1) / frames : 0));
+}
+await section('startup', async () => {
+  for (const rate of [16000, 24000]) {
+    let e = await begin(), a = owner(e, 'reserve', 0, {rate});
+    const reserve = rate / 10;
+    __pump(); __advance(500); packet(e,a,0,0,reserve-1); __pump();
+    check(nonzero(__render(128)) === 0 && e.output.processor.owner.end === 0,
+      rate+' waits for 100ms SOURCE samples; idle/prebuffer silence consumes zero');
+    packet(e,a,1,reserve-1,1); __pump();
+    check(nonzero(__render(128)) === 128, rate+' exact source reserve opens on next quantum');
+    control(e,a); __pump();
+
+    e = await begin(); a = owner(e,'timeout',0,{rate}); packet(e,a,0,0,4); __pump();
+    const deadlineFrames = sampleRate / 10;
+    check(nonzero(__render(deadlineFrames)) === 0 && e.output.processor.owner.end === 0,
+      rate+' startup silence stays source-neutral until the 100ms render deadline');
+    check(nonzero(__render(1)) === 1, rate+' bounded startup deadline releases partial buffer');
+    control(e,a); __pump();
+
+    e = await begin(); a = owner(e,'shortdone',0,{rate}); packet(e,a,0,0,4); __pump();
+    check(nonzero(__render(1)) === 0,'short reply initially prefills');
+    done(e,a,4); __pump();
+    check(nonzero(__render(Math.ceil(4*sampleRate/rate))) > 0,'short natural done releases immediately without timeout'); __pump();
+    check(record(e,a).final?.end_sample === 4,'short natural tail consumes exactly four integer samples');
+
+    for (const kind of ['stop','discard']) {
+      e = await begin(); a = owner(e,'prefill_stop',0,{rate}); packet(e,a,0,0,4); __pump();
+      __render(128); control(e,a,kind); control(e,a,kind); __pump();
+      check(record(e,a).final?.end_sample === 0 && nonzero(__render(6000)) === 0,
+        kind+' during prefill freezes empty prefix, with no source-derived fade');
+      check(reports(e).filter(x=>x.status!=='rendering').length === 1,
+        'duplicate prefill '+kind+' has one terminal report');
+    }
+
+    e = await begin(); a = owner(e,'staggered',0,{rate});
+    packet(e,a,0,0,Math.round(rate*0.06)); __pump();
+    check(nonzero(__render(128)) === 0,'first 60ms packet prefills rather than starving early');
+    __advance(55); packet(e,a,1,Math.round(rate*0.06),Math.round(rate*0.06),16384); __pump();
+    check(nonzero(__render(4800)) === 4800,'staggered contiguous packets render 100ms continuously after one startup reserve');
+    __render(2000); __pump(); const prefix = e.output.processor.owner.end;
+    check(prefix < Math.round(rate*0.12) && nonzero(__render(128)) === 0 && e.output.processor.owner.end === prefix,
+      'later starvation holds the missing interpolation neighbour, never consumes silence');
+    packet(e,a,2,Math.round(rate*0.12),4,24576); __pump();
+    check(nonzero(__render(1)) === 1,'starvation recovery does not rebuffer or reset startup phase');
+    control(e,a); __pump();
+  }
+});
+await section('interpolation', async () => {
+  const pcm = [0,16384,-8192,24576,-16384,8192,4096];
+  for (const renderRate of [48000,44100]) {
+    sampleRate = renderRate;
+    const expected = Array.from({length:Math.ceil(pcm.length*renderRate/24000)},(_,i)=>{
+      const numerator=i*24000, index=Math.floor(numerator/renderRate), phase=numerator%renderRate;
+      return (pcm[index]+(pcm[Math.min(index+1,pcm.length-1)]-pcm[index])*phase/renderRate)/32768;
+    });
+    let e=await begin(), a=owner(e,'whole',100,{rate:24000});
+    packet(e,a,0,100,pcm.length,i=>pcm[i]); done(e,a,100+pcm.length); __pump();
+    const whole=__render(expected.length); __pump();
+    check(closeEnough(whole,expected),'linear interpolation matches exact integer phase '+renderRate);
+    check(record(e,a).final?.end_sample===107 && nonzero(__render(128))===0,
+      'fractional final render interval consumes seven samples once, without an extra sample '+renderRate);
+    e=await begin(); a=owner(e,'split',100,{rate:24000});
+    packet(e,a,0,100,2,i=>pcm[i]); __pump(); ready();
+    const firstFrames=Math.floor(renderRate/24000)+1;
+    const first=__render(firstFrames); __pump();
+    const prefixEnd=e.output.processor.owner.end, phase=e.output.processor.owner.phase;
+    check(nonzero(__render(128))===0 && e.output.processor.owner.end===prefixEnd && e.output.processor.owner.phase===phase,
+      'packet edge without neighbour freezes integer prefix AND fractional phase '+renderRate);
+    packet(e,a,1,102,3,i=>pcm[i+2]); __pump();
+    const middle=__render(8-firstFrames); __pump();
+    packet(e,a,2,105,2,i=>pcm[i+5]); done(e,a,107); __pump();
+    const tail=__render(expected.length-8); __pump();
+    check(closeEnough([...first,...middle,...tail],whole),
+      'split/staggered vs unsplit waveform invariant across packet boundaries '+renderRate);
+    check(record(e,a).final?.end_sample===107 && reports(e).filter(x=>x.status==='complete').length===1,
+      'split natural tail has one exact final integer range '+renderRate);
+    e=await begin(); a=owner(e,'single',0,{rate:24000});
+    packet(e,a,0,0,1,16384); __pump(); ready();
+    check(__render(1)[0]===0.5 && nonzero(__render(128))===0 && e.output.processor.owner.end===0,
+      'one streaming sample holds its fractional interval without invented next sample '+renderRate);
+    done(e,a,1); __pump(); const finalInterval=__render(Math.ceil(renderRate/24000)-1); __pump();
+    check(finalInterval.every(v=>v===0.5) && record(e,a).final?.end_sample===1,
+      'late natural done clamps only the remaining fractional interval and consumes one sample '+renderRate);
+    await end(); sampleRate=48000;
+  }
+});
+await section('fade', async () => {
+  for (const renderRate of [48000,44100]) for (const kind of ['stop','discard']) {
+    sampleRate=renderRate;
+    const e=await begin(), a=owner(e,'fade_old',100,{rate:24000});
+    packet(e,a,0,100,2400,i=>i<100?-16384:30000); __pump();
+    const rendered=__render(17), amplitude=rendered.at(-1), consumed=100+Math.floor(17*24000/renderRate);
+    control(e,a,kind,'fade_control'); __pump(); const frozen=record(e,a).final;
+    check(frozen?.end_sample===consumed && frozen.status===(kind==='stop'?'stopped':'discarded'),
+      'flush immediately freezes the exact integer prefix '+renderRate+'/'+kind);
+    check(record(e,a).chunks.size===0 && !e.output.processor.owner,
+      'old decoded/queued PCM fenced BEFORE any fade frame');
+    const b=owner(e,'fade_new',0,{rate:24000}); packet(e,b,0,0,2400,8192); __pump();
+    control(e,a,kind,'fade_control'); control(e,a,kind,'another_control');
+    packet(e,a,1,2500,8,30000); done(e,a,2508); __pump();
+    const frames=Math.ceil(renderRate*5/1000), fadeHead=__render(17); __pump();
+    control(e,b,kind,'next_during_fade'); __pump();
+    check(record(e,b).final?.end_sample===0,'cancelling a next owner during fade freezes its empty prefix');
+    const c=owner(e,'fade_next',0,{rate:24000}); packet(e,c,0,0,2400,8192); __pump();
+    const tail=[...fadeHead,...__render(frames-17)]; __pump();
+    const envelope=Array.from({length:frames},(_,i)=>amplitude*(frames-i-1)/frames);
+    check(amplitude===-0.5 && closeEnough(tail,envelope),'only bounded synthetic 5ms linear decay, no stale queued speech '+renderRate+'/'+kind);
+    check(e.output.processor.owner.end===0 && record(e,c).consumedEnd===0 && record(e,b).final.end_sample===0 && record(e,a).final===frozen,
+      'fade consumes ZERO old OR next-owner source samples; final immutable');
+    check(__render(1)[0]===0.25,'next owner begins immediately after at most ceil(rate*5ms) frames'); __pump();
+    check(reports(e).filter(x=>x.audio_generation_id===a.audio_generation_id&&x.status!=='rendering').length===1 &&
+      e.s.sent.filter(x=>x.type==='session.playback.control_ack'&&x.playback.control_id==='fade_control').length===1,
+      'duplicate controls and late PCM cannot extend fade or duplicate final/control receipt');
+    control(e,c); __pump(); const shutdown=e.player.close(); __pump(); await shutdown;
+    check(e.output.processor.closed && nonzero(__render(frames+1))===0,
+      'shutdown clears pending fade promptly, without old source resurrection');
+    await end(); sampleRate=48000;
+  }
+});
+
 await section('order', async () => {
   const e = await begin(), a = owner(e, 'A'), b = owner(e, 'B');
   packet(e, a, 0, 0, 8); packet(e, a, 2, 16, 8, 16384);
-  packet(e, b, 0, 0, 8, 24576); __pump();
-  check(nonzero(__render(60)) === 24, 'never render beyond missing A range or overlap waiting B'); __pump();
+  packet(e, b, 0, 0, 8, 24576); __pump(); ready();
+  check(nonzero(__render(60)) === 22, 'never render beyond missing A neighbour or overlap waiting B'); __pump();
   check(record(e, a).consumedEnd === 0, 'unreported render is not invented from queue/time');
   packet(e, a, 1, 8, 8, 12288); done(e, a, 24); __pump();
-  check(nonzero(__render(48)) === 48, '0,2,1 drains in source order'); __pump();
+  check(nonzero(__render(50)) === 50, '0,2,1 drains in source order including held fractional edge'); __pump();
   check(record(e, a).final.end_sample === 24, 'A exact contiguous prefix');
   done(e, b, 8); __pump(); const bout = __render(24); __pump();
   check(bout.every(x => x === 0.75) && record(e, b).final.end_sample === 8, 'equal sequences/coordinates B isolated');
-  const c = owner(e, 'gap'); packet(e, c, 0, 0, 8); packet(e, c, 2, 16, 8); __pump();
+  const c = owner(e, 'gap'); packet(e, c, 0, 0, 8); packet(e, c, 2, 16, 8); __pump(); ready();
   __render(24); __advance(1000); __pump();
-  check(record(e, c).final.status === 'gap' && record(e, c).final.end_sample === 8, 'controlled gap timeout keeps unresolved suffix unconsumed');
+  check(record(e, c).final.status === 'gap' && record(e, c).final.end_sample === 7, 'controlled gap timeout keeps unresolved suffix unconsumed');
   const d = owner(e, 'invalid'); const before = e.player.bytes;
   packet(e, {...d, audio_generation_id: undefined}, 0, 0, 8);
   packet(e, {...d, session_id: 'stale_session'}, 0, 0, 8);
@@ -89,7 +216,7 @@ await section('order', async () => {
 });
 await section('duplicates', async () => {
   const e = await begin(), a = owner(e, 'A');
-  const x = packet(e, a, 0, 0, 16); e.s.receive(x); __pump(); e.s.receive(x);
+  const x = packet(e, a, 0, 0, 16); e.s.receive(x); done(e,a,16); __pump(); e.s.receive(x);
   __render(12); e.s.receive(x);
   const before = JSON.stringify([record(e, a).metrics, e.player.bytes, record(e, a).queuedEnd]);
   packet(e, a, 0, 0, 16, 16384); packet(e, a, 0, 1, 16); packet(e, a, 0, 0, 16, 8192, {rate: 24000});
@@ -110,7 +237,7 @@ await section('retired', async () => {
     const oldOutput = e.output;
     if (reason === 'deadline') __advance(120000); else control(e, a, reason);
     __pump(); const original = record(e, a).final;
-    const b = owner(e, 'B'); packet(e, b, 0, 0, 8, 16384); __pump();
+    const b = owner(e, 'B'); packet(e, b, 0, 0, 8, 16384); done(e,b,8); __pump();
     packet(e, a, 1, 8, 8); control(e, a); done(e, a, 16);
     e.s.receive({type: 'session.output_transcript.delta', delta: 'synthetic text'});
     e.s.receive({type: 'session.commentary.appended'});
@@ -144,11 +271,11 @@ await section('prefix', async () => {
     const e = await begin(), h = new History(), a = owner(e, 'A', 100);
     h.bind(a, 'canonical', [{start:100, end:107, text:'exact '}, {start:107, end:114, text:'prefix'}, {start:114, end:128, text:' unheard'}]);
     __sendHook = ev => { if (ev.type === 'session.playback.report') h.apply(ev.playback); };
-    packet(e, a, 0, 100, 28); __pump();
+    packet(e, a, 0, 100, 28); __pump(); ready();
     const out = __render(n); control(e, a, kind); __pump();
     const expected = 100 + Math.floor(n / 3);
     check(record(e, a).final.end_sample === expected && nonzero(out) === n, kind + ' exact source mapping before/after render boundary');
-    check(nonzero(__render(128)) === 0, kind + ' flush removes all tail before next submission');
+    check(fadeTail(n ? 0.25 : 0), kind + ' flush removes queued tail immediately; only source-neutral decay remains');
     check(record(e,a).chunks.size===0 && record(e,a).waiting.length===0 && e.output.processor.owner===null,
       kind+' prefix-stop releases every owned tail buffer');
     const cap = e.l.node, sent = e.s.sent.length;
@@ -156,7 +283,7 @@ await section('prefix', async () => {
     check(e.s.sent.slice(sent).some(x => x.type === 'session.input_audio.append'), 'synthetic microphone continues during output stop');
     const r = reports(e).at(-1); h.apply(r); h.apply(r);
     check(h.followup() === (n ? 'exact prefix' : '') && h.invalidations === (n ? 1 : 0) && h.rebuilds === h.invalidations, 'only exact aligned prefix reaches modeled rebuilt followup');
-    const b = owner(e, 'B'); packet(e, b, 0, 0, 8, 16384); __pump(); control(e, a, kind); __pump();
+    const b = owner(e, 'B'); packet(e, b, 0, 0, 8, 16384); done(e,b,8); __pump(); control(e, a, kind); __pump();
     check(__render(24).every(x => x === 0.5), 'duplicate stale stop cannot touch new owner'); control(e,b); __pump();
     check(h.applications === 1 && h.receipt.revision === 1, 'business receipt survives speech stop');
   }
@@ -167,7 +294,7 @@ await section('prefix', async () => {
   }
   for (const rate of [16000, 24000]) for (const outputRate of [48000, 44100]) {
     const e = await begin(); sampleRate = outputRate;
-    const a = owner(e,'resample',0,{rate}); packet(e,a,0,0,100); __pump();
+    const a = owner(e,'resample',0,{rate}); packet(e,a,0,0,100); __pump(); ready();
     __render(128); control(e,a); __pump();
     check(record(e,a).final.end_sample === Math.floor(128*rate/outputRate), 'integer source-coordinate render mapping '+rate+'/'+outputRate);
     sampleRate = 48000;
@@ -179,9 +306,10 @@ await section('replay', async () => {
     const spans = [{start:0,end:8,text:'one '},{start:8,end:16,text:'turn'}];
     h.bind(a,'canonical',spans);
     __sendHook = ev => { if (ev.type === 'session.playback.report') h.apply(ev.playback); };
-    packet(e,a,0,0,16); if (fullOriginal) done(e,a,16); __pump();
+    packet(e,a,0,0,16); if (fullOriginal) done(e,a,16); __pump(); ready();
     __render(fullOriginal?48:24); if (!fullOriginal) control(e,a); __pump();
     const original = record(e,a).final, immutable = JSON.stringify(original), originalMetrics = JSON.stringify(record(e,a).metrics);
+    check(fadeTail(fullOriginal ? 0 : 0.25), 'replay follows source-neutral flush decay, never old queued PCM');
     $('#replay').click();
     check(e.s.sent.at(-1).type === 'session.playback.replay', 'actual replay UI requests source delivery');
     const b = owner(e,'replay',0,{replay_of:{delivery_id:a.delivery_id,audio_generation_id:a.audio_generation_id}});
@@ -209,7 +337,7 @@ await section('lifetime', async () => {
   check(old.l.timers.size === 1, 'actual backend delay is session-owned');
   old.s.receive({type:'session.delegation.created',delegation:{id:'old_fetch',task:'weather'}}); await microtasks();
   check(__fetches.length > 0, 'actual weather backend reaches mocked fetch boundary');
-  e = await begin(); const b = owner(e,'new'); packet(e,b,0,0,8); __pump();
+  e = await begin(); const b = owner(e,'new'); packet(e,b,0,0,8); done(e,b,8); __pump();
   const sent = e.s.sent.length;
   staleMessage({data:JSON.stringify({type:'session.output_audio.delta',playback:a,delta:'AAAA'})}); staleClose();
   staleCapture({data:new Float32Array(4096)}); __advance(10000); await microtasks(); __pump();
@@ -231,7 +359,7 @@ await section('lifetime', async () => {
   const a = __producerFixture.initial.find(x=>x.type==='session.output_audio.started').playback;
   __pump(); __render(24);
   for (const ev of __producerFixture.stopped) s.receive(ev);
-  __pump();
+  __pump(); check(fadeTail(0.25), 'actual producer stop retains only bounded synthetic fade');
   for (const ev of __producerFixture.replay) s.receive(ev);
   __pump(); __render(48); __pump();
   check(record(e,a).final.end_sample===8, 'actual producer original exact partial consumption');
@@ -266,7 +394,7 @@ await section('lifetime', async () => {
     if(kind==='stop') $('#audioStop').click(); else $('#audioDiscard').click();
     __pump();
     check(record(e,a).final.end_sample===Math.floor(n/3),kind+' pending progress/render barrier exact '+n);
-    check(nonzero(__render(128))===0,kind+' no output after flush quantum '+n);
+    check(fadeTail(0.25),kind+' only bounded source-neutral fade after flush quantum '+n);
   }
 }
 {
@@ -296,10 +424,10 @@ await section('lifetime', async () => {
 {
   group=results.order;
   const e=await begin(), h=new History(), a=owner(e,'aligned_gap');
-  h.bind(a,'canonical',[{start:0,end:8,text:'known '},{start:16,end:24,text:'forbidden suffix'}]);
+  h.bind(a,'canonical',[{start:0,end:7,text:'known '},{start:16,end:24,text:'forbidden suffix'}]);
   __sendHook=ev=>{if(ev.type==='session.playback.report')h.apply(ev.playback);};
-  packet(e,a,0,0,8); packet(e,a,2,16,8); __pump(); __render(24); __advance(1000); __pump();
-  check(h.followup()==='known ' && record(e,a).final.end_sample===8,'packet gap cannot bridge unknown PCM/text/history ranges');
+  packet(e,a,0,0,8); packet(e,a,2,16,8); __pump(); ready(); __render(24); __advance(1000); __pump();
+  check(h.followup()==='known ' && record(e,a).final.end_sample===7,'packet gap cannot bridge unknown PCM/text/history ranges');
   const snapshot=h.snapshot(), r=record(e,a).final;
   let rejected=false; try { h.apply({...r,start_sample:9,end_sample:24}); } catch(e) { rejected=true; }
   check(rejected && h.snapshot()===snapshot,'conflicting/gapped reconciliation cannot mutate modeled cache');
@@ -384,7 +512,7 @@ await section('s1', async () => {
     check(!observed('input').includes('<private-id>'), 'invalid diagnostic IDs are not copied to the observation view');
     const raw = b64(new Uint8Array([0,32,0,32,0,32,0,32]));
     s.receive({type:'response.output_audio.delta',response_id:'resp_s1_a',item_id:'item_s1_a',delta:raw});
-    __pump(); check(__render(3).some(v=>v!==0), 'S1 PCM reaches actual worklet'); __pump();
+    __pump(); check(__render(3).every(v=>v===0), 'S1 short PCM reaches startup prefill without source consumption'); __pump();
     s.receive({type:'response.output_audio.done',response_id:'resp_s1_a',item_id:'item_s1_a'});
     __pump(); __render(24); __pump();
     check([...l.player.records.values()].some(r=>r.final?.end_sample===4), 'S1 natural done drains exact local source prefix');
@@ -402,6 +530,19 @@ await section('s1', async () => {
     check(__render(12).every(v=>v===0), 'S1 barge-in flushes local queued output'); __pump();
     s.receive({type:'response.output_audio.delta',response_id:'resp_s1_b',item_id:'item_s1_b',delta:raw});
     __pump(); check(__render(12).every(v=>v===0), 'S1 late stopped output remains fenced'); __pump();
+    const activePCM=b64(Uint8Array.from({length:4800},(_,i)=>i%2?32:0));
+    s.receive({type:'response.output_audio.delta',response_id:'resp_s1_active',item_id:'item_s1_active',delta:activePCM});
+    __pump(); check(__render(17).every(v=>v===0.25),'S1 source reserve releases active output');
+    const activeRecord=l.player.records.get(l.player.active);
+    s.receive({type:'input_audio_buffer.speech_started'});
+    check(activeRecord.retiring && l.s1.retired.has('resp_s1_active'),
+      'speech_started fences S1 rights synchronously, without waiting for fade/render ACK');
+    __pump(); const frozenActive=activeRecord.final;
+    check(frozenActive?.end_sample===8 && fadeTail(0.25),
+      'S1 active barge-in freezes exact prefix then emits only bounded synthetic fade');
+    s.receive({type:'response.output_audio.delta',response_id:'resp_s1_active',item_id:'item_s1_active',delta:activePCM});
+    __pump(); check(activeRecord.final===frozenActive && nonzero(__render(128))===0,
+      'late S1 audio cannot resurrect output after active barge-in');
     check(!s.sent.some(e=>e.type.startsWith('session.playback.') || e.type==='session.start'), 'No S2 playback/control reports on S1 wire');
     const before=__fetches.length;
     s.receive({type:'response.function_call_arguments.done',call_id:'call_s1',name:'switch_script',arguments:'{}'});

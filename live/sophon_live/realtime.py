@@ -40,6 +40,20 @@ VAD_KIND = os.environ.get("SOPHON_LIVE_VAD", "energy")              # energy | s
 VAD_RMS = float(os.environ.get("SOPHON_LIVE_VAD_RMS", "0.015"))       # energy VAD: minimum frame RMS threshold
 VAD_K = float(os.environ.get("SOPHON_LIVE_VAD_K", "3.0"))             # threshold = max(VAD_RMS, K x noise floor); floor = 20th pct of the last 5 s
 VAD_E_START_MS = int(os.environ.get("SOPHON_LIVE_VAD_E_START_MS", "300"))  # voiced this long before speech_started (horns, sneezes, "mm-hm" don't cut the agent)
+
+
+def _energy_vad_stop_ms() -> int:
+    value = None
+    try:
+        value = int(os.environ.get("SOPHON_LIVE_VAD_E_STOP_MS", "900"))
+    except ValueError:
+        pass
+    if value is None or not 20 <= value <= 10000:
+        raise ValueError("SOPHON_LIVE_VAD_E_STOP_MS must be an integer from 20 to 10000")
+    return value
+
+
+VAD_E_STOP_MS = _energy_vad_stop_ms()  # energy endpoint, sampled at 20ms frame boundaries
 VAD_ON_P = float(os.environ.get("SOPHON_LIVE_VAD_ON", "0.6"))      # speech prob to count a frame as voiced
 VAD_OFF_P = float(os.environ.get("SOPHON_LIVE_VAD_OFF", "0.35"))
 VAD_START_MS = int(os.environ.get("SOPHON_LIVE_VAD_START_MS", "250"))  # voiced this long -> speech_started (filters coughs, horns)
@@ -180,7 +194,7 @@ class RealtimeSession:
         self.cfg = {"type": "realtime", "object": "realtime.session", "id": self.id, "model": self.model, "output_modalities": ["audio"],
                     "instructions": "", "tools": [], "tool_choice": "auto",
                     "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "transcription": None,
-                                        "turn_detection": {"type": "server_vad", "threshold": 0.5, "prefix_padding_ms": 300, "silence_duration_ms": 500}},
+                                        "turn_detection": {"type": "server_vad", "threshold": 0.5, "prefix_padding_ms": 300, "silence_duration_ms": VAD_E_STOP_MS if VAD_KIND == "energy" else VAD_STOP_MS}},
                               "output": {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "alloy", "speed": 1.0}}}
         self.in_fmt = ("pcm", 24000); self.out_fmt = ("pcm", 24000)
         self.engine: VllmOmniAdapter | None = None
@@ -560,25 +574,32 @@ class RealtimeSession:
                 self.vad_voiced = max(0, self.vad_voiced - 2)          # tolerate short dips inside a word
                 if self.vad_on:
                     self.vad_silence += 20
-                    if self.vad_silence >= 500:
+                    if self.vad_silence >= VAD_E_STOP_MS:
                         self._diag.event("vad_buffer", debug=True, count=len(self.user_audio))
                         await self._vad_end()
 
-    def _invalidate_input(self) -> None:
-        self._generation += 1                  # invalidate first, even if a resource suppresses cancellation
+    def _invalidate_input(self, *, retain_asr: bool = False) -> None:
+        self._generation += 1                  # invalidate tool ownership even when prior ASR finishes
         while not self._tool_queue.empty():
             self._tool_queue.get_nowait(); self._tool_queue.task_done()
         if self._guard_task is not None and not self._delegating:
             self._guard_task.cancel()
-        for task in self.asr_tasks:
-            if not task.done(): task.cancel()
+        if not retain_asr:
+            for task in self.asr_tasks:
+                if not task.done(): task.cancel()
         for record in self._inputs.values():
+            task = record.get("task")
+            if retain_asr and task is not None and not task.done():
+                continue  # its original input remains pending until ASR/publication settles
             if record.get("ready") is not None and not record["ready"].is_set():
                 self._settle_input(record)
 
     def _user(self, item=None) -> str:
         """Own an input at VAD start, not at transcript completion or VAD stop."""
-        self._invalidate_input()
+        # Natural continuation must not cancel a read-only ASR already owned
+        # by an earlier segment. Its input ID stays distinct; stale tool work
+        # is still fenced by the new generation. Cancel/close keep hard cleanup.
+        self._invalidate_input(retain_asr=True)
         self._turn += 1
         self.user_item = item or _id("item")
         self._inputs[self.user_item] = {"turn": self._turn, "generation": self._generation,
@@ -635,7 +656,7 @@ class RealtimeSession:
             self._asr_workers.add(future)
             future.add_done_callback(self._asr_done)
             text = await asyncio.shield(future)
-            if self.closed or asyncio.current_task().cancelling():
+            if self.closed or asyncio.current_task().cancelling() or self._inputs.get(item) is not record:
                 self._diag.event("asr_request", "terminal", "ignored", input_item=item, model_role="asr", reason="not_current")
                 return
             text = text.strip() if isinstance(text, str) else ""
@@ -643,7 +664,7 @@ class RealtimeSession:
             if self.cfg["audio"]["input"].get("transcription"):
                 await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
                                  "content_index": 0, "transcript": text})
-            if self.closed or asyncio.current_task().cancelling():
+            if self.closed or asyncio.current_task().cancelling() or self._inputs.get(item) is not record:
                 return
             record["text"] = text or None
             record["status"] = "available" if text else "unavailable"

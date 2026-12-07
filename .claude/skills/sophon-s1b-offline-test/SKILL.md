@@ -41,7 +41,7 @@ keep the external Linux venv read-only. Missing prerequisites are reported, not
 silently installed. Bound each subprocess and preserve its real exit status.
 
 ```text
-<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_terminal_status -v
+<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_vad_segmentation live.tests.test_realtime_terminal_status -v
 ```
 
 Shared route/application tests include mocked A/B boundaries, not planner-model
@@ -60,6 +60,15 @@ reject mixed schemas/missing or duplicate receipts, and reject incorrect spoken
 facts. Both S1B and S1A product policies/tool schemas are immutable; mocked A
 product coverage does not authorize Mario or live A requests. This local consumer
 test needs the Windows tooling sources; do not assume those were uploaded for `linux-test`.
+
+For `browser`/`all`, also run `<product-python> -B -m unittest
+live.tests.test_live_playback_browser -v` using bound `windows-test`: its existing
+page/worklet harness imports product fixtures. Select installed Google Chrome
+through `DIAGNOSTIC_VIEWER_BROWSER` if default discovery selects Edge; do not
+install a browser. It checks bounded startup reserve, staggered chunks,
+interpolation and source-neutral fade, not physical sound or native inference.
+The VAD test above uses the original pinned synthetic WAVs/manifest, including
+history/pause cases, without constructing ASR or a model.
 
 For the browser CLI use registered `windows-control`, separately:
 

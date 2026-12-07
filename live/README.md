@@ -26,6 +26,19 @@ GPT-Live clients connect to `ws://HOST:8780/v1/live/sessions`; `http://HOST:8780
 
 The gateway loads a small ASR model for the user transcript (`Qwen/Qwen3-ASR-0.6B-hf`, about 2 GB of GPU memory). In mainland China, download it from ModelScope first: `modelscope download --model Qwen/Qwen3-ASR-0.6B-hf --local_dir ./asr`, then `SOPHON_LIVE_ASR=./asr bash start_live.sh`.
 
+### Energy-VAD endpoint and ASR lifetime
+
+For the energy detector, `SOPHON_LIVE_VAD_E_STOP_MS` defaults to `900` and
+accepts integer milliseconds from `20` through `10000`. Decisions occur on
+20 ms input frames, so other configured values round up to the next frame.
+This is separate from Silero's existing `SOPHON_LIVE_VAD_STOP_MS` setting.
+A natural speech restart still fences stale tool proposals, but lets bounded
+pending/in-flight ASR finish and publish against its **original input item**.
+It does not merge input IDs, carry old query authority into a new turn, or retry
+business operations. Explicit cancellation and disconnect still cancel/settle
+owned tasks; a running executor retains its ASR lock until the resource returns.
+Configuration/source edits are not activation of an existing gateway process.
+
 ## Privacy-safe product logging (Live + Tag)
 
 `SOPHON_LOG_LEVEL=INFO|DEBUG` selects **Sophon-owned loggers only**. The default

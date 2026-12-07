@@ -8,6 +8,8 @@ addEventListener('unhandledrejection', () => __errors.push('unhandled rejection'
 window.setTimeout = (fn, ms = 0) => { const id = ++__timerId; __timers.set(id, {fn, at: __clock + ms}); return id; };
 window.clearTimeout = id => __timers.delete(id);
 window.__advance = ms => {
+  // Advance the synthetic render clock too, without consuming any PCM.
+  currentFrame += Math.round(ms * sampleRate / 1000);
   const end = __clock + ms;
   for (let n = 0; n < 10000; n++) {
     const due = [...__timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
@@ -17,7 +19,7 @@ window.__advance = ms => {
   throw Error('unbounded timer loop');
 };
 Object.defineProperty(performance, 'now', {value: () => __clock});
-window.sampleRate = 48000; window.__processors = {};
+window.sampleRate = 48000; window.currentFrame = 0; window.__processors = {};
 window.AudioWorkletProcessor = class { constructor() { this.port = {postMessage: m => __renderMessages.push({node: this.__node, m})}; } };
 window.registerProcessor = (name, cls) => __processors[name] = cls;
 window.AudioWorkletNode = class {
@@ -41,7 +43,8 @@ window.__pump = () => {
   throw Error('unbounded output message loop');
 };
 window.__render = (n, node = __nodes.filter(n => n.name === 'sophon-output').at(-1)) => {
-  const out = new Float32Array(n); node.processor.process([], [[out]]); return [...out];
+  const out = new Float32Array(n); node.processor.process([], [[out]]);
+  currentFrame += n; return [...out];
 };
 window.AudioContext = class {
   constructor() {

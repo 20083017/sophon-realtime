@@ -1,6 +1,8 @@
-# S1 multi-turn browser test and recording — v1 history / approved v2
+# S1 multi-turn browser test and recording — v1/v2 history / user-directed v3 offline correction
 
 Status: v1 offline acceptance COMPLETE; v1 live acceptance BLOCKED (category7, single attempt consumed). V2 APPROVED with the explicit user amendment applying immutable policy/tool-result state delivery to BOTH S1B and S1A; offline acceptance COMPLETE; R9 live acceptance BLOCKED (category7, one assistant attempt consumed before tools); requested bounded input/playback diagnosis findings recorded without new native resources; exact remaining runtime causes/live acceptance remain unverified. This is not approval or completion of the preserved v21 product/runtime plan.
+
+Current work: R10 fresh post-patch live verification IN_PROGRESS under actual new user approval recorded below: one20-minute S1B window, one assistant3turn≤4min with sequence/video, reserve one human≤5min, one GPU6 ASR load/warmup, Mario0; no native restart/Tag upload. V3 offline correction DONE with required Windows/Linux/Chrome checks; v2 native acceptance remains unverified. Earlier resource/stage statements are historical, not current authority.
 
 The following v1 baseline is historical. Its actual approval remains valid only for its unchanged contract/resources; it does not approve the proposed v2 change.
 
@@ -268,3 +270,96 @@ product coverage with mocked A planner; do not infer live S1A/Mario authority.
 No protected native service restart or Tag upload, install, model download,
 retry/reset/renewal, private-data disclosure or unrelated cleanup. Execute
 unchanged approved phases continuously; do not ask phase-by-phase confirmation.
+
+
+## V3 — user-authored focused offline correction
+
+Authority is the actual user's explicit implementation request beginning
+"Please implement a focused, minimal patch for both diagnosed issues", with
+900ms configurable energy VAD, prior-ASR retention,80–100ms startup reserve,
+linear interpolation,5ms flush fade and offline fixture/starvation regressions.
+The v3 label records this user-directed scope revision; it is NOT fabricated
+"Approve v3" evidence and grants no live/service resource. V2's exhausted R9
+live allowance and incomplete business qualification remain historical/blocked.
+Develop -> focused Retest -> selected Linux/isolated Chrome checks only.
+
+### B decisions and acceptance-preserving boundaries
+
+- Energy VAD gets an existing-style environment option default900ms, scoped to
+  energy detection; Silero's existing separate contract is not changed.
+- Choose the user's finish-cleanly alternative, not timing-based audio merging.
+  Natural _user speech restart retains bounded pending/in-flight ASR attached
+  to original input IDs while still advancing ownership and fencing stale tool
+  proposals. Records with no actual ASR task settle normally; finalization waits
+  for retained tasks. Explicit cancel/native cancel/disconnect still invalidate,
+  settle/cancel and join owned work; worker-lock release and caps stay unchanged.
+  Old completed ASR must never authorize a new input or resurrect old tools.
+- Startup reserve100ms source audio (2400samples at24k;1600at16k), bounded wait
+  at most100ms plus one render/scheduling quantum. Natural done releases shorter
+  buffered replies immediately. No indefinite startup stall, rebuffer-on-every-
+  chunk, unbounded queue or new public capability/identity/schema.
+- Linear interpolation preserves fractional phase and contiguous boundary
+  samples, including split packets and44.1/48k render rates; no invented source
+  consumption during starvation, prefill, fade or natural tail handling.
+- Stop/discard immediately fences and discards unrendered source PCM. Only a
+  synthetic linear fade from last rendered amplitude may remain for at most
+  ceil(render_rate_hz*5/1000) render frames. It consumes no further old/new
+  source samples, cannot mix stale queued speech with new owners, and shutdown
+  clears owned fade state. Terminal/control receipts remain bounded/once-only.
+- Preserve immutable native instructions/tools for BOTH S1A/S1B, validated
+  result context/revision, exact result acceptance and continuation, all public
+  wire fields, integer half-open source ranges, clock isolation and privacy.
+  Linear interpolation is not a promise to remove every codec/native artifact.
+
+### Ownership, initial scope and validation
+
+Parent owns this plan/CHECK/CURRENT and acceptance/handoffs. One Python owner:
+realtime.py, focused VAD/readiness/ASR tests, corresponding configuration docs.
+One browser owner: playback.js/output-worklet.js/s1.js, existing browser harness
+and focused playback tests/docs. Preserve all prior dirty edits and R9-frozen
+sources as historical evidence; related files may be included with rationale.
+No native/Tag/Mario/reference work, dependency installation or Git delivery.
+
+Required RED/GREEN: pinned greeting+multi-turn WAV replay now gives one segment
+per question at900ms, including prior-history cases; configurable old500ms
+reproduces splitting. Event-gated ASR tests prove prior task finishes against
+its own input while stale proposals stay fenced, plus hard cancel/close and
+bounded worker/record ownership. Browser tests use staggered contiguous chunks,
+short done, bounded startup timeout, cross-packet interpolation at24k->48k and
+24k->44.1k, starvation/source counters,5ms flush envelope and stale/next-owner
+races. No assertions removed to manufacture zero regressions.
+
+Use bound Windows-test for product checks, registered Windows-control for
+existing browser controllers, and required selected Linux-test offline product
+regressions with contained artifacts/read-only external venv. Actual installed
+Chrome fixture/harness checks exercise page/worklet integration, never live
+receipts or a real microphone. Source transfer, if needed for Linux tests, uses
+mandatory exclusions and only reviewed source/tests/required pinned synthetic
+fixtures; no protected startup or runtime activation. Compile changed Python,
+check references/JS through existing harness, preserve real failures/skips and
+private logs. CPU checks do not prove physical smoothness or native tool flow.
+
+
+### V3 completion evidence
+
+Requested offline patch complete. Windows affected198run/197pass/1platformskip;
+Chrome playback12tests/277assertions; original S1 browser42pass; selected Linux
+195run/193pass/2platformskips. Changed Python compile4 and owned offline cleanup
+passed. Reviewed12source/test/fixture sync, final57verified; no service activation.
+See CHECK for actual RED/failures, corrections, optional unavailable Mario suite,
+NumPy mismatch, source identity and limits. Prior R9 lease expiry now audited;
+no new live attempt/window requested. This DONE applies only to v3 offline scope,
+not v2 native business flow, subjective smoothness, device playback or full trace.
+
+
+## R10 — actual user-approved post-patch finite live verification
+
+Actual user approval: “Approved — Open Bounded S1B v2 Live Verification Window (Post-VAD & Audio Playback Patch)”. The user explicitly accepted the offline v2 protocol,900ms VAD/ASR-retention and AudioWorklet smoothing checks and requested execution, automatic first. This is fresh authority, not reuse of exhausted R9 or an agent-generated grant.
+
+Scope: one fresh20-minute route=s1_b window; exactly one assistant three-turn session max4minutes with video and sequence capture enabled; reserve one human session max5minutes; one auxiliary GPU6 ASR load and startup warmup; Mario0. Protected native services untouched: no native restart or Tag provider upload. No install, extra attempt, lease extension or unrelated changes.
+
+Use accepted57-file union SHAe53425182ec7ffc3a44905c5ce9275250eb2b57e6ad40ae7ab13b8c09d01d05b and fresh private R10 controllers/lease/claims/receipts. Historical R9 controllers are patterns only; do not reuse expired readiness or stale52-file/static-source pins. Verify current bindings, strict pinned SSH, source, interpreter/imports, ownership/ports, artifact containment and GPU6/ASR resources before startup. Prepare controllers before the finite clock starts; use owned watchdogs and no later than20-minute hard cap.
+
+Ownership: primary planner owns canonical records/final acceptance and the single local assistant browser run; one sophon-server-operator owns R10 private runtime controllers, authorized SSH/startup/forward/readiness/collection and owned-expiry controls. No product/helper implementation change authorized or required by this live phase; no overlapping writer or child delegation.
+
+Acceptance: promptly publish verified http://localhost:18782/index.html?route=s1_b and exact dated UTC/local expiry. Run existing browser CLI once with --scenario s1b-tool-flow --record-sequence --record-video --observe-s180 --timeout-s240. Verify three logical input segments without premature VAD split/ASR cancellation, genuine matching function-output acceptance, Script_1→Script_4→vehicle_query, spoken facts and third-turn continuation using separately collected bounded application evidence. Preserve any failed/incomplete outcome, consumed allowance and actual video availability without retry. Leave owned stack active to fixed expiry for reserved human audio/interruption/multiturn testing. Offline/source/render proof is not subjective audibility, resident native identity or full four-hop trace proof.

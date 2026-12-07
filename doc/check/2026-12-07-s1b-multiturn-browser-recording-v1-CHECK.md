@@ -1,6 +1,7 @@
 # S1B multi-turn browser test and recording — CHECK v1
 
-- State: BLOCKED at phase3 live acceptance (category7); implementation/offline accepted.
+- Current state: IN_PROGRESS at R10 fresh user-approved post-patch finite live verification; offline gates accepted, native acceptance pending. Latest R10 section below owns current authority/next action.
+- Earlier v1/v2/R9 states and steps below are historical; prior BLOCKED/exhausted allowances are not reused.
 - Plan: [v1](../plan/2026-12-07-s1b-multiturn-browser-recording-v1.md).
 - Actual request: explain existing auto request/response and manual invocation;
   add 2–3 turns/tool calls, asynchronous Chrome page/audio video recording and
@@ -358,3 +359,115 @@ render. Agent recommends one CPU staggered-chunk harness test; not run. Node
 was unavailable; no installation or broader test/toolchain added. No presumed
 latency or cross-clock subtraction. User's rough-sound attribution remains
 PARTIAL/source-supported mechanisms, not a measured primary runtime cause.
+
+## V3 user-directed offline correction — Develop IN_PROGRESS
+
+Actual user explicitly requests implementation of their focused minimal patch:
+energy VAD configurable default900ms; let continuation ASR finish or merge;
+startup reserve80–100ms; linear interpolation;5ms interruption fade; rerun pinned
+multi-turn VAD and uneven-chunk playback offline before any live-window request.
+This is the actual authorization for that user-authored scope, not a generated
+"Approve v3" statement. Parent records v3 as the scope revision in the same plan.
+No live authority is created; exhausted R9 allowance and v2 limits remain.
+
+Parent presented concrete minimal choices: finish prior ASR against original
+input IDs, never timing-merge/rebind business turns; natural input restart still
+fences stale proposals, explicit cancellation/close keeps hard cleanup.100ms
+source reserve/100ms bounded wait, short-done release;5ms synthetic last-value
+fade consumes no source samples after immediate queue discard. Canonical plan
+records full B decisions and acceptance. No public wire/result/identity change.
+
+One Python writer owns realtime.py and focused VAD/ASR tests/config docs; one
+browser writer owns playback/worklet/S1client and focused browser harness/tests.
+Parent only owns canonical records and cross-owner acceptance. Existing v2 edits,
+helpers/records, user notes/protocol work and all unrelated dirty files preserved;
+no product v3 partial edits existed before this authorization record. No install,
+Tag/native restart/upload, Mario call, physical mic or new live model attempt.
+
+## V3 offline correction completed — scoped acceptance PASS
+
+Python parent implementation: new energy-only SOPHON_LIVE_VAD_E_STOP_MS
+(default900, integer20..10000,20ms frame cadence); advertised default matches.
+Natural _user retains original-input pending/in-flight ASR while advancing
+ownership/fencing tools. Explicit cancel/native cancel/close remain hard
+invalidation. Orphaned/evicted records cannot publish/commit available evidence.
+No timing merge, cross-input result rebinding, business retry or v2 policy change.
+Config docs updated minimally in pre-existing dirty README, preserving other text.
+
+RED failures retained in segmentation-retention-red.log. First GREEN run timed
+out at120s because the old capacity test awaited tasks that previously cancelled
+on natural restart. Fixture corrected to finish its two controlled workers and
+assert third-input capacity rejection/no borrowing of old query; no product
+assertion removed. Targeted rerun35tests PASS, including explicit cancel/close.
+Additional original-transcript-publication race covered. New pinned fixture test
+uses all original three WAVs/manifest:900ms yields exactly3input segments for
+0/2/4second inter-source gaps; configurable500ms reproduces extra fragmentation.
+All event-gated retention/readiness/guard tests pass with no model or ASR load.
+
+Browser owner released only output-worklet.js plus focused browser harness/tests
+and docs. playback.js and s1.js needed no edit: ownership/cancellation stays at
+existing caller.100ms reserve and bounded render-clock wait, short-done release;
+linear interpolation with chunk lookahead/phase; immediate source queue discard
+and at most ceil(render_rate*5/1000) synthetic fade frames with ZERO additional
+source consumption. Exact prefix/control receipts and shutdown/next-owner fences
+preserved. Actual installed Chrome158.0.8127.108 harness12tests/277assertions
+PASS/no skips/exit0; synthetic90s96k case1777reports/0ledgerrejects/exact1440000
+source samples. This is not a GPU benchmark or subjective/device-playback proof.
+Private phase4/v3-playback-naq_2r3w/chrome-final-green.log; RED source-preload
+checks also retained. Changed Python harness compile0; owned Chrome/profileclean.
+
+Final parent Windows-test3.12.16 affected suite198run197pass1local-symlinkskip,
+exit0; compile4exit0. Extra broadly selected Mario integration module initially
+produced23setup errors because this Windows profile lacks optional httpx (and
+that module requires separate isolated binding). It was not a product regression
+or required v3 check; no install/fake skip applied. Correct focused suite excludes
+that unrelated module; full result/windows-final.log retained. Separate Windows-
+control3.14.7 original S1/browser-recording suites with actual Chrome42PASS,
+0skips/exit0. Real-producer v2 receipt integration included in affected suite.
+
+Required selected Linux3.12.16:195run193pass2documentedWindows-onlyskips,
+0failures/errors,exit0; compile4/interpreter/imports/cleanup0. New pinned replay
+and retention tests passed with this actual Linux resampler/environment too.
+NumPy2.3.5 differs from shared2.5.5 pin, unchanged/disclosed; aiohttp3.14.5,
+websockets17.4,httpx0.29.0 observed. Owned groups absent/scratch empty/source
+unchanged/loaded modules matched local. Private s1-v3-linux-20261207-session1.
+
+Reviewed source-sync exact12 files:7replacements,5additions (one VAD test plus
+original manifest/three pinned synthetic WAVs),0conflicts; upload12verified,
+45old entries preserved, final57union verified before/after tests. Mandatory
+root exclusions retained; no private recordings/control/.claude/Tag upload.
+Manifest SHAe53425182ec7ffc3a44905c5ce9275250eb2b57e6ad40ae7ab13b8c09d01d05b.
+Source disk verification is not running-service activation. No new model/service
+window/request, ASR warmup/load, native restart, install or Git delivery occurred.
+
+Prior R9 expiry separately read-only confirmed: recorded gateway/app/supervisor
+identities absent, cleanup reason lease-expired; Windows owned_tunnel_remaining0,
+tunnel exit1 retained, cleanup2026-12-07T09:08:32.622Z; historical HTTP unavailable.
+No signals/restarts sent. Human usage remains unknown. This attests owned expiry,
+not full checkpoint/source or unrelated-process cleanup. V3 requested OFFLINE
+acceptance complete; original v2 LIVE tool/semantic/physical qualification remains
+BLOCKED/unverified under exhausted allowance. Do not reopen or request live as an
+implicit next phase. Other active plans/unrelated edits remain untouched.
+
+Final handoff documentation adjustment: parent added the already-executed new
+VAD replay module and existing Chrome playback harness to the reusable offline
+skill's relevant commands. This is a related test consumer, not a workflow or
+runtime contract rewrite; root .claude remains excluded from transfer. Skill
+metadata/test-module-reference checks PASS. Main runtime delta remains confined
+to realtime.py and output-worklet.js; existing playback.js/s1.js caller paths
+are deliberately reused rather than edited unnecessarily. Final scoped
+whitespace check passed (only Git LF/CRLF advisories). No additional activation,
+model request or live-window request follows this completed offline handoff.
+
+
+## R10 — actual user-approved post-patch finite live verification
+
+State: IN_PROGRESS — fresh approval recorded; finite live preparation/startup next. User explicitly approved “Open Bounded S1B v2 Live Verification Window (Post-VAD & Audio Playback Patch)” and accepted completed offline checks. Authority: one20-minute S1B-only window, one assistant3-turn session≤4minutes with sequence/video, reserve one human≤5minutes, one GPU6 auxiliary ASR load/warmup, Mario0; protected native/Tag unchanged. R9 remains expired/exhausted, no counter reset or renewed old lease.
+
+Accepted current57-source manifest SHAe53425182ec7ffc3a44905c5ce9275250eb2b57e6ad40ae7ab13b8c09d01d05b rechecked locally; Windows-control verified Windows11/Python3.14.7. No new startup, load, claim, browser/model attempt or readiness yet. Primary owns records/browser/final acceptance; one operator owns fresh R10 runtime/forward/collection. Preparation will reuse historical inspected controller patterns with new task paths and current source pins. Other active plans and dirty/untracked work preserved. Next: bounded preparation/readiness then publish URL/deadline immediately, execute one automatic attempt and hand over reserved human slot without restarting native or uploading Tag.
+
+R10 parent preparation: existing browser CLI --help exit0; seven actual local driver/static/fixture-manifest inputs frozen in private s1-v3-r10-parent-20261207-session1/parent-inputs.json; two private Windows-control helpers py_compile exit0 with bytecode contained under that private root. R10 canonical content/reference/whitespace checks PASS. Parent has not dispatched Start or a model attempt. Runtime operator is executing the assigned fresh preparation/startup; actual readiness/load/claim counters await its handoff, not inferred from pending work. No product/helper source or Git lifecycle changes.
+
+R10 pre-start refusal and parent classification: operator preparation exit1 on historical protected-planner PID assertion; dependent prelaunch exit1, bounded ownership diagnosis0, controller compile0. Current57 local/remote and strict SSH pin matched; native/bridge and reference original starts unchanged. Old planner PID absent, existing planner listener owner not visible. No lease, dispatch/load/warmup/forward/watchdog/browser/native/Mario request/signal/upload; allowances unused and no READY/deadline. Child BLOCKED label does not set canonical state. Parent classifies stale historical identity assumption for unused Mario0 planner as an ordinary private-controller correction within the same approved S1B phase, not permission to inspect/restart planner or weaken safety. Required correction: preserve failed receipts/frozen controls, snapshot actual current listener metadata and explicitly retain unavailable planner ownership as unverified; keep mandatory native/bridge identity, port isolation, strict SSH/source/ownership safeguards and exact-owned-process-only cleanup. Do not claim planner PID unchanged. If a real safety dependency on unverifiable planner ownership exists, return that evidence; otherwise continue authorized preparation/startup once with still-unused resources. No product source/runtime contract change or extra live allowance.
+
+R10 READY: corrected preflight/start/readiness/final-audit/accounting exit0; native/bridge/reference observed original starts unchanged, unused planner ownership/start continuity explicitly unverified (no probe/request/signal). One GPU6 auxiliary ASR load+warmup completed, Linux3.12.16/imports/contained source imports passed,57/57 source identities matched accepted e53425182ec7ffc3a44905c5ce9275250eb2b57e6ad40ae7ab13b8c09d01d05b. Operator app/nativeWS0/Mario0, Btrue/Afalse/BackOfficeOFF, capacity2 unused; owned stack/forward/watchdogs active until fixed server expiry2026-12-07T11:11:42.207Z (19:11:42.207UTC+8), Windows hard cap11:12:01.355Z. No protected restart/Tag upload/install. Parent receipt acceptance and existing CLI dry-run exit0, no claim. Operator named final-outcome-correction-v1.json as CLI receipt but it is an outcome summary, not required result envelope; parent parser KeyError before any request/claim, then selected actual readiness-receipt.json (valid existing operator artifact, not edited/generated consent). Verified URL/deadline published promptly after parent acceptance; next exactly one automatic run with sequence/video, then reserved human≤5min. Private evidence v21-p5-r10-activation-20261207-session1 and s1-v3-r10-parent-20261207-session1.
