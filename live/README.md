@@ -1733,22 +1733,23 @@ proof of native attachment or answer quality.
 ### Windows Chrome manual testing
 
 The **browser, microphone and speaker are on Windows**; the gateway, script
-execution and models remain on Linux. The selected deployment direction is direct
-Windows-to-server HTTPS/WSS through an explicitly owned reverse proxy, while the
-application, gateway and model endpoints remain server-local. Serve the page at
-`https://<selected-browser-origin>/index.html?route=s1_b`; preserve same-origin
-static assets, `/s1-capabilities` and WebSocket Upgrade routing for `/v1/realtime`.
-Select an actually available loopback application port rather than assuming its
-default is free. Configure the exact public HTTPS origin in `allowed_origins`.
-The ingress must preserve authentication; if backend bearer keys are enabled,
-provide the authorized proxy credential mapping, not a browser URL token.
+execution and models remain on Linux. Use the current private deployment handoff
+for the selected, explicitly authorized localhost-only SSH forward or owned
+HTTPS/WSS reverse proxy; do not assume either is running. The application,
+gateway and model endpoints remain server-local. Open the selected browser
+origin's `/index.html?route=s1_b`; preserve same-origin static assets,
+`/s1-capabilities` and WebSocket Upgrade routing for `/v1/realtime`. Select an
+actually available loopback application port rather than assuming its default
+is free. Configure the exact browser origin in `allowed_origins`. An ingress
+must preserve authentication; if backend bearer keys are enabled, provide the
+authorized proxy credential mapping, not a browser URL token.
 
 A public-IP HTTP page may load but is not normally a Chrome microphone secure
 context. Direct access requires an actually trusted HTTPS certificate covering
 the selected hostname or IP; a server listener or development metadata TLS
 exception is not that proof. Do not weaken browser trust, origin or authentication
-controls. An explicitly authorized localhost-only SSH forward is an alternative,
-not a requirement or the currently selected access path. Do not open the file
+controls. An explicitly authorized localhost-only SSH forward provides a local
+microphone secure context without granting public ingress changes. Do not open the file
 with `file://`, expose model ports, replace unowned listeners or assume an ingress
 exists. Use the private deployment handoff for actual ports/resources/lifetime;
 no machine-specific connection values are stored here.
@@ -1765,6 +1766,23 @@ After the operator has actually activated and verified the served source:
 4. Only if the new Mario allowance is enabled, choose **s1_a** in a new clean
    session and repeat the same two inputs. Otherwise its disabled/error state is
    intentional—do not claim the route has passed or silently substitute a mock.
+
+The normal `index.html` page is a required test and diagnostic surface, not
+just a static readiness check. Its **S1 recent-connection observations** show the
+latest session, input, transcription, tool-proposal, reply, audio-transport,
+local-render and error observation in eight fixed slots. Input/call/response IDs
+are copied only from bounded valid event IDs; payload text and arguments are not
+copied into this view. An empty transcript is not labelled usable query evidence.
+S1 mode hides the unrelated S2 weather/device instructions.
+
+These slots are not a correlated business timeline: different rows can belong
+to different inputs/responses, and an absent event does not prove nothing
+happened. Tool proposal does not prove guard acceptance or execution; generation
+completion does not prove audio playback. Guard decisions, script/skill results,
+native continuation acceptance and native history remain unknown without
+matching server evidence. Connection replacement clears the view, and retired
+callbacks cannot update it. Controlled-browser tests exercise this actual page;
+they do not replace the authorized native/manual voice checks above.
 
 S1 uses real Realtime `session.update`, `input_audio_buffer.append` and
 response/audio events, not S2 messages with a changed URL. The existing worklet

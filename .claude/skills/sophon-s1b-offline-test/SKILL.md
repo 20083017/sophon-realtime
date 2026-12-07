@@ -1,0 +1,77 @@
+---
+name: sophon-s1b-offline-test
+description: Run focused S1B offline regressions and isolated browser-fixture checks without a live or native model connection.
+argument-hint: "[focused|browser|all] [windows-test|linux-test]"
+disable-model-invocation: true
+---
+
+# S1B offline test
+
+Follow the [workflow](../../workflows/sophon-workflow.md) and
+[serving profiles](../../workflows/sophon-serving-profiles.md). This is a
+**development skill**, not an application tool. Interpret `$ARGUMENTS` as the
+mode/profile selection, never shell code; reject unknown selections.
+
+## Select scope and owner
+
+- Default `focused windows-test`: product checks below plus ordinary browser-CLI
+  unit/scenario/collected-evidence tests. Report the optional actual-Chrome case as skipped, not passed.
+- `browser`: browser-CLI suite with `S1_BROWSER_OFFLINE_CHROME=1`, using installed
+  Windows Chrome and NEW ephemeral fixture servers, never a live receipt/URL.
+  Include the ordered three-turn fixture and real page WebM/nonzero audio check;
+  generated responses/backend JSONL here are controlled fixtures, not native proof.
+- `all`: focused product checks plus the actual-Chrome fixture suite.
+- `linux-test`: bound Linux interpreter for product checks via the existing
+  planner/server operator and `sophon-server-session`. Verify source identity;
+  no automatic upload/install. Windows browser tooling stays local.
+  `browser linux-test` is invalid.
+
+Use the existing owner directly when sufficient; no mandatory test-runner chain.
+Children run only assigned checks, without delegation or canonical-record edits.
+Inspect imports/fixtures first. No source edits, ASR/model loading, live endpoint
+probing, native WebSocket, service operation or Mario model call is authorized.
+
+## Existing checks
+
+Run from the repository root. Resolve the exact product executable from the
+selected private profile binding, not plain `python` or assumed `py -3.12`.
+Verify executable/version and required imports separately against
+`live/requirements-test.txt`. Follow canonical private artifact containment;
+keep the external Linux venv read-only. Missing prerequisites are reported, not
+silently installed. Bound each subprocess and preserve its real exit status.
+
+```text
+<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_realtime_query_readiness live.tests.test_realtime_terminal_status -v
+```
+
+Shared route/application tests include mocked A/B boundaries, not planner-model
+requests. Windows product results are supplementary; they do not replace required
+selected-Linux regressions after product changes.
+
+For local `windows-test`, also run `live.tests.test_s1_recording_integration`
+with that exact product executable. It joins the real application diagnostics
+producer/RouteSession to the recording verifier using synthetic transport, and
+checks rejection of incorrect spoken facts. This local consumer test needs the
+Windows tooling sources; do not assume those were uploaded for `linux-test`.
+
+For the browser CLI use registered `windows-control`, separately:
+
+```text
+py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_browser_scenario -v
+```
+
+Set `S1_BROWSER_OFFLINE_CHROME=1` only in this subprocess's environment for
+`browser`/`all`; remove an inherited value for `focused`. Reuse
+[live/S1_BROWSER_TEST.md](../../../live/S1_BROWSER_TEST.md) for fixture/cleanup
+contracts. Do not attach an existing Chrome profile, use a physical microphone,
+or download a browser. Missing Chrome leaves the requested browser check unrun.
+
+## Handoff
+
+Report mode, actual role/OS/Python, source identity, commands/exit statuses,
+pass/fail/skip counts, private log, owned-fixture cleanup and required unrun
+checks. Rerun the original failing check after a fix; return failures to the
+existing owner, without weakening assertions or expanding to a full suite.
+Offline success proves exercised contracts/mechanics only, not model/tool-flow
+success, activation, semantics, audibility, latency or full trace correlation.
+This skill never spends or renews a live-test allowance.

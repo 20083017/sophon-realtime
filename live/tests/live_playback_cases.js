@@ -353,6 +353,11 @@ await section('s1', async () => {
   try {
     window.fetch = async () => ({ok: true, json: async () => ({routes: {s1_b: true, s1_a: false}})});
     selector.value = 's1_b'; selector.onchange?.();
+    const diagnostic = document.querySelector('#s1diagnostics');
+    check(!!diagnostic && !diagnostic.hidden, 'S1 observation panel is required on actual page');
+    check(document.querySelector('#s2hint')?.hidden === true, 'S1 hides unrelated weather/device instructions');
+    check(document.querySelector('#routehint').textContent.includes('DEMO_CAR'), 'S1 gives the actual fictional script test guidance');
+    const observed = key => document.querySelector('#s1-' + key)?.textContent || '';
     await start(); const s = __sockets.at(-1); s.open();
     check(s.url.includes('/v1/realtime?route=s1_b'), 'S1 uses actual Realtime route and explicit strategy');
     check(s.sent[0]?.type === 'session.update', 'S1 starts with session.update, not Live session.start');
@@ -362,12 +367,29 @@ await section('s1', async () => {
     const l = current;
     check(running && l.player.localOnly && !l.player.negotiated, 'S1 render owner is local only, not fake negotiated capability');
     check(selector.disabled, 'strategy locked for current session');
+    check(observed('session').includes('session.updated'), 'native session update observation is distinct from wrapper health');
+    check(observed('transcript').includes('未观察到') && observed('tool').includes('未观察到'), 'session readiness invents no transcript or tool receipt');
+    s.receive({type:'input_audio_buffer.speech_stopped',item_id:'item_input'});
+    s.receive({type:'input_audio_buffer.committed',item_id:'item_input'});
+    check(observed('input').includes('committed') && observed('input').includes('item_input'), 'input commit is not an ASR completion');
+    const secret='PRIVATE_DIAGNOSTIC_PAYLOAD';
+    s.receive({type:'conversation.item.input_audio_transcription.completed',item_id:'item_input',transcript:secret});
+    check(observed('transcript').includes('completed') && observed('transcript').includes('item_input'), 'ASR observation retains actual input ID');
+    check(!diagnostic?.textContent.includes(secret), 'diagnostic stages exclude transcript payload');
+    s.receive({type:'conversation.item.input_audio_transcription.completed',item_id:'item_empty',transcript:'   '});
+    check(observed('transcript').includes('无可用文本'), 'empty ASR completion does not advertise usable query evidence');
+    s.receive({type:'conversation.item.input_audio_transcription.failed',item_id:'item_empty'});
+    check(observed('transcript').includes('failed'), 'ASR failure is distinct from a completed transcript');
+    s.receive({type:'input_audio_buffer.committed',item_id:'<private-id>'});
+    check(!observed('input').includes('<private-id>'), 'invalid diagnostic IDs are not copied to the observation view');
     const raw = b64(new Uint8Array([0,32,0,32,0,32,0,32]));
     s.receive({type:'response.output_audio.delta',response_id:'resp_s1_a',item_id:'item_s1_a',delta:raw});
     __pump(); check(__render(3).some(v=>v!==0), 'S1 PCM reaches actual worklet'); __pump();
     s.receive({type:'response.output_audio.done',response_id:'resp_s1_a',item_id:'item_s1_a'});
     __pump(); __render(24); __pump();
     check([...l.player.records.values()].some(r=>r.final?.end_sample===4), 'S1 natural done drains exact local source prefix');
+    check(observed('audio').includes('response.output_audio'), 'wire audio receipt is visible without claiming audibility');
+    check(observed('render').includes('[0, 4)') && observed('render').includes('24000'), 'local render panel retains integer source samples and rate');
     const trace=l.renderEvidence;
     check(trace?.sample_start===0 && trace.sample_end===4 && trace.consumed_samples===4 && trace.sample_rate_hz===24000,
       'S1 local telemetry keeps integer sample positions and explicit source rate');
@@ -384,16 +406,36 @@ await section('s1', async () => {
     const before=__fetches.length;
     s.receive({type:'response.function_call_arguments.done',call_id:'call_s1',name:'switch_script',arguments:'{}'});
     check(__fetches.length===before, 'S1 does not run browser weather/demo business backend');
+    check(observed('tool').includes('switch_script') && observed('tool').includes('不等于执行成功'), 'tool proposal is never labelled successful execution');
+    s.receive({type:'response.function_call_arguments.done',call_id:'call_private',name:secret,arguments:secret});
+    s.receive({type:'response.output_text.delta',response_id:'resp_text',delta:secret});
+    check(observed('reply').includes('response.output_text.delta'), 'reply text receipt is visible without copying its content');
+    s.receive({type:'error',error:{code:secret,message:secret}});
+    check(observed('error').includes('error'), 'error boundary is explicit');
+    check(!diagnostic?.textContent.includes(secret), 'diagnostic view excludes raw names/arguments/text/error payloads');
+    s.receive({type:'response.done',response:{id:'resp_fail',status:'failed'}});
+    check(observed('reply').includes('failed'), 'failed terminal is not displayed as completed speech');
+    s.receive({type:'response.done',response:{id:'resp_bad',status:secret}});
+    check(observed('reply').includes('unknown') && !diagnostic?.textContent.includes(secret), 'malformed terminal status stays unknown without raw payload');
+    for (let i=0;i<280;i++) s.receive({type:'input_audio_buffer.committed',item_id:'item_' + i});
+    check(diagnostic?.querySelectorAll('[data-stage]').length===8, 'observations remain bounded across long sessions');
+    check(diagnostic?.textContent.includes('未知') && diagnostic?.textContent.includes('同一轮'), 'missing guard/business evidence and cross-turn ordering are explicit');
     const delayed=s.onmessage;
     await end();
     check(!selector.disabled && l.ctx.closed && l.stream.getTracks()[0].stopped, 'S1 closes Windows audio and unlocks route');
+    check(observed('session').includes('结束'), 'closed browser session does not claim confirmed native cancellation');
     selector.value='s2'; selector.onchange?.(); await start(); const next=current;
+    check(diagnostic?.hidden === true && !document.querySelector('#s2hint')?.hidden, 'legacy S2 restores only its own guidance');
+    const frozen=diagnostic?.textContent;
     delayed({data:JSON.stringify({type:'response.output_audio.delta',response_id:'resp_old',item_id:'old',delta:raw})});
     check(current===next && next.player.records.size===0, 'old S1 socket cannot mutate replacement S2 session');
+    check(diagnostic?.textContent===frozen, 'late retired S1 callback cannot mutate diagnostic view');
     await end();
     selector.value='s1_a'; selector.onchange?.();
     await start();
     check(!current && __sockets.at(-1)===next.ws, 'disabled s1_a rejected before websocket/native request');
+    check(observed('transcript').includes('未观察到') && observed('tool').includes('未观察到'), 'new attempt clears prior-session evidence');
+    check(observed('error').includes('启动失败'), 'capability denial is visible, not mistaken for native inference failure');
   } finally {
     await end(); window.fetch=originalFetch; selector.value='s2'; selector.onchange?.();
   }

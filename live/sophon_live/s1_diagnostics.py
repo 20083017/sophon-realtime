@@ -1,0 +1,353 @@
+"""Opt-in, task-owned S1 application observations, never public wire/log records.
+
+mono_ms is sampled at the named application boundary before queueing disk work.
+It uses this process clock, not a gateway/browser clock. Aliases identify only
+the gateway session/input/call. Send is not native receipt; session.updated is
+the existing serialized update ACK, not native KV attachment or a full trace.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import time
+import uuid
+
+from .mario_closed_worker import strict_json
+from .s1_routes import RouteResult
+
+SCHEMA = 'sophon.s1.application-observation.v1'
+MAX_EVENTS = 2048
+MAX_BYTES = 4 * 1024 * 1024
+MAX_EVENT_BYTES = 4096
+QUEUE_SIZE = 128
+MAX_SESSIONS = 10
+_TOKEN = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
+_EVENTS = frozenset(('tool_call_proposed', 'tool_call_duplicate', 'tool_call_conflict',
+    'tool_execution_completed', 'tool_execution_failed', 'tool_result_submitted',
+    'response_create_submitted', 'context_update_completed', 'context_update_failed',
+    'session_configuration_completed', 'session_configuration_failed',
+    'application_session_closed'))
+_STATES = frozenset(('completed', 'rejected', 'outcome_unknown', 'stale', 'cancelled', 'proposed', 'submitted', 'duplicate'))
+_ERRORS = frozenset(('queue_full', 'event_limit', 'size_limit', 'write_failed', 'invalid_observation',
+    'unbound_session', 'unsettled_calls', 'operation_failed', 'duplicate', 'cleanup_failed', 'session_failed'))
+_TOOLS = frozenset(('switch_script', 'mario_skill', 'mario_request'))
+_SCRIPTS = frozenset(('Script_1', 'Script_4'))
+_STATUSES = frozenset(('switched', 'noop', 'skill', 'final', 'rejected', 'outcome_unknown'))
+
+
+class DiagnosticsError(ValueError):
+    """Fixed, payload-free configuration failure."""
+
+
+def validate_target(artifact_root: str, diagnostics_file: str) -> Path:
+    """No writes; existing parents only, without linked/reparse ancestors."""
+    invalid = False
+    try:
+        if type(artifact_root) is not str or type(diagnostics_file) is not str: raise ValueError()
+        root, target = Path(artifact_root), Path(diagnostics_file)
+        if (not root.is_absolute() or not target.is_absolute() or '..' in root.parts or
+                '..' in target.parts or target == root or not target.is_relative_to(root)):
+            raise ValueError()
+        # Reject ADS/device/UNC forms on Windows as well as linked ancestors.
+        if os.name == "nt" and (target.is_reserved() or target.drive.startswith(chr(92)) or
+                any(':' in p or p.endswith((' ', '.')) for p in target.parts[1:])):
+            raise ValueError()
+        for part in (target, *target.parents, root, *root.parents):
+            if part.is_symlink() or (hasattr(part, 'is_junction') and part.is_junction()): raise ValueError()
+            if part.exists() and getattr(part.lstat(), 'st_file_attributes', 0) & 0x400: raise ValueError()
+        if (root.resolve(strict=True) != root or not root.is_dir() or
+                target.parent.resolve(strict=True) != target.parent or not target.parent.is_dir() or target.exists()):
+            raise ValueError()
+    except (OSError, ValueError, RuntimeError):
+        invalid = True
+    if invalid: raise DiagnosticsError('diagnostics-target-rejected')
+    return target
+
+
+def _windows_open(target):
+    """CREATE_NEW, protected owner-only DACL, and no inherited broad access.
+
+    Hold ancestor handles without FILE_SHARE_DELETE during creation to prevent
+    replacement by a junction after validation. Reparse ancestors are rejected.
+    """
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    advapi = ctypes.WinDLL('advapi32', use_last_error=True)
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [('length', wintypes.DWORD), ('descriptor', wintypes.LPVOID), ('inherit', wintypes.BOOL)]
+    create = kernel.CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(SecurityAttributes), wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.LocalFree.argtypes = [wintypes.LPVOID]
+    convert = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.LPVOID), ctypes.POINTER(wintypes.DWORD)]
+    convert.restype = wintypes.BOOL
+    descriptor = wintypes.LPVOID()
+    handles = []
+    invalid = ctypes.c_void_p(-1).value
+    try:
+        for parent in reversed(target.parents):
+            handle = create(str(parent), 0, 3, None, 3, 0x02200000, None)
+            if handle == invalid: raise OSError('diagnostics-open-rejected')
+            handles.append(handle)
+            if getattr(parent.lstat(), 'st_file_attributes', 0) & 0x400: raise OSError('diagnostics-open-rejected')
+        if not convert('D:P(A;;FA;;;OW)', 1, ctypes.byref(descriptor), None):
+            raise OSError('diagnostics-private-access-rejected')
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
+        handle = create(str(target), 0x40000000, 1, ctypes.byref(attributes), 1, 0x00200080, None)
+        if handle == invalid: raise OSError('diagnostics-exclusive-open-rejected')
+        try: return msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+        except BaseException:
+            kernel.CloseHandle(handle)
+            raise
+    finally:
+        if descriptor: kernel.LocalFree(descriptor)
+        for handle in handles: kernel.CloseHandle(handle)
+
+
+def _open_private(root, path):
+    target = validate_target(root, path)
+    if os.name == 'nt': fd = _windows_open(target)
+    else:
+        # Held directory fds prevent traversal races and do not follow links.
+        parent = os.open(target.anchor, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in target.parts[1:-1]:
+                next_parent = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent); parent = next_parent
+            fd = os.open(target.name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        finally: os.close(parent)
+    try: return os.fdopen(fd, 'wb', buffering=0)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def result_fields(result):
+    """Copy closed values from an actual RouteResult, never raw output/text.
+
+    Unknown/extended fixture facts invalidate evidence rather than fabricating
+    success. A planner final response is deliberately not copied.
+    """
+    if not isinstance(result, RouteResult): return None
+    try:
+        if len(result.output) > 65536: return None
+        value = strict_json(result.output)
+        if (type(value) is not dict or set(value) != {'schema', 'status', 'context', 'result', 'error'} or
+                value['schema'] != 'sophon.s1.result.v1' or value['status'] not in _STATUSES or
+                result.operation_state not in ('completed', 'rejected', 'outcome_unknown') or
+                type(value['context']) is not dict or value['context'].get('current_script') not in _SCRIPTS):
+            return None
+        status = value['status']
+        if (status in ('rejected', 'outcome_unknown')) != (result.operation_state != 'completed'): return None
+        if status in ('rejected', 'outcome_unknown') and status != result.operation_state: return None
+        facts = None
+        if status == 'skill':
+            facts = value['result']
+            if (type(facts) is not dict or set(facts) != {'source', 'synthetic', 'vehicle_id', 'available', 'seats'} or
+                    facts['source'] != 'synthetic_fixture' or facts['synthetic'] is not True or
+                    facts['vehicle_id'] != 'DEMO_CAR' or facts['available'] is not True or
+                    type(facts['seats']) is not int or facts['seats'] != 4):
+                return None
+            facts = dict(facts)
+        return dict(operation_state=result.operation_state, script_after=value['context']['current_script'],
+                    result_status=status, skill_result=facts)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+class ApplicationObservation:
+    def __init__(self, owner):
+        self.owner = owner
+        self.session_id = None
+        self.dropped = 0
+        self.errors = set()
+        self.unsettled = set()
+        self.complete = False
+        self._close_task = None
+        self.closed_at = None
+
+    def sample(self):
+        return self.owner.sample()
+
+    def bind(self, session_id):
+        if type(session_id) is str and _TOKEN.fullmatch(session_id) and self.session_id is None:
+            self.session_id = session_id
+        else: self.fail('invalid_observation')
+
+    def fail(self, code='operation_failed'):
+        self.errors.add(code if code in _ERRORS else 'invalid_observation')
+        self.complete = False
+
+    def emit(self, event, *, input_id=None, call_id=None, tool_name=None,
+             operation_state=None, script_after=None, result_status=None, skill_result=None, update_kind=None, observed_at=None):
+        if self._close_task is not None: return
+        if observed_at is None: observed_at = self.sample()
+        if (event not in _EVENTS or event == 'application_session_closed' or
+                operation_state is not None and operation_state not in _STATES or
+                script_after is not None and script_after not in _SCRIPTS or
+                result_status is not None and result_status not in _STATUSES or
+                update_kind not in (None, 'initial_session_config', 'browser_session_config', 'tool_context_change')):
+            self.fail('invalid_observation'); return
+        for value in (input_id, call_id):
+            if value is not None and (type(value) is not str or not _TOKEN.fullmatch(value)):
+                self.fail('invalid_observation'); return
+        if tool_name is not None and tool_name not in _TOOLS:
+            self.fail('invalid_observation'); tool_name = None
+        if skill_result is not None:
+            if (type(skill_result) is not dict or set(skill_result) != {'source', 'synthetic', 'vehicle_id', 'available', 'seats'} or
+                    skill_result.get('source') != 'synthetic_fixture' or skill_result.get('synthetic') is not True or
+                    skill_result.get('vehicle_id') != 'DEMO_CAR' or skill_result.get('available') is not True or
+                    type(skill_result.get('seats')) is not int or skill_result['seats'] != 4):
+                self.fail('invalid_observation'); return
+            skill_result = dict(skill_result)
+        record = self.owner.record(self, event, observed_at=observed_at, input_id=input_id, call_id=call_id, tool_name=tool_name,
+            operation_state=operation_state, script_after=script_after, result_status=result_status,
+            skill_result=skill_result, update_kind=update_kind)
+        self.owner.enqueue(self, record)
+
+    async def close(self):
+        if self._close_task is None:
+            self.closed_at = self.sample()
+            self._close_task = asyncio.create_task(self.owner.finish(self))
+        try: await asyncio.shield(self._close_task)
+        except asyncio.CancelledError:
+            await self._close_task
+            raise
+
+
+class ApplicationDiagnostics:
+    def __init__(self, stream):
+        self.stream = stream
+        self.queue = asyncio.Queue(maxsize=QUEUE_SIZE + MAX_SESSIONS)
+        self.sessions = 0
+        self.clock_origin = 'process_' + str(os.getpid()) + '_' + uuid.uuid4().hex
+        self.event_seq = 0
+        self.byte_count = 0
+        self.failed = False
+        self._close_task = None
+        self.task = asyncio.create_task(self._writer())
+
+    @classmethod
+    async def open(cls, artifact_root, diagnostics_file):
+        # Shield acquisition: cancellation must not orphan an exclusive fd.
+        task = asyncio.create_task(asyncio.to_thread(_open_private, artifact_root, diagnostics_file))
+        try: stream = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            stream = await task
+            await asyncio.to_thread(stream.close)
+            raise
+        return cls(stream)
+
+    def session(self):
+        if self.sessions >= MAX_SESSIONS or self._close_task is not None:
+            raise DiagnosticsError('diagnostics-session-limit')
+        self.sessions += 1
+        return ApplicationObservation(self)
+
+    @staticmethod
+    def sample():
+        mono_ns = time.monotonic_ns()
+        return datetime.now(timezone.utc).isoformat(timespec='milliseconds'), mono_ns
+
+    def record(self, observer, event, *, observed_at=None, **fields):
+        ts_utc, mono_ns = self.sample() if observed_at is None else observed_at
+        self.event_seq += 1
+        return dict(schema=SCHEMA, event=event, event_seq=self.event_seq,
+            ts_utc=ts_utc, mono_ms=round(mono_ns / 1_000_000, 3),
+            clock_domain='backend_monotonic', clock_origin=self.clock_origin,
+            identity_scope='gateway_session_input_call_aliases_not_native', session_id=observer.session_id,
+            input_id=None, call_id=None, tool_name=None, operation_state=None, script_after=None,
+            result_status=None, skill_result=None, update_kind=None,
+            turn_id=None, generation_id=None, delivery_id=None, speculative_release='unknown', trace_complete=False) | fields
+
+    def enqueue(self, observer, record):
+        if self.failed or self._close_task is not None:
+            observer.fail('write_failed'); observer.dropped += 1; return
+        # Leave room for all ten authorized session-close records.
+        if self.event_seq > MAX_EVENTS - MAX_SESSIONS:
+            observer.fail('event_limit'); observer.dropped += 1; return
+        if self.queue.qsize() >= QUEUE_SIZE:
+            observer.fail('queue_full'); observer.dropped += 1; return
+        try: self.queue.put_nowait((observer, record, None))
+        except asyncio.QueueFull:
+            observer.fail('queue_full'); observer.dropped += 1
+
+    def _write_line(self, data):
+        start = self.stream.tell()
+        try:
+            if self.stream.write(data) != len(data): raise OSError('diagnostics-short-write')
+            self.stream.flush()
+            os.fsync(self.stream.fileno())
+        except Exception:
+            # Do not leave a syntactically complete success terminal on failed IO.
+            self.stream.seek(start); self.stream.truncate()
+            raise
+
+    async def _writer(self):
+        try:
+            while True:
+                item = await self.queue.get()
+                if item is None:
+                    self.queue.task_done()
+                    break
+                observer, record, finished = item
+                try:
+                    if self.failed:
+                        observer.fail('write_failed'); observer.dropped += 1
+                        continue
+                    if finished is not None:
+                        if observer.session_id is None: observer.fail('unbound_session')
+                        if observer.unsettled: observer.fail('unsettled_calls')
+                        observer.complete = not observer.dropped and not observer.errors
+                        record.update(diagnostics_complete=observer.complete, diagnostics_dropped=observer.dropped,
+                            diagnostics_errors=len(observer.errors), diagnostics_error_codes=sorted(observer.errors),
+                            unsettled_calls=len(observer.unsettled))
+                    data = (json.dumps(record, ensure_ascii=True, allow_nan=False, separators=(',', ':')) + '\n').encode('utf-8')
+                    # Reserve 4KiB for each of at most ten session terminals.
+                    limit = MAX_BYTES if finished is not None else MAX_BYTES - MAX_SESSIONS * MAX_EVENT_BYTES
+                    if len(data) > MAX_EVENT_BYTES or self.byte_count + len(data) > limit:
+                        observer.fail('size_limit'); observer.dropped += 1; continue
+                    await asyncio.to_thread(self._write_line, data)
+                    self.byte_count += len(data)
+                except Exception:
+                    self.failed = True
+                    observer.fail('write_failed'); observer.dropped += 1
+                finally:
+                    if finished is not None and not finished.done(): finished.set_result(None)
+                    self.queue.task_done()
+        finally:
+            try: await asyncio.to_thread(self.stream.close)
+            except Exception:
+                # File-close diagnostics must not escape into game handlers or
+                # WebSocket exception logging with a payload-bearing OS error.
+                self.failed = True
+
+    async def finish(self, observer):
+        if self._close_task is not None or self.task.done():
+            observer.fail('write_failed'); return
+        # Sample at application close, not at later writer scheduling.
+        record = self.record(observer, 'application_session_closed', observed_at=observer.closed_at)
+        finished = asyncio.get_running_loop().create_future()
+        # Reserved terminal slots make enqueue immediate even under saturation:
+        # the file cannot reorder this event_seq behind a later observation.
+        self.queue.put_nowait((observer, record, finished))
+        await finished
+
+    async def close(self):
+        if self._close_task is None: self._close_task = asyncio.create_task(self._close())
+        try: await asyncio.shield(self._close_task)
+        except asyncio.CancelledError:
+            await self._close_task
+            raise
+
+    async def _close(self):
+        await self.queue.put(None)
+        await self.task

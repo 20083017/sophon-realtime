@@ -64,7 +64,7 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
       <div><b id="ndl">0</b><span>委派次数</span></div>
       <div><b id="dlat">–</b><span>物理播放延迟未测量</span></div>
     </div>
-    <p class="hint">建议戴耳机（外放的声音会被麦克风收进去）。直接说话，说完它就接话；它说话时可以随时打断。<br>
+    <p id="s2hint" class="hint">建议戴耳机（外放的声音会被麦克风收进去）。直接说话，说完它就接话；它说话时可以随时打断。<br>
     问时间、日期、天气、关灯这类事会触发委派：内置演示后端查真实时间和天气（Open-Meteo），设备类操作模拟成功；其他问题可切到“手动回答”自己当后端。</p>
     <p class="hint">用 duplex-system 等 GPT-Live 客户端接入：把 <code>live_url</code> 改成上面的接口地址即可（不带 Origin 头）。</p>
   </section>
@@ -77,6 +77,22 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
     </div>
   </section>
   <section class="panel">
+    <div id="s1diagnostics" hidden>
+      <label>S1 最近连接观测（不是业务执行时间线）</label>
+      <ul>
+        <li>连接：<span id="s1-session" data-stage="session">未观察到</span></li>
+        <li>输入：<span id="s1-input" data-stage="input">未观察到</span></li>
+        <li>转写：<span id="s1-transcript" data-stage="transcript">未观察到</span></li>
+        <li>工具提议：<span id="s1-tool" data-stage="tool">未观察到</span></li>
+        <li>回复：<span id="s1-reply" data-stage="reply">未观察到</span></li>
+        <li>音频传输：<span id="s1-audio" data-stage="audio">未观察到</span></li>
+        <li>本地渲染：<span id="s1-render" data-stage="render">未观察到</span></li>
+        <li>错误：<span id="s1-error" data-stage="error">未观察到</span></li>
+      </ul>
+      <p class="hint">每行是本连接该类事件的最近观测，不一定属于同一轮，不能据此推断因果或跨时钟延迟。
+      未观察到不等于未发生。Guard 判定、脚本/技能执行结果、原生续答接受与历史状态均未知，需结合服务端证据；
+      工具提议不等于执行成功，生成完成不等于实际听到。此处不复制转写、回复、参数或错误原文。</p>
+    </div>
     <label>协议事件（不含音频帧）</label>
     <div id="cnt" class="hint"></div>
     <div id="log"></div>
@@ -97,12 +113,54 @@ function routeChanged() {
   $("#epurl").textContent = routeURL(route);
   for (const id of ['ins','dlg','be','via','bdelay']) $("#" + id).disabled = route !== 's2';
   $("#replay").disabled = route !== 's2';
+  $("#s1diagnostics").hidden = route === 's2';
+  $("#s2hint").hidden = route !== 's2';
+  $("#routehint").textContent = route === 's2'
+    ? 'Windows Chrome：通过 localhost 或 HTTPS 使用麦克风；S2 使用原有 Live 委派演示。'
+    : 'Windows Chrome：通过 localhost 或 HTTPS 使用麦克风，建议戴耳机。S1 由服务端管理脚本/工具、BackOffice OFF；可先问候，再查询演示车辆 DEMO_CAR（4 座合成数据），不操作真实车辆或设备。';
 }
 $("#route").onchange = routeChanged; routeChanged();
 const browserClockOrigin = 'page_' + crypto.randomUUID();
 let ws = null, ctx = null, stream = null, node = null, src = null, running = false;
 let current = null;
 const live = l => current === l && !l.closed;
+function s1Step(l, key, text) {
+  if (!live(l) || l.route === 's2' || !Object.hasOwn(l.observations, key)) return;
+  if (l.observations[key] === text) return;
+  l.observations[key] = text;
+  $("#s1-" + key).textContent = text;
+}
+function resetS1Observations(l) {
+  // Fixed slots, owned by this connection. No payload history or fabricated trace IDs.
+  l.observations = Object.fromEntries(['session','input','transcript','tool','reply','audio','render','error'].map(k => [k, null]));
+  for (const key of Object.keys(l.observations)) s1Step(l, key, '未观察到');
+  s1Step(l, 'session', l.route + ' · 浏览器准备中（尚未确认原生连接）');
+}
+function observeS1(l, ev) {
+  const t = ev.type;
+  const id = (name, value) => typeof value === 'string' && /^[\w-]{1,128}$/.test(value) ? ' · ' + name + '=' + value : '';
+  const input = id('input_item_id', ev.item_id);
+  const response = id('response_id', ev.response_id || ev.response?.id);
+  if (t === 'session.created' || t === 'session.updated')
+    s1Step(l, 'session', l.route + ' · 收到 ' + t + id('session_id', ev.session?.id));
+  else if (['input_audio_buffer.speech_started','input_audio_buffer.speech_stopped','input_audio_buffer.committed'].includes(t))
+    s1Step(l, 'input', '收到 ' + t + input);
+  else if (t === 'conversation.item.input_audio_transcription.completed')
+    s1Step(l, 'transcript', '收到 completed（' + (typeof ev.transcript === 'string' && ev.transcript.trim() ? '有文本，不等于 Guard 通过' : '无可用文本') + '）' + input);
+  else if (t === 'conversation.item.input_audio_transcription.failed')
+    s1Step(l, 'transcript', '收到 transcription.failed' + input);
+  else if (t === 'response.function_call_arguments.done') {
+    const name = ['switch_script','mario_skill','mario_request'].includes(ev.name) ? ev.name : 'unknown';
+    s1Step(l, 'tool', name + id('call_id', ev.call_id) + ' · 收到提议，不等于执行成功');
+  } else if (['response.created','response.output_audio_transcript.delta','response.output_text.delta','response.text.delta'].includes(t))
+    s1Step(l, 'reply', '收到 ' + t + response);
+  else if (t === 'response.done') {
+    const status = ['completed','failed','cancelled','incomplete'].includes(ev.response?.status) ? ev.response.status : 'unknown';
+    s1Step(l, 'reply', '收到 response.done · ' + status + response + '（不确认业务成功或播放）');
+  } else if (t === 'response.output_audio.delta' || t === 'response.output_audio.done')
+    s1Step(l, 'audio', '收到 ' + t + response + '（不确认有效解码或播放）');
+  else if (t === 'error') s1Step(l, 'error', '收到 error（不确认工具回滚）');
+}
 function later(l, fn, ms) {
   const id = setTimeout(() => { l.timers.delete(id); if (live(l)) fn(); }, ms);
   l.timers.add(id); return id;
@@ -141,6 +199,7 @@ async function start() {
   const l = {ctx: new AudioContext(), route: $("#route").value, ws: null, stream: null, closed: false,
     timers: new Set(), abort: new AbortController(), player: null};
   current = l; ctx = l.ctx; $("#route").disabled = true;
+  if (l.route !== 's2') resetS1Observations(l);
   try {
   if (l.route !== 's2') {
     if (!window.isSecureContext) throw Error('请使用 Windows localhost 或 HTTPS，不能直接打开 file:// 页面');
@@ -181,6 +240,7 @@ async function start() {
       $("#evidence").textContent = `Client render [${p.start_sample}, ${p.end_sample}) · ${p.status} · device/native KV unknown`;
       $("#lat").textContent = p.end_sample - p.start_sample;
       $("#latm").textContent = p.status;
+      if (l.route !== 's2') s1Step(l, 'render', '收到本地渲染报告 [' + p.start_sample + ', ' + p.end_sample + ') · 源采样率 ' + (record?.rate ?? 'unknown') + ' Hz（非设备播放）');
     }
   }, text => { if (live(l)) $("#evidence").textContent = text; });
   if (l.route !== 's2') l.s1 = new SophonS1Playback(l.player, ev => send(ev,l), text => { if (live(l)) $("#evidence").textContent = text; });
@@ -217,12 +277,12 @@ async function start() {
     if ($("#dlg").value === "client") session.delegation = {type: "client"};
     send({type: "session.start", session}, l);
   };
-  l.ws.onmessage = e => { if (live(l)) { try { onEvent(JSON.parse(e.data), l); } catch (e) { $("#evidence").textContent = 'Invalid server event'; } } };
+  l.ws.onmessage = e => { if (live(l)) { try { onEvent(JSON.parse(e.data), l); } catch (e) { $("#evidence").textContent = 'Invalid server event'; if (l.route !== 's2') s1Step(l, 'error', '收到无效服务端事件'); } } };
   l.ws.onclose = () => { if (live(l)) { setSt("已断开"); stop(true, l); } };
-  l.ws.onerror = () => { if (live(l)) setSt("连接出错", "err"); };
+  l.ws.onerror = () => { if (live(l)) { setSt("连接出错", "err"); if (l.route !== 's2') s1Step(l, 'error', '浏览器 WebSocket 连接出错'); } };
   } catch (e) {
     // A late startup rejection belongs to this lease, never a replacement.
-    if (live(l)) { setSt("启动失败：" + e.message, "err"); await stop(true, l); }
+    if (live(l)) { setSt("启动失败：" + e.message, "err"); if (l.route !== 's2') s1Step(l, 'error', '浏览器启动失败（不确认原生推理失败）'); await stop(true, l); }
   }
 }
 function onEvent(ev, l = current) {
@@ -230,6 +290,7 @@ function onEvent(ev, l = current) {
   if (!['session.playback.ack', 'session.playback.control_acknowledged'].includes(ev.type)) log("in", ev);
   const t = ev.type;
   if (l.route !== 's2') {
+    observeS1(l, ev);
     if (t === 'session.created') { l.s1.created(ev.session); return; }
     if (t === 'session.updated') {
       running = true; setSt(l.route + ' · ' + ev.session.id.slice(0,14), 'on');
@@ -318,6 +379,7 @@ $("#msend").onclick = () => pendingDeleg && $("#mtext").value.trim() && inject(p
 $("#msendt").onclick = () => pendingDeleg && $("#mtext").value.trim() && inject(pendingDeleg.id, $("#mtext").value.trim(), "thinking", pendingDeleg.setR);
 async function stop(fromClose, l = current) {
   if (!l || l.closed) return l?.closing;
+  if (l.route !== 's2') s1Step(l, 'session', l.route + ' · 浏览器连接结束（未确认原生取消）');
   l.closed = true; current = null; running = false;
   l.abort.abort(); for (const id of l.timers) clearTimeout(id); l.timers.clear();
   pendingDeleg = null; $("#manual").style.display = 'none';

@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Sophon s1_b — How a tool call becomes a skill execution</title>
+<style>
+:root{color-scheme:light;--ink:#17283d;--muted:#52647a;--line:#d7e1ec;--blue:#235bd2;--green:#08735d}*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:var(--ink);font:16px/1.65 system-ui,"Segoe UI",sans-serif}main{max-width:1800px;margin:auto;padding:32px 26px 60px}h1,h2,h3{line-height:1.22}h1{font-size:clamp(30px,4vw,49px);letter-spacing:-1.5px;margin:18px 0}h2{font-size:27px;margin:0 0 18px}h3{font-size:19px;margin:0 0 9px}p{margin:10px 0}a{color:var(--blue);text-underline-offset:3px}a:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:4px}code{font:0.91em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}pre{background:#14243a;color:#edf4ff;border-radius:10px;padding:18px;overflow:auto;font:13px/1.65 ui-monospace,Consolas,monospace;margin:12px 0}pre code{font:inherit;overflow-wrap:normal}.eyebrow{color:var(--blue);font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}.lead{font-size:21px;max-width:960px}.muted,figcaption{color:var(--muted)}.badge{display:inline-block;padding:3px 10px;background:#e8effe;border:1px solid #c8d8ff;border-radius:25px;font-size:12px;font-weight:700;margin:0 5px 5px 0}.badge.green{background:#e5f6f0;border-color:#b5dfd2;color:var(--green)}nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin:23px 0}nav a{font-size:14px;font-weight:650}.panel{background:#fff;border:1px solid var(--line);border-radius:17px;padding:28px;margin:22px 0}.notice{padding:16px 20px;border-left:4px solid var(--blue);background:#edf3ff;border-radius:0 10px 10px 0}.notice.amber{border-color:#c17c36;background:#fff6eb}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{border:1px solid var(--line);border-radius:12px;padding:21px;min-width:0}.card.blue{border-top:4px solid var(--blue)}.card.green{border-top:4px solid var(--green)}.number{color:var(--blue);font-weight:800;font-size:13px;letter-spacing:1px}.diagram{overflow-x:auto;margin:18px 0 10px}.diagram svg{display:block;width:100%;min-width:920px;height:auto}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;background:#eef3fa}th,td{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{font-weight:650}.sequence td:first-child{width:45px;color:var(--blue)}.sequence td:nth-child(2){min-width:180px}.sequence td:nth-child(3){min-width:250px}.state{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;margin:17px 0}.state .node{flex:1;min-width:190px;border:1px solid var(--line);border-radius:10px;padding:15px}.state .arrow{align-self:center;color:var(--blue);font-size:25px}.label{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase}.sources li{margin:12px 0}.sources a{font:13px ui-monospace,Consolas,monospace}summary{cursor:pointer;font-weight:700;color:var(--blue);padding:5px 0}details{margin-top:16px}ul{padding-left:22px}li{margin:6px 0}.mini,footer{font-size:13px}footer{color:var(--muted);margin-top:25px}section{scroll-margin-top:20px}@media(max-width:760px){main{padding:20px 12px 40px}.panel{padding:20px 16px}.grid{grid-template-columns:1fr}.lead{font-size:18px}.state .arrow{display:none}}@media print{body{background:white}main{max-width:none;padding:0}.panel{break-inside:avoid}nav{display:none}.diagram svg{min-width:0}pre{white-space:pre-wrap}.table-wrap{overflow:visible}a{color:inherit}}
+
+.sequence-image{overflow-x:auto;margin-top:18px;border:1px solid #d7e1ec;border-radius:10px}.seq-svg{display:block;width:100%;height:auto;min-width:0}#wide-diagram:checked~.sequence-image .seq-svg{width:1740px;max-width:none}label{cursor:pointer}#wide-diagram{margin-left:18px}@media print{.sequence-image{overflow:visible}#wide-diagram:checked~.sequence-image .seq-svg{width:100%}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="eyebrow">Current local source · S1 application route B · 2026-12-07</div>
+<h1>Every request and response<br>in <code>s1_b</code></h1>
+<p class="lead"><strong>Sophon chooses the function. Python owns execution.</strong><br>The current skill is a local, fictional vehicle-query fixture — not a second planning model and not a Claude skill file.</p>
+<div><span class="badge">CODE-CONFIRMED</span><span class="badge green">No separate Mario planner on B</span><span class="badge">Source explanation, not a live trace</span></div>
+<nav aria-label="Page sections"><a href="#flow">1. Full sequence image</a><a href="#tools">2. Two tools</a><a href="#example">3. Example</a><a href="#sequence">4. Wire sequence</a><a href="#skills">5. What “skill” means</a><a href="#sources">6. Source map</a></nav>
+<div class="notice"><strong>The shortest answer:</strong> <code>s1_b</code> advertises <code>mario_skill</code> to Sophon. Sophon proposes <code>vehicle_query</code> with <code>DEMO_CAR</code>. The gateway filters the proposal; the application checks script state and budgets; then Python awaits <code>synthetic_vehicle_query(...)</code>. Validated facts return under the original <code>call_id</code>, and Sophon can generate its next reply.</div>
+</header>
+<section class="panel" id="flow">
+<h2>1 / Full request–response image</h2>
+<p><strong>Read this image from top to bottom.</strong> Every numbered arrow identifies sender and receiver. Green dashed arrows name the request they answer. Follow <code>call_switch</code> through the first loop, then <code>call_skill</code> through the second.</p>
+<p class="notice">This is a representative successful sequence, not a captured trace. Payloads are readable projections: <code>I(C)</code>, <code>T</code>, <code>C0/C1/C2</code>, and result names are expanded inside the image. Unrelated lifecycle events and binary audio are omitted. Async streams may interleave.</p>
+<p><a href="sophon-s1b-request-response.svg">Open the full SVG separately</a> · Browser zoom: <kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd></p>
+<input type="radio" name="diagram-size" id="fit-diagram" checked><label for="fit-diagram"> Fit page</label>
+<input type="radio" name="diagram-size" id="wide-diagram"><label for="wide-diagram"> Full-size text (scroll horizontally)</label>
+<div class="sequence-image"><svg xmlns="http://www.w3.org/2000/svg" class="seq-svg" width="1740" height="11990" viewBox="0 0 1740 11990" role="img" aria-labelledby="seq-title seq-desc">
+<title id="seq-title">S1-B full request and response sequence</title><desc id="seq-desc">Six participant lanes, 50 numbered messages, both tool calls and their matching outputs, context acknowledgments, native bridge delivery, final audio and payload definitions. Every receipt references the request it answers.</desc>
+<defs><marker id="request" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#235bd2"/></marker><marker id="response" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#08735d"/></marker><marker id="local" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8651aa"/></marker><marker id="event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a5416"/></marker></defs>
+<rect width="1740" height="11990" fill="#f3f6fb"/>
+<rect x="0" y="0" width="1740" height="195" rx="0" fill="#14243a" stroke="none"/>
+<text x="30" y="42" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#ffffff" xml:space="preserve">S1-B: EVERY REQUEST, RESPONSE AND RETURN VALUE</text>
+<text x="30" y="76" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#d5e4ff" xml:space="preserve">ONE illustrative happy path: connect → audio → switch_script → context ACK → skill → context ACK → final reply</text>
+<text x="30" y="107" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#d5e4ff" xml:space="preserve">Payload projections / aliases are explicit. Illustrative IDs are not real trace evidence. No network or model was run.</text>
+<text x="30" y="137" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#d5e4ff" xml:space="preserve">Relay arrows include the browser observation leg; the browser never executes a tool. Other lifecycle/delta events may interleave.</text>
+<text x="30" y="168" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#d5e4ff" xml:space="preserve">Source: local Live application + inspected Tag native path, 2026-12-07. Read dependencies, not a measured global timeline.</text>
+<rect x="0" y="195" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="227" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">A / CONNECT AND ADVERTISE TOOLS</text>
+<text x="26" y="256" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">Blue = request; green dashed = response/receipt; purple = local Python; amber = emitted event. Read top to bottom.</text>
+<rect x="12" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="277" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="303" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="340" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="346" x2="145" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="346" x2="435" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="346" x2="725" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="346" x2="1015" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="346" x2="1305" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="346" x2="1595" y2="394" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M145 375 L435 375 L1305 375" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="413" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">01  Open the S1-B WebSocket</text>
+<text x="32" y="437" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Browser → Application relay → Realtime gateway</text>
+<text x="40" y="462" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Browser → application: GET /v1/realtime?route=s1_b   [WebSocket Upgrade]</text>
+<text x="40" y="484" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Application → gateway: GET /v1/realtime   [WebSocket Upgrade; route suffix removed]</text>
+<text x="40" y="513" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Two socket connections, not one forwarded URL. Both successful upgrades use HTTP 101; private hosts/ports are intentionally omitted.</text>
+<rect x="14" y="545" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="551" x2="145" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="551" x2="435" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="551" x2="725" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="551" x2="1015" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="551" x2="1305" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="551" x2="1595" y2="599" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 580 L435 580 L145 580" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<text x="32" y="618" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">02  Public session created   [answers / follows #01]</text>
+<text x="32" y="642" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="667" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.created</text>
+<text x="40" y="689" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session.id: sess_demo</text>
+<text x="40" y="718" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application creates RouteSession(&quot;s1_b&quot;, &quot;sess_demo&quot;). Initial state is C0 = Script_1, revision 0, generation 0.</text>
+<rect x="14" y="750" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="756" x2="145" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="756" x2="435" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="756" x2="725" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="756" x2="1015" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="756" x2="1305" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="756" x2="1595" y2="804" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M145 785 L435 785" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="823" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">03  Browser asks for audio configuration</text>
+<text x="32" y="847" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Browser → Application relay</text>
+<text x="40" y="872" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update</text>
+<text x="40" y="894" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {output_modalities:[&quot;audio&quot;], audio:{input:{format:{type:&quot;audio/pcm&quot;,rate:16000},</text>
+<text x="40" y="916" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  transcription:{enabled:true}},output:{format:{type:&quot;audio/pcm&quot;,rate:24000}}}}</text>
+<text x="40" y="945" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Readable payload projection, not literal JSON. Browser does not supply tools or application policy.</text>
+<rect x="14" y="977" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="983" x2="145" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="983" x2="435" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="983" x2="725" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="983" x2="1015" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="983" x2="1305" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="983" x2="1595" y2="1031" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 1012 L1305 1012" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="1050" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">04  Application installs its own instructions and tools</text>
+<text x="32" y="1074" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="1099" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update</text>
+<text x="40" y="1121" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {audio:&lt;browser audio settings&gt;, output_modalities:[&quot;audio&quot;],</text>
+<text x="40" y="1143" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  instructions:I(C0), tools:T, tool_choice:&quot;auto&quot;}</text>
+<text x="40" y="1172" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">I(C0) = application policy + script overview + active context C0. T contains switch_script and mario_skill. Definitions are inside this image.</text>
+<rect x="14" y="1204" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="1210" x2="145" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="1210" x2="435" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="1210" x2="725" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="1210" x2="1015" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="1210" x2="1305" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="1210" x2="1595" y2="1258" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 1239 L1595 1239" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="1277" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">05  Gateway starts the native adapter</text>
+<text x="32" y="1301" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="1326" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update</text>
+<text x="40" y="1348" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {instructions:&lt;I(C0) + gateway speech/tool rules&gt;, input_audio_format:&quot;pcm_f32le&quot;,</text>
+<text x="40" y="1370" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  output_audio_format:&quot;pcm16&quot;, extra_body:{tools:T,tool_mode:&quot;client&quot;,bridge_key:K,history:[],...},...}</text>
+<text x="40" y="1399" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Initial native configuration is normalized by the adapter, not a byte-for-byte copy of the public message. K is a bridge binding, not call_id.</text>
+<rect x="14" y="1431" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="1437" x2="145" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="1437" x2="435" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="1437" x2="725" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="1437" x2="1015" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="1437" x2="1305" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="1437" x2="1595" y2="1485" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 1466 L1305 1466" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="1504" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">06  Native session created   [answers / follows #05]</text>
+<text x="32" y="1528" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="1553" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.created</text>
+<text x="40" y="1575" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session.id: native_demo</text>
+<text x="40" y="1604" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Native session identity is distinct from public sess_demo. Adapter.start() waits for native session.created.</text>
+<rect x="14" y="1636" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="1642" x2="145" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="1642" x2="435" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="1642" x2="725" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="1642" x2="1015" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="1642" x2="1305" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="1642" x2="1595" y2="1690" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 1671 L435 1671 L145 1671" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="1709" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">07  Public configuration acknowledged   [answers / follows #04]</text>
+<text x="32" y="1733" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="1758" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.updated</text>
+<text x="40" y="1780" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {id:&quot;sess_demo&quot;,instructions:I(C0),tools:T,tool_choice:&quot;auto&quot;,...}</text>
+<text x="40" y="1809" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Completes application update #04; browser observes completion of its configuration #03. No call_id is involved.</text>
+<rect x="0" y="1841" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="1873" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">B / ONE CUSTOMER INPUT</text>
+<text x="26" y="1902" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">The same input item, input_demo, owns both tool calls below. Audio is a stream, not one request with one response.</text>
+<rect x="12" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="1923" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="1949" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="1986" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="1992" x2="145" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="1992" x2="435" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="1992" x2="725" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="1992" x2="1015" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="1992" x2="1305" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="1992" x2="1595" y2="2040" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M145 2021 L435 2021 L1305 2021" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="2059" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">08  Stream microphone audio</text>
+<text x="32" y="2083" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Browser → Application relay → Realtime gateway</text>
+<text x="40" y="2108" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: input_audio_buffer.append</text>
+<text x="40" y="2130" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">audio: &quot;&lt;base64 PCM16 chunks&gt;&quot;</text>
+<text x="40" y="2159" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application relays the append event. Many chunks repeat; there is no per-chunk success acknowledgment.</text>
+<rect x="14" y="2191" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="2197" x2="145" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="2197" x2="435" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="2197" x2="725" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="2197" x2="1015" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="2197" x2="1305" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="2197" x2="1595" y2="2245" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 2226 L1595 2226" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="2264" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">09  Forward normalized audio to native</text>
+<text x="32" y="2288" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="2313" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: input_audio_buffer.append</text>
+<text x="40" y="2335" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">audio: &quot;&lt;base64 float32 audio&gt;&quot;    format: pcm_f32le    sample_rate_hz: 16000</text>
+<text x="40" y="2364" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Gateway decodes/resamples; adapter sends native float32 audio. This is the same customer audio, not a second user request.</text>
+<rect x="14" y="2396" width="1712" height="241" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="2402" x2="145" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="2402" x2="435" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="2402" x2="725" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="2402" x2="1015" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="2402" x2="1305" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="2402" x2="1595" y2="2450" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 2431 L435 2431 L145 2431" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<text x="32" y="2469" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">10  Input events and transcription become available   [answers / follows #08]</text>
+<text x="32" y="2493" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="2518" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: input_audio_buffer.speech_started</text>
+<text x="40" y="2540" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: input_audio_buffer.committed   item_id: input_demo</text>
+<text x="40" y="2562" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: conversation.item.input_audio_transcription.completed</text>
+<text x="40" y="2584" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  item_id: input_demo   transcript: &quot;How many seats does DEMO_CAR have?&quot;</text>
+<text x="40" y="2613" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Grouped input milestones; other VAD/item events are omitted. The gateway owns auxiliary ASR. Application stores input_demo + transcript before execution.</text>
+<rect x="0" y="2645" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="2677" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">C / TOOL CALL #1 — SWITCH_SCRIPT</text>
+<text x="26" y="2706" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">call_switch identifies this operation. It is different from input_demo, the public session ID, and response IDs.</text>
+<rect x="12" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="2727" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="2753" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="2790" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="2796" x2="145" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="2796" x2="435" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="2796" x2="725" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="2796" x2="1015" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="2796" x2="1305" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="2796" x2="1595" y2="2844" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 2812h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="2863" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">11  Thinker proposes the switch; native parses it</text>
+<text x="32" y="2887" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge  [local operation]</text>
+<text x="40" y="2912" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">&lt;tool_call&gt;{&quot;name&quot;:&quot;switch_script&quot;,&quot;arguments&quot;:{&quot;target_script&quot;:&quot;Script_4&quot;}}&lt;/tool_call&gt;</text>
+<text x="40" y="2934" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Native parser allocates call_id = call_switch</text>
+<text x="40" y="2963" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Illustrative model output. On the Tag path, publication waits for completed output and trusted release; tool markup is not skill execution.</text>
+<rect x="14" y="2995" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="3001" x2="145" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="3001" x2="435" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="3001" x2="725" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="3001" x2="1015" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="3001" x2="1305" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="3001" x2="1595" y2="3049" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 3030 L1595 3030" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="3068" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">12  Gateway polls the session bridge</text>
+<text x="32" y="3092" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="3117" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">GET /bridge/K/events?wait=20</text>
+<text x="40" y="3146" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">A repeated long-poll request. This transports native proposals; it does not run a business tool.</text>
+<rect x="14" y="3178" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="3184" x2="145" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="3184" x2="435" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="3184" x2="725" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="3184" x2="1015" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="3184" x2="1305" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="3184" x2="1595" y2="3232" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 3213 L1305 3213" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="3251" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">13  Bridge returns the native tool proposal   [answers / follows #12]</text>
+<text x="32" y="3275" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="3300" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">HTTP 200</text>
+<text x="40" y="3322" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;events&quot;:[{&quot;type&quot;:&quot;tool_call&quot;,&quot;call_id&quot;:&quot;call_switch&quot;,&quot;name&quot;:&quot;switch_script&quot;,</text>
+<text x="40" y="3344" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  &quot;arguments&quot;:{&quot;target_script&quot;:&quot;Script_4&quot;},...}]}</text>
+<text x="40" y="3373" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Native arguments are an object. Gateway checks loaded binding/schema, input readiness and grounding when enabled.</text>
+<rect x="14" y="3405" width="1712" height="262" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="3411" x2="145" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="3411" x2="435" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="3411" x2="725" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="3411" x2="1015" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="3411" x2="1305" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="3411" x2="1595" y2="3459" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 3440 L435 3440 L145 3440" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<g id="switch-proposal">
+<text x="32" y="3478" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">14  Publish the switch function call</text>
+<text x="32" y="3502" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="3527" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.function_call_arguments.done</text>
+<text x="40" y="3549" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">call_id: call_switch    name: switch_script</text>
+<text x="40" y="3571" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">response_id: resp_switch_proposal</text>
+<text x="40" y="3593" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">arguments: &quot;{\&quot;target_script\&quot;:\&quot;Script_4\&quot;}&quot;</text>
+<text x="40" y="3622" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application queues this call and forwards the observed proposal to the browser. The initial gateway response.created (resp_switch_proposal) and other item/delta events are omitted;</text>
+<text x="40" y="3643" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve"> browser observation is not execution success.</text>
+</g>
+<rect x="14" y="3675" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="3681" x2="145" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="3681" x2="435" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="3681" x2="725" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="3681" x2="1015" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="3681" x2="1305" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="3681" x2="1595" y2="3729" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 3710 L725 3710" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="3748" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">15  Execute the validated switch request locally</text>
+<text x="32" y="3772" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → RouteSession / core  [local operation]</text>
+<text x="40" y="3797" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">await RouteSession.execute(&quot;call_switch&quot;, &quot;switch_script&quot;, {&quot;target_script&quot;:&quot;Script_4&quot;},</text>
+<text x="40" y="3819" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  input_id=&quot;input_demo&quot;, original_input=&quot;How many seats does DEMO_CAR have?&quot;)</text>
+<text x="40" y="3841" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">→ _perform() → _apply() → ScriptCore.validate_action() → switch(&quot;Script_4&quot;)</text>
+<text x="40" y="3870" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Admission advances generation to 1. Check identities, duplicates, allowed transition and action cap. No skill function or separate planner is called.</text>
+<rect x="14" y="3902" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="3908" x2="145" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="3908" x2="435" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="3908" x2="725" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="3908" x2="1015" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="3908" x2="1305" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="3908" x2="1595" y2="3956" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M725 3937 L435 3937" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="3975" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">16  Local switch result returns to application   [answers / follows #15]</text>
+<text x="32" y="3999" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">RouteSession / core → Application relay</text>
+<text x="40" y="4024" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">RouteResult(operation_state=&quot;completed&quot;, context_changed=True, generation=1, revision=1, ...)</text>
+<text x="40" y="4046" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">output = JSON.stringify(SWITCH_RESULT)</text>
+<text x="40" y="4068" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">SWITCH_RESULT = {schema:&quot;sophon.s1.result.v1&quot;,status:&quot;switched&quot;,context:C1,result:null,error:null}</text>
+<text x="40" y="4097" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">C1 = Script_4, revision 1, generation 1, vehicle_id null. This Python return does not yet notify native or authorize speech.</text>
+<rect x="14" y="4129" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="4135" x2="145" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="4135" x2="435" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="4135" x2="725" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="4135" x2="1015" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="4135" x2="1305" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="4135" x2="1595" y2="4183" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 4164 L1305 4164" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="4202" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">17  call_switch: request the new native context</text>
+<text x="32" y="4226" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="4251" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update</text>
+<text x="40" y="4273" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {instructions:I(C1),tools:T,tool_choice:&quot;auto&quot;}</text>
+<text x="40" y="4302" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application holds this call&#x27;s result until context acknowledgment arrives. Tools stay the same; active context changes.</text>
+<rect x="14" y="4334" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="4340" x2="145" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="4340" x2="435" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="4340" x2="725" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="4340" x2="1015" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="4340" x2="1305" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="4340" x2="1595" y2="4388" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 4369 L1595 4369" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="4407" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">18  call_switch: apply context on the native socket</text>
+<text x="32" y="4431" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="4456" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update    event_id: evt_switch_context</text>
+<text x="40" y="4478" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {instructions:&lt;I(C1) + gateway rules&gt;,extra_body:&lt;current adapter extra_body&gt;}</text>
+<text x="40" y="4507" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Adapter.set_instructions() sends a native update. No new native session or model planner is created.</text>
+<rect x="14" y="4539" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="4545" x2="145" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="4545" x2="435" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="4545" x2="725" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="4545" x2="1015" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="4545" x2="1305" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="4545" x2="1595" y2="4593" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 4574 L1305 4574" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="4612" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">19  call_switch: native context acknowledgment   [answers / follows #18]</text>
+<text x="32" y="4636" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="4661" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.updated</text>
+<text x="40" y="4683" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: &lt;native session configuration&gt;</text>
+<text x="40" y="4712" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Success is matched to the pending update, not an echoed call_id. Native success ACK has no verified exact event_id mapping; error matching can use event_id.</text>
+<rect x="14" y="4744" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="4750" x2="145" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="4750" x2="435" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="4750" x2="725" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="4750" x2="1015" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="4750" x2="1305" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="4750" x2="1595" y2="4798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 4779 L435 4779 L145 4779" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="4817" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">20  call_switch: public context acknowledgment   [answers / follows #17]</text>
+<text x="32" y="4841" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="4866" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.updated</text>
+<text x="40" y="4888" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {id:&quot;sess_demo&quot;,instructions:I(C1),tools:T,...}</text>
+<text x="40" y="4917" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application update lock resolves its pending future. Browser also sees the event. No result is posted if this update is rejected.</text>
+<rect x="14" y="4949" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="4955" x2="145" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="4955" x2="435" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="4955" x2="725" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="4955" x2="1015" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="4955" x2="1305" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="4955" x2="1595" y2="5003" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 4984 L1305 4984" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<g id="call_switch-output">
+<text x="32" y="5022" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">21  call_switch: return the tool result to the gateway</text>
+<text x="32" y="5046" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="5071" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: conversation.item.create</text>
+<text x="40" y="5093" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">item: {type:&quot;function_call_output&quot;,call_id:&quot;call_switch&quot;,output:JSON.stringify(SWITCH_RESULT)}</text>
+<text x="40" y="5122" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">This answers tool proposal #14 by the SAME call_id=call_switch. output is a string, not a JSON object. Gateway initially queues it; no native-acceptance ACK yet.</text>
+</g>
+<rect x="14" y="5154" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="5160" x2="145" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="5160" x2="435" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="5160" x2="725" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="5160" x2="1015" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="5160" x2="1305" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="5160" x2="1595" y2="5208" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 5189 L1305 5189" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="5227" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">22  call_switch: request continuation / flush the queued output</text>
+<text x="32" y="5251" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="5276" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;type&quot;:&quot;response.create&quot;}</text>
+<text x="40" y="5305" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">No call_id appears here. Gateway selects pending outputs from its session-owned call ledger. It does NOT forward this as native response.create.</text>
+<rect x="14" y="5337" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="5343" x2="145" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="5343" x2="435" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="5343" x2="725" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="5343" x2="1015" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="5343" x2="1305" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="5343" x2="1595" y2="5391" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 5372 L435 5372 L145 5372" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="5410" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">23  call_switch: gateway creates a continuation response   [answers / follows #22]</text>
+<text x="32" y="5434" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="5459" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.created</text>
+<text x="40" y="5481" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">response: {id:&quot;resp_after_switch&quot;,status:&quot;in_progress&quot;,...}</text>
+<text x="40" y="5510" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">This event can precede native result acceptance. A new response ID is not a new call ID and does not prove that the tool result was accepted.</text>
+<rect x="14" y="5542" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="5548" x2="145" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="5548" x2="435" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="5548" x2="725" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="5548" x2="1015" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="5548" x2="1305" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="5548" x2="1595" y2="5596" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 5577 L1595 5577" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="5615" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">24  call_switch: deliver the queued result through the native bridge</text>
+<text x="32" y="5639" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="5664" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">POST /bridge/K/result</text>
+<text x="40" y="5686" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;call_id&quot;:&quot;call_switch&quot;,&quot;output&quot;:&lt;wire_output string&gt;,&quot;speak&quot;:true}</text>
+<text x="40" y="5708" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">wire_output = JSON.stringify(SWITCH_RESULT) + optional grounding.failure_hint(...)</text>
+<text x="40" y="5737" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">engine.tool_result() performs delivery only. On the Tag path, a current registered result enters history and schedules follow-up. Delivery replay must not execute the skill again.</text>
+<rect x="14" y="5769" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="5775" x2="145" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="5775" x2="435" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="5775" x2="725" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="5775" x2="1015" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="5775" x2="1305" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="5775" x2="1595" y2="5823" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 5804 L1305 5804" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="5842" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">25  call_switch: native result-delivery receipt   [answers / follows #24]</text>
+<text x="32" y="5866" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="5891" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">HTTP 200 → adapter returns accepted=True</text>
+<text x="40" y="5920" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Happy path shown. Non-200, exception or transport uncertainty is not business rollback, and does not authorize rerunning the operation.</text>
+<rect x="14" y="5952" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="5958" x2="145" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="5958" x2="435" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="5958" x2="725" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="5958" x2="1015" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="5958" x2="1305" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="5958" x2="1595" y2="6006" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 5987 L435 5987 L145 5987" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="6025" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">26  call_switch: acknowledge the tool-result item   [answers / follows #21]</text>
+<text x="32" y="6049" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="6074" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">types: conversation.item.added → conversation.item.done → conversation.item.created</text>
+<text x="40" y="6096" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">item: {type:&quot;function_call_output&quot;,call_id:&quot;call_switch&quot;,output:JSON.stringify(SWITCH_RESULT),</text>
+<text x="40" y="6118" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  id:&lt;gateway result-item ID&gt;,status:&quot;completed&quot;,...}</text>
+<text x="40" y="6147" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">These three public events acknowledge output request #21 after native acceptance. They answer the same call_switch, not the next tool call.</text>
+<rect x="0" y="6179" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="6211" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">D / TOOL CALL #2 — MARIO_SKILL</text>
+<text x="26" y="6240" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">Sophon continues with Script_4 and may now request the skill. This is a NEW tool call, not the response to call_switch.</text>
+<rect x="12" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="6261" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="6287" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="6324" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="6330" x2="145" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="6330" x2="435" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="6330" x2="725" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="6330" x2="1015" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="6330" x2="1305" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="6330" x2="1595" y2="6378" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 6346h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="6397" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">27  Thinker proposes the read-only skill</text>
+<text x="32" y="6421" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge  [local operation]</text>
+<text x="40" y="6446" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">&lt;tool_call&gt;{&quot;name&quot;:&quot;mario_skill&quot;,&quot;arguments&quot;:{&quot;skill&quot;:&quot;vehicle_query&quot;,</text>
+<text x="40" y="6468" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  &quot;params&quot;:{&quot;vehicle_id&quot;:&quot;DEMO_CAR&quot;}}}&lt;/tool_call&gt;</text>
+<text x="40" y="6490" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Native parser allocates call_id = call_skill</text>
+<text x="40" y="6519" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Same customer input_demo, new call_id=call_skill. No new browser utterance is required for this illustrative two-action flow.</text>
+<rect x="14" y="6551" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="6557" x2="145" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="6557" x2="435" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="6557" x2="725" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="6557" x2="1015" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="6557" x2="1305" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="6557" x2="1595" y2="6605" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 6586 L1595 6586" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="6624" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">28  Gateway polls for the next native tool event</text>
+<text x="32" y="6648" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="6673" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">GET /bridge/K/events?wait=20</text>
+<text x="40" y="6702" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Long-polling repeats independently of audio and response streaming.</text>
+<rect x="14" y="6734" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="6740" x2="145" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="6740" x2="435" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="6740" x2="725" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="6740" x2="1015" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="6740" x2="1305" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="6740" x2="1595" y2="6788" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 6769 L1305 6769" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="6807" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">29  Bridge returns the skill proposal   [answers / follows #28]</text>
+<text x="32" y="6831" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="6856" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">HTTP 200</text>
+<text x="40" y="6878" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;events&quot;:[{&quot;type&quot;:&quot;tool_call&quot;,&quot;call_id&quot;:&quot;call_skill&quot;,&quot;name&quot;:&quot;mario_skill&quot;,</text>
+<text x="40" y="6900" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  &quot;arguments&quot;:{&quot;skill&quot;:&quot;vehicle_query&quot;,&quot;params&quot;:{&quot;vehicle_id&quot;:&quot;DEMO_CAR&quot;}},...}]}</text>
+<text x="40" y="6929" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Gateway applies the same schema/input/grounding filter before public dispatch.</text>
+<rect x="14" y="6961" width="1712" height="262" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="6967" x2="145" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="6967" x2="435" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="6967" x2="725" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="6967" x2="1015" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="6967" x2="1305" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="6967" x2="1595" y2="7015" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 6996 L435 6996 L145 6996" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<g id="skill-proposal">
+<text x="32" y="7034" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">30  Publish the skill function call</text>
+<text x="32" y="7058" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="7083" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.function_call_arguments.done</text>
+<text x="40" y="7105" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">call_id: call_skill    name: mario_skill</text>
+<text x="40" y="7127" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">response_id: resp_after_switch</text>
+<text x="40" y="7149" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">arguments: &quot;{\&quot;skill\&quot;:\&quot;vehicle_query\&quot;,\&quot;params\&quot;:{\&quot;vehicle_id\&quot;:\&quot;DEMO_CAR\&quot;}}&quot;</text>
+<text x="40" y="7178" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Public arguments is a JSON-encoded string. This illustrates the second call within resp_after_switch; native response completion may instead require a new public response. </text>
+<text x="40" y="7199" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application binds the input/epoch independently.</text>
+</g>
+<rect x="14" y="7231" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="7237" x2="145" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="7237" x2="435" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="7237" x2="725" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="7237" x2="1015" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="7237" x2="1305" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="7237" x2="1595" y2="7285" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 7266 L725 7266" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="7304" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">31  Execute the skill request locally</text>
+<text x="32" y="7328" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → RouteSession / core  [local operation]</text>
+<text x="40" y="7353" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">await RouteSession.execute(&quot;call_skill&quot;, &quot;mario_skill&quot;,</text>
+<text x="40" y="7375" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  {&quot;skill&quot;:&quot;vehicle_query&quot;,&quot;params&quot;:{&quot;vehicle_id&quot;:&quot;DEMO_CAR&quot;}},</text>
+<text x="40" y="7397" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  input_id=&quot;input_demo&quot;, original_input=&quot;How many seats does DEMO_CAR have?&quot;)</text>
+<text x="40" y="7426" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Core requires current_script=Script_4, this exact skill/vehicle, and remaining per-input budget. No separate Mario planner is used.</text>
+<rect x="14" y="7458" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="7464" x2="145" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="7464" x2="435" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="7464" x2="725" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="7464" x2="1015" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="7464" x2="1305" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="7464" x2="1595" y2="7512" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M725 7493 L1015 7493" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<g id="actual-skill">
+<text x="32" y="7531" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">32  The actual skill invocation — a Python await</text>
+<text x="32" y="7555" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">RouteSession / core → Python skill  [local operation]</text>
+<text x="40" y="7580" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">await self._skill_runner(&quot;vehicle_query&quot;, {&quot;vehicle_id&quot;:&quot;DEMO_CAR&quot;})</text>
+<text x="40" y="7602" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Default runner: synthetic_vehicle_query</text>
+<text x="40" y="7631" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">This is the precise point where the skill runs. It is a local async function, NOT HTTP, shell execution, SKILL.md loading or a second model call.</text>
+</g>
+<rect x="14" y="7663" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="7669" x2="145" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="7669" x2="435" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="7669" x2="725" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="7669" x2="1015" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="7669" x2="1305" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="7669" x2="1595" y2="7717" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1015 7698 L725 7698" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="7736" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">33  Python skill returns facts   [answers / follows #32]</text>
+<text x="32" y="7760" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Python skill → RouteSession / core</text>
+<text x="40" y="7785" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;source&quot;:&quot;synthetic_fixture&quot;,&quot;synthetic&quot;:true,&quot;vehicle_id&quot;:&quot;DEMO_CAR&quot;,&quot;available&quot;:true,&quot;seats&quot;:4}</text>
+<text x="40" y="7814" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Core validates the exact five-field synthetic fixture, then records DEMO_CAR. First vehicle recording changes revision from 1 to 2.</text>
+<rect x="14" y="7846" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="7852" x2="145" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="7852" x2="435" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="7852" x2="725" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="7852" x2="1015" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="7852" x2="1305" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="7852" x2="1595" y2="7900" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M725 7881 L435 7881" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="7919" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">34  Validated skill result returns to application   [answers / follows #31]</text>
+<text x="32" y="7943" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">RouteSession / core → Application relay</text>
+<text x="40" y="7968" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">RouteResult(operation_state=&quot;completed&quot;,context_changed=True,generation=1,revision=2,...)</text>
+<text x="40" y="7990" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">output = JSON.stringify(SKILL_RESULT)</text>
+<text x="40" y="8012" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">SKILL_RESULT = {schema:&quot;sophon.s1.result.v1&quot;,status:&quot;skill&quot;,context:C2,result:FACTS,error:null}</text>
+<text x="40" y="8041" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">FACTS is the dictionary in the preceding skill return. C2 remains Script_4; fields.vehicle_id=DEMO_CAR. Still no native output until context ACK.</text>
+<rect x="14" y="8073" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="8079" x2="145" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="8079" x2="435" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="8079" x2="725" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="8079" x2="1015" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="8079" x2="1305" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="8079" x2="1595" y2="8127" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 8108 L1305 8108" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="8146" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">35  call_skill: request the new native context</text>
+<text x="32" y="8170" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="8195" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update</text>
+<text x="40" y="8217" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {instructions:I(C2),tools:T,tool_choice:&quot;auto&quot;}</text>
+<text x="40" y="8246" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application holds this call&#x27;s result until context acknowledgment arrives. Tools stay the same; active context changes.</text>
+<rect x="14" y="8278" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="8284" x2="145" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="8284" x2="435" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="8284" x2="725" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="8284" x2="1015" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="8284" x2="1305" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="8284" x2="1595" y2="8332" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 8313 L1595 8313" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="8351" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">36  call_skill: apply context on the native socket</text>
+<text x="32" y="8375" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="8400" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.update    event_id: evt_skill_context</text>
+<text x="40" y="8422" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {instructions:&lt;I(C2) + gateway rules&gt;,extra_body:&lt;current adapter extra_body&gt;}</text>
+<text x="40" y="8451" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Adapter.set_instructions() sends a native update. No new native session or model planner is created.</text>
+<rect x="14" y="8483" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="8489" x2="145" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="8489" x2="435" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="8489" x2="725" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="8489" x2="1015" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="8489" x2="1305" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="8489" x2="1595" y2="8537" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 8518 L1305 8518" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="8556" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">37  call_skill: native context acknowledgment   [answers / follows #36]</text>
+<text x="32" y="8580" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="8605" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.updated</text>
+<text x="40" y="8627" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: &lt;native session configuration&gt;</text>
+<text x="40" y="8656" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Success is matched to the pending update, not an echoed call_id. Native success ACK has no verified exact event_id mapping; error matching can use event_id.</text>
+<rect x="14" y="8688" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="8694" x2="145" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="8694" x2="435" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="8694" x2="725" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="8694" x2="1015" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="8694" x2="1305" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="8694" x2="1595" y2="8742" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 8723 L435 8723 L145 8723" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="8761" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">38  call_skill: public context acknowledgment   [answers / follows #35]</text>
+<text x="32" y="8785" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="8810" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: session.updated</text>
+<text x="40" y="8832" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">session: {id:&quot;sess_demo&quot;,instructions:I(C2),tools:T,...}</text>
+<text x="40" y="8861" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Application update lock resolves its pending future. Browser also sees the event. No result is posted if this update is rejected.</text>
+<rect x="14" y="8893" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="8899" x2="145" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="8899" x2="435" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="8899" x2="725" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="8899" x2="1015" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="8899" x2="1305" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="8899" x2="1595" y2="8947" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 8928 L1305 8928" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<g id="call_skill-output">
+<text x="32" y="8966" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">39  call_skill: return the tool result to the gateway</text>
+<text x="32" y="8990" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="9015" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: conversation.item.create</text>
+<text x="40" y="9037" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">item: {type:&quot;function_call_output&quot;,call_id:&quot;call_skill&quot;,output:JSON.stringify(SKILL_RESULT)}</text>
+<text x="40" y="9066" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">This answers tool proposal #30 by the SAME call_id=call_skill. output is a string, not a JSON object. Gateway initially queues it; no native-acceptance ACK yet.</text>
+</g>
+<rect x="14" y="9098" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="9104" x2="145" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="9104" x2="435" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="9104" x2="725" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="9104" x2="1015" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="9104" x2="1305" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="9104" x2="1595" y2="9152" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 9133 L1305 9133" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="9171" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">40  call_skill: request continuation / flush the queued output</text>
+<text x="32" y="9195" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay → Realtime gateway</text>
+<text x="40" y="9220" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;type&quot;:&quot;response.create&quot;}</text>
+<text x="40" y="9249" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">No call_id appears here. Gateway selects pending outputs from its session-owned call ledger. It does NOT forward this as native response.create.</text>
+<rect x="14" y="9281" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="9287" x2="145" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="9287" x2="435" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="9287" x2="725" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="9287" x2="1015" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="9287" x2="1305" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="9287" x2="1595" y2="9335" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 9316 L435 9316 L145 9316" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="9354" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">41  call_skill: gateway creates a continuation response   [answers / follows #40]</text>
+<text x="32" y="9378" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="9403" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.created</text>
+<text x="40" y="9425" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">response: {id:&quot;resp_after_skill&quot;,status:&quot;in_progress&quot;,...}</text>
+<text x="40" y="9454" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">This event can precede native result acceptance. A new response ID is not a new call ID and does not prove that the tool result was accepted.</text>
+<rect x="14" y="9486" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="9492" x2="145" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="9492" x2="435" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="9492" x2="725" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="9492" x2="1015" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="9492" x2="1305" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="9492" x2="1595" y2="9540" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 9521 L1595 9521" fill="none" stroke="#235bd2" stroke-width="3" marker-end="url(#request)"/>
+<text x="32" y="9559" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#235bd2" xml:space="preserve">42  call_skill: deliver the queued result through the native bridge</text>
+<text x="32" y="9583" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Native Sophon + bridge</text>
+<text x="40" y="9608" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">POST /bridge/K/result</text>
+<text x="40" y="9630" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">{&quot;call_id&quot;:&quot;call_skill&quot;,&quot;output&quot;:&lt;wire_output string&gt;,&quot;speak&quot;:true}</text>
+<text x="40" y="9652" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">wire_output = JSON.stringify(SKILL_RESULT) + optional grounding.failure_hint(...)</text>
+<text x="40" y="9681" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">engine.tool_result() performs delivery only. On the Tag path, a current registered result enters history and schedules follow-up. Delivery replay must not execute the skill again.</text>
+<rect x="14" y="9713" width="1712" height="175" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="9719" x2="145" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="9719" x2="435" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="9719" x2="725" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="9719" x2="1015" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="9719" x2="1305" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="9719" x2="1595" y2="9767" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 9748 L1305 9748" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="9786" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">43  call_skill: native result-delivery receipt   [answers / follows #42]</text>
+<text x="32" y="9810" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="9835" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">HTTP 200 → adapter returns accepted=True</text>
+<text x="40" y="9864" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Happy path shown. Non-200, exception or transport uncertainty is not business rollback, and does not authorize rerunning the operation.</text>
+<rect x="14" y="9896" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="9902" x2="145" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="9902" x2="435" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="9902" x2="725" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="9902" x2="1015" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="9902" x2="1305" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="9902" x2="1595" y2="9950" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 9931 L435 9931 L145 9931" fill="none" stroke="#08735d" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#response)"/>
+<text x="32" y="9969" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#08735d" xml:space="preserve">44  call_skill: acknowledge the tool-result item   [answers / follows #39]</text>
+<text x="32" y="9993" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="10018" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">types: conversation.item.added → conversation.item.done → conversation.item.created</text>
+<text x="40" y="10040" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">item: {type:&quot;function_call_output&quot;,call_id:&quot;call_skill&quot;,output:JSON.stringify(SKILL_RESULT),</text>
+<text x="40" y="10062" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">  id:&lt;gateway result-item ID&gt;,status:&quot;completed&quot;,...}</text>
+<text x="40" y="10091" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">These three public events acknowledge output request #39 after native acceptance. They answer the same call_skill, not the next tool call.</text>
+<rect x="0" y="10123" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="10155" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">E / FINAL RESPONSE STREAM</text>
+<text x="26" y="10184" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">The native model generates from accepted facts. Example wording is illustrative, not a guarantee or a captured run.</text>
+<rect x="12" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="10205" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="10231" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="10268" width="1712" height="219" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="10274" x2="145" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="10274" x2="435" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="10274" x2="725" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="10274" x2="1015" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="10274" x2="1305" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="10274" x2="1595" y2="10322" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1595 10303 L1305 10303" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<text x="32" y="10341" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">45  Native generates text/audio from the accepted skill result</text>
+<text x="32" y="10365" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Native Sophon + bridge → Realtime gateway</text>
+<text x="40" y="10390" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Native stream: response.output_audio_transcript.delta / response.output_audio.delta</text>
+<text x="40" y="10412" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Native rid: native_reply_demo    (distinct from public resp_after_skill)</text>
+<text x="40" y="10434" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Illustrative text: &quot;In this fictional demo, DEMO_CAR has four seats.&quot;</text>
+<text x="40" y="10463" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Native response identity is mapped by the adapter/gateway when available; never assume native rid equals public response_id. Audio may interleave with receipt processing.</text>
+<rect x="14" y="10495" width="1712" height="241" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="10501" x2="145" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="10501" x2="435" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="10501" x2="725" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="10501" x2="1015" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="10501" x2="1305" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="10501" x2="1595" y2="10549" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M1305 10530 L435 10530 L145 10530" fill="none" stroke="#9a5416" stroke-width="3" marker-end="url(#event)"/>
+<text x="32" y="10568" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#9a5416" xml:space="preserve">46  Gateway relays the final public response stream</text>
+<text x="32" y="10592" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Realtime gateway → Application relay → Browser</text>
+<text x="40" y="10617" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.output_audio_transcript.delta    response_id: resp_after_skill    delta: &lt;text fragment&gt;</text>
+<text x="40" y="10639" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.output_audio.delta               response_id: resp_after_skill    delta: &lt;base64 PCM16&gt;</text>
+<text x="40" y="10661" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">... repeat fragments ...</text>
+<text x="40" y="10683" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">type: response.done    response: {id:&quot;resp_after_skill&quot;,status:&quot;completed&quot;,...}</text>
+<text x="40" y="10712" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">These events belong to the response created after the SECOND response.create. They are not function_call_output; the browser decodes/renders audio.</text>
+<rect x="14" y="10744" width="1712" height="197" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="10750" x2="145" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="10750" x2="435" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="10750" x2="725" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="10750" x2="1015" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="10750" x2="1305" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="10750" x2="1595" y2="10798" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M145 10766h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="10817" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">47  Browser consumes audio; no business receipt is invented</text>
+<text x="32" y="10841" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Browser  [local operation]</text>
+<text x="40" y="10866" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Audio received → decode → source-sample render consumption</text>
+<text x="40" y="10888" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">No application skill call is executed in the browser. Physical audibility remains unverified.</text>
+<text x="40" y="10917" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">A completed response, accepted result or browser render report does not establish speaker audibility, model correctness or full trace correlation.</text>
+<rect x="0" y="10949" width="1740" height="137" rx="0" fill="#e7eef9" stroke="none"/>
+<text x="26" y="10981" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#17283d" xml:space="preserve">F / PAYLOAD DEFINITIONS AND CORRELATION KEY</text>
+<text x="26" y="11010" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#435b76" xml:space="preserve">Named payloads keep the arrows readable. Their expansion is shown here, inside the same full image.</text>
+<rect x="12" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="24" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Browser</text>
+<rect x="302" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="314" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Application relay</text>
+<rect x="592" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="604" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">RouteSession / core</text>
+<rect x="882" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="894" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Python skill</text>
+<rect x="1172" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1184" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Realtime gateway</text>
+<rect x="1462" y="11031" width="266" height="40" rx="7" fill="#ffffff" stroke="#c9d7ea"/>
+<text x="1474" y="11057" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#17283d" xml:space="preserve">Native Sophon + bridge</text>
+<rect x="14" y="11094" width="1712" height="241" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="11100" x2="145" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="11100" x2="435" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="11100" x2="725" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="11100" x2="1015" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="11100" x2="1305" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="11100" x2="1595" y2="11148" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M725 11116h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="11167" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">48  C0, C1, C2: the active context snapshots</text>
+<text x="32" y="11191" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">RouteSession / core  [local operation]</text>
+<text x="40" y="11216" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Common context keys: session_id=&quot;sess_demo&quot;, synthetic=true, script={name,overview,logic,fields:[&quot;vehicle_id&quot;]}</text>
+<text x="40" y="11238" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">C0: generation=0, current_script=&quot;Script_1&quot;, revision=0, fields={vehicle_id:null}; script=Script_1 definition</text>
+<text x="40" y="11260" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">C1: generation=1, current_script=&quot;Script_4&quot;, revision=1, fields={vehicle_id:null}; script=Script_4 definition</text>
+<text x="40" y="11282" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">C2: generation=1, current_script=&quot;Script_4&quot;, revision=2, fields={vehicle_id:&quot;DEMO_CAR&quot;}; script=Script_4 definition</text>
+<text x="40" y="11311" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Context is part of both the refreshed instructions and result envelope. No millisecond/timestamp meaning is attached to generation or revision.</text>
+<rect x="14" y="11343" width="1712" height="263" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="11349" x2="145" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="11349" x2="435" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="11349" x2="725" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="11349" x2="1015" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="11349" x2="1305" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="11349" x2="1595" y2="11397" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M725 11365h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="11416" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">49  I(C), T, SWITCH_RESULT and SKILL_RESULT</text>
+<text x="32" y="11440" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">RouteSession / core  [local operation]</text>
+<text x="40" y="11465" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">I(C) = RouteSession.instructions: demo policy + allowed actions + both script overviews + full active context C</text>
+<text x="40" y="11487" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">T = function schemas: switch_script(target_script in [Script_1,Script_4]);</text>
+<text x="40" y="11509" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">    mario_skill(skill=&quot;vehicle_query&quot;,params={vehicle_id:&quot;DEMO_CAR&quot;}); no extra properties</text>
+<text x="40" y="11531" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">SWITCH_RESULT = {schema:&quot;sophon.s1.result.v1&quot;,status:&quot;switched&quot;,context:C1,result:null,error:null}</text>
+<text x="40" y="11553" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">SKILL_RESULT  = {schema:&quot;sophon.s1.result.v1&quot;,status:&quot;skill&quot;,context:C2,result:FACTS,error:null}</text>
+<text x="40" y="11582" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Policy requires fictional/synthetic facts, natural language and no raw tool syntax aloud. Definitions describe actual producers, not literal wire variable names.</text>
+<rect x="14" y="11614" width="1712" height="263" rx="10" fill="#ffffff" stroke="#d7e1ec"/>
+<line x1="145" y1="11620" x2="145" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="435" y1="11620" x2="435" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="725" y1="11620" x2="725" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1015" y1="11620" x2="1015" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1305" y1="11620" x2="1305" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<line x1="1595" y1="11620" x2="1595" y2="11668" stroke="#bdcbdd" stroke-dasharray="3 5"/>
+<path d="M435 11636h58v20h-58" fill="none" stroke="#8651aa" stroke-width="3" marker-end="url(#local)"/>
+<text x="32" y="11687" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="700" fill="#8651aa" xml:space="preserve">50  Which ID answers which request?</text>
+<text x="32" y="11711" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#52647a" xml:space="preserve">Application relay  [local operation]</text>
+<text x="40" y="11736" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">call_switch → SWITCH_RESULT → function_call_output.call_id=&quot;call_switch&quot; → accepted result-item ACK</text>
+<text x="40" y="11758" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">call_skill  → SKILL_RESULT  → function_call_output.call_id=&quot;call_skill&quot;  → accepted result-item ACK</text>
+<text x="40" y="11780" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">input_demo binds BOTH operations to the same user input; sess_demo scopes the application session</text>
+<text x="40" y="11802" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">resp_after_switch / resp_after_skill identify continuation streams, NOT tool operations</text>
+<text x="40" y="11824" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="16" font-weight="400" fill="#17283d" xml:space="preserve">Native success session.updated is matched to a pending update; do not invent exact event_id or call_id correlation.</text>
+<text x="40" y="11853" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="400" fill="#52647a" xml:space="preserve">Arrow numbers are reading order, not elapsed time. A → B → C means relay legs of the same shown event, not one shared TCP/WebSocket connection.</text>
+<rect x="0" y="11885" width="1740" height="105" rx="0" fill="#14243a" stroke="none"/>
+<text x="30" y="11916" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#ffffff" xml:space="preserve">NOT SHOWN: retry branches, failures, unrelated lifecycle events, private endpoints, full prompt bodies and binary audio.</text>
+<text x="30" y="11945" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#d5e4ff" xml:space="preserve">Known rejection returns a correlated error when current. Stale/outcome-unknown work is withheld. No automatic business retry or rollback claim.</text>
+<text x="30" y="11972" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#d5e4ff" xml:space="preserve">Tool receipt ≠ business authority ≠ native attachment ≠ factual speech ≠ physical audibility. Session/call state is not durable exactly-once.</text>
+</svg></div>
+<p class="mini muted">Blue: request · green dashed: response/receipt · purple: local operation · amber: emitted event. The Python skill lane is used only when the actual skill function is invoked; no separate Mario planner participates.</p>
+</section>
+<section class="panel" id="tools">
+<h2>2 / What Sophon is allowed to call</h2>
+<p><code>RouteSession.instructions</code> supplies policy and active script context. <code>RouteSession.tools</code> supplies these schemas, with <code>tool_choice="auto"</code>. A greeting alone should need no tool.</p>
+<div class="grid">
+<article class="card blue"><div class="number">TOOL 01 · CHANGE CONTEXT</div><h3><code>switch_script</code></h3>
+<pre data-example="switch-arguments"><code>{"target_script": "Script_4"}</code></pre>
+<p>Python changes the active script and returns new context. The only non-no-op transition is <strong>Script_1 → Script_4</strong>; a switch to the current script is also allowed.</p><p class="mini muted">Silent internal switching is prompt policy, not a final spoken answer or a guarantee of audio cancellation.</p></article>
+<article class="card green"><div class="number">TOOL 02 · READ A FIXTURE</div><h3><code>mario_skill</code></h3>
+<pre data-example="skill-arguments"><code>{
+  "skill": "vehicle_query",
+  "params": {"vehicle_id": "DEMO_CAR"}
+}</code></pre>
+<p>Allowed only in <strong>Script_4</strong>. Python dispatches to the default local runner. No other skill, vehicle, extra argument or external business effect is allowed here.</p><p class="mini muted">“mario_skill” is a function name; it does not mean a Mario model is invoked.</p></article>
+</div>
+<p class="notice amber"><strong>Per input:</strong> at most two actions — one switch and one skill, with no automatic business retry/fallback. A new valid input resets action counters, not the active script. Reconnecting creates a fresh in-memory session.</p>
+</section>
+<section class="panel" id="example">
+<h2>3 / Example: “How many seats does DEMO_CAR have?”</h2>
+<p>This is an <strong>illustrative accepted sequence</strong> from a fresh session, using the fictional fixture. It is not captured model output or proof that a deployed model follows this sequence.</p>
+<div class="state" aria-label="Example state progression">
+<div class="node"><div class="label">Fresh session</div><strong>Script_1</strong><br>revision 0 · generation 0</div><span class="arrow" aria-hidden="true">→</span>
+<div class="node"><div class="label">After switch</div><strong>Script_4</strong><br>revision 1 · generation 1</div><span class="arrow" aria-hidden="true">→</span>
+<div class="node"><div class="label">After skill, same input</div><strong>Script_4 + DEMO_CAR</strong><br>revision 2 · generation 1</div>
+</div>
+<div class="grid">
+<article class="card"><h3>A. Sophon proposes a switch</h3><p>The gateway publishes this event. IDs are illustrative, not real trace identities.</p>
+<pre data-example="switch-event"><code>{
+  "type": "response.function_call_arguments.done",
+  "call_id": "call_demo_switch",
+  "name": "switch_script",
+  "arguments": "{\"target_script\":\"Script_4\"}"
+}</code></pre>
+<p>After switching, the application sends new instructions, waits for <code>session.updated</code>, posts this call’s output, then requests continuation.</p></article>
+<article class="card"><h3>B. Sophon proposes the skill</h3><p>Now in Script_4, a second call on the same input can request the fixture.</p>
+<pre data-example="skill-event"><code>{
+  "type": "response.function_call_arguments.done",
+  "call_id": "call_demo_skill",
+  "name": "mario_skill",
+  "arguments": "{\"skill\":\"vehicle_query\",\"params\":{\"vehicle_id\":\"DEMO_CAR\"}}"
+}</code></pre>
+<p><code>arguments</code> is a JSON-encoded string on this public event. Python strictly parses it into an object; it does not execute model-generated code.</p></article>
+</div>
+<details open><summary>C. What actually runs in Python</summary>
+<pre><code># RouteSession._apply() dispatch excerpt:
+facts = await self._skill_runner(
+    action.skill, {'vehicle_id': action.vehicle_id}
+)
+
+# Default selected by RouteSession.__init__:
+# self._skill_runner = skill_runner or synthetic_vehicle_query</code></pre>
+<p>The default function returns these exact facts:</p>
+<pre data-example="fixture-facts"><code>{
+  "source": "synthetic_fixture",
+  "synthetic": true,
+  "vehicle_id": "DEMO_CAR",
+  "available": true,
+  "seats": 4
+}</code></pre>
+<p>Python validates the exact five-field fixture contract before recording the vehicle. The result envelope contains <code>schema="sophon.s1.result.v1"</code>, <code>status="skill"</code>, updated <code>context</code>, these facts in <code>result</code>, and <code>error=null</code>.</p>
+</details>
+<p><strong>D. Sophon speaks from the result.</strong> An intended answer could be: “In this fictional demo, DEMO_CAR has four seats.” The tool returns data, not that exact sentence. Source inspection cannot guarantee model wording, factual compliance or playback.</p>
+</section>
+<section class="panel" id="sequence">
+<h2>4 / The actual handoffs, in order</h2>
+<div class="table-wrap"><table class="sequence"><thead><tr><th>#</th><th>Owner / direction</th><th>Message or operation</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>1</td><td>Browser → application</td><td><code>/v1/realtime?route=s1_b</code><br><code>session.update</code>, audio</td><td>The application owns policy/tools. The browser cannot replace them, submit function outputs or execute skills.</td></tr>
+<tr><td>2</td><td>Application → gateway → native</td><td><code>session.update</code> with context, two schemas, <code>tool_choice="auto"</code></td><td>Advertise available functions and active script. Context updates wait for upstream acknowledgment.</td></tr>
+<tr><td>3</td><td>Native → bridge → gateway</td><td>Thinker <code>&lt;tool_call&gt;</code> → parsed arguments → native <code>tool_call</code> event</td><td>On the inspected Tag path, tool markup is separated from speakable text. Publication waits for completion and trusted release; held/dropped speculative proposals are not simply executed.</td></tr>
+<tr><td>4</td><td>Gateway → application</td><td><code>_guard() → _call()</code><br><code>response.function_call_arguments.done</code></td><td>Check loaded tool binding, argument contract, current input readiness and grounding when enabled. Only admitted proposals are publicly dispatched.</td></tr>
+<tr><td>5</td><td>Application worker → route</td><td><code>RouteSession.execute(..., input_id=…, original_input=…)</code></td><td>Requires committed input and its transcription. Retire stale queued calls. Check identities, strict JSON, duplicates, input scope and budgets.</td></tr>
+<tr><td>6</td><td>Route → core / skill runner</td><td><code>_perform() → _apply()</code><br><code>validate_action()</code><br><code>switch()</code> or <code>await _skill_runner(...)</code></td><td>B dispatches directly, with no planner. The skill requires Script_4 and exact allowlisted arguments; returned facts are validated.</td></tr>
+<tr><td>7</td><td>Application ↔ gateway/native</td><td>If context changed:<br><code>session.update</code> → <code>session.updated</code></td><td>Both the example switch and first vehicle recording change revision. Wait for ACK before posting the successful result.</td></tr>
+<tr><td>8</td><td>Application → gateway</td><td><code>conversation.item.create</code> with <code>function_call_output</code>, original <code>call_id</code>, serialized <code>output</code><br>then <code>response.create</code></td><td><code>submit_result()</code> returns data for the same call, then triggers result delivery/continuation. This is not a new business operation.</td></tr>
+<tr><td>9</td><td>Gateway → native bridge</td><td><code>_flush_outputs()</code><br><code>engine.tool_result(..., speak=True)</code><br><code>POST /bridge/{key}/result</code></td><td>Native receipt can reject or be uncertain. Delivery replay does not rerun the skill. On the inspected Tag path, accepted current results enter history and schedule follow-up.</td></tr>
+<tr><td>10</td><td>Sophon → gateway → app → browser</td><td>Response text/audio, then browser decode/render</td><td>A tool event, completed response or received audio alone does not prove business success or physical audibility.</td></tr>
+</tbody></table></div>
+<details><summary>Minimal feedback wire shape</summary><p>A shape illustration, not a captured frame. Real <code>output</code> contains the entire serialized result envelope, including context.</p>
+<pre data-example="output-event"><code>{
+  "type": "conversation.item.create",
+  "item": {
+    "type": "function_call_output",
+    "call_id": "call_demo_skill",
+    "output": "&lt;serialized sophon.s1.result.v1 envelope&gt;"
+  }
+}</code></pre>
+<pre data-example="continuation-event"><code>{"type": "response.create"}</code></pre></details>
+</section>
+<section class="panel" id="skills">
+<h2>5 / Three things that should not be confused</h2>
+<div class="table-wrap"><table><thead><tr><th>Concept</th><th>What it is here</th><th>Does s1_b use it?</th></tr></thead><tbody>
+<tr><td>Application runtime skill</td><td><code>vehicle_query</code>, dispatched through an async Python callable. Default: <code>synthetic_vehicle_query</code>.</td><td><strong>Yes.</strong> Only the closed fictional fixture.</td></tr>
+<tr><td>Separate Mario planner</td><td>The contrasting <code>s1_a</code> route exposes <code>mario_request(task)</code> and uses an explicitly authorized separate planner.</td><td><strong>No.</strong> B’s factory does not construct a planner; its dispatch bypasses the planning loop.</td></tr>
+<tr><td>Claude development skill</td><td><code>.claude/skills/sophon-s1b-offline-test/SKILL.md</code> and <code>sophon-s1b-live-test/SKILL.md</code> are development/test workflows for the coding assistant.</td><td><strong>No.</strong> The runtime does not load those files. Calling <code>mario_skill</code> does not invoke a Claude skill.</td></tr>
+</tbody></table></div>
+<p class="notice"><strong>So how did s1_b “call a skill”?</strong> Sophon selected a named function using the tool schema. Application code mapped that validated request to an existing Python runner. There is no filesystem skill discovery, arbitrary command execution, real inventory lookup or extra planning LLM in this default path.</p>
+</section>
+<section class="panel" id="guards">
+<h2>Important limits on the happy path</h2>
+<div class="grid">
+<article class="card"><h3>Rejected, stale and unknown differ</h3><ul><li>Known <code>S1Error</code> rejection can return a correlated rejected tool result for a still-current input.</li><li>Superseded queued work is not started. If input changes after work starts, stale speech/results are withheld; started effects are not inferred rolled back.</li><li>Outcome-unknown work is withheld, with no automatic business retry. Context rejection does not produce a successful output.</li></ul></article>
+<article class="card"><h3>Memory receipts are not durable exactly-once</h3><ul><li>Same-call duplicates can share an in-flight task or retained result; conflicting reuse is rejected.</li><li>Budgets are charged before awaiting the skill. Invalid facts do not update vehicle fields, but consume the attempted action.</li><li>Script/claim state is in memory. A tool result is not permission to speak and does not prove native attachment or playback.</li></ul></article>
+</div>
+<p class="mini muted">These are current fixture constraints, not a proposed integration. No service, private endpoint, audio history or external Mario repository was inspected for this explanation.</p>
+</section>
+<section class="panel" id="sources">
+<h2>6 / Source map</h2>
+<p class="muted">Relative links open local source files. Line numbers refer to the inspected working-tree snapshot and can drift after edits.</p>
+<ol class="sources">
+<li><a href="../../live/sophon_live/static/index.html">live/sophon_live/static/index.html</a> — route selector (48), URL (104–110), proposed-tool versus successful-execution observations (139–162).</li>
+<li><a href="../../live/sophon_live/s1_application.py">live/sophon_live/s1_application.py</a> — context ACK (<code>update</code>), owned tools (<code>from_browser</code>), queue (<code>on_upstream</code>), execution/result ordering (<code>execute_tools</code>, <code>submit_result</code>), B without planner (<code>make_session</code>). Optional private diagnostic observations do not replace these execution or delivery boundaries.</li>
+<li><a href="../../live/sophon_live/s1_routes.py">live/sophon_live/s1_routes.py</a> — runner (51–68), instructions/tools (88–125), budgets/admission (132–204), envelope (215–224), direct B dispatch and fixture validation (239–266).</li>
+<li><a href="../../live/sophon_live/s1_core.py">live/sophon_live/s1_core.py</a> — strict arguments (63–122), in-memory scripts (125–155), action/state validation (186–225), fixture function (227–229).</li>
+<li><a href="../../live/sophon_live/realtime.py">live/sophon_live/realtime.py</a> — output/continuation entry (317–323), loaded schema checks (741–869), queue/guard (875–1005), result delivery (1056–1105), public call publication (1107–1158).</li>
+<li><a href="../../live/sophon_live/adapters.py">live/sophon_live/adapters.py</a> — result POST/acceptance (265–273), tool event mapping (343–344).</li>
+<li><a href="../../tag/plugin/sophon_realtime/tools.py">tag/plugin/sophon_realtime/tools.py</a> — markup, speech separation, parsing (1–8, 34–50, 85–125). <a href="../../tag/plugin/sophon_realtime/duplex.py">tag/plugin/sophon_realtime/duplex.py</a> — release-fenced publication (1599–1634), native result/follow-up (1653–1697). These are Tag-path details, not a claim about every serving variant.</li>
+<li><a href="../../live/tests/test_s1_routes.py">live/tests/test_s1_routes.py</a> — existing switch-then-skill example (63–79). <a href="../../live/tests/test_s1_application.py">live/tests/test_s1_application.py</a> — ACK-before-result (92–109), stale work, rejected context and browser ownership tests (111–189). Tests were read, not run for this documentation-only change.</li>
+<li><a href="../../live/README.md">live/README.md</a> — current route/application contract (1665–1731). <a href="../../.claude/skills/sophon-s1b-offline-test/SKILL.md">Offline development skill</a> / <a href="../../.claude/skills/sophon-s1b-live-test/SKILL.md">live development skill</a> — development workflows, not application tools.</li>
+</ol>
+</section>
+<footer><strong>Evidence:</strong> local working-tree source inspection on 2026-12-07, including existing uncommitted work. Scope: Live S1-B application route; Tag native details explicitly labeled. This page embeds the full request–response SVG inline and uses no JavaScript, external assets, network requests or model calls. It does not prove deployment activation, model behavior, full trace correlation, latency or audibility. No runtime source or existing plan/check record was changed.</footer>
+</main></body>
+</html>

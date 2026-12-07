@@ -572,6 +572,9 @@ class RealtimeSession:
             self._guard_task.cancel()
         for task in self.asr_tasks:
             if not task.done(): task.cancel()
+        for record in self._inputs.values():
+            if record.get("ready") is not None and not record["ready"].is_set():
+                self._settle_input(record)
 
     def _user(self, item=None) -> str:
         """Own an input at VAD start, not at transcript completion or VAD stop."""
@@ -579,10 +582,16 @@ class RealtimeSession:
         self._turn += 1
         self.user_item = item or _id("item")
         self._inputs[self.user_item] = {"turn": self._turn, "generation": self._generation,
-                                       "status": "pending", "text": None, "task": None}
+                                       "status": "pending", "text": None, "task": None, "ready": asyncio.Event()}
         while len(self._inputs) > 256:
             self._inputs.pop(next(iter(self._inputs)))
         return self.user_item
+
+    def _settle_input(self, record: dict) -> None:
+        # Readiness includes successful transcript delivery when enabled, not
+        # just recognition. Pending inputs settle unavailable on every exit.
+        if record["status"] == "pending": record["status"] = "unavailable"
+        if record.get("ready") is not None: record["ready"].set()
 
     def _cut_user(self, a=None):
         item = self.user_item
@@ -593,10 +602,12 @@ class RealtimeSession:
         self.user_audio = []
         self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
         if self.closed or self.asr is None or len(self.asr_tasks) >= 2 or len(self._asr_workers) >= 2:
-            record["status"] = "unavailable"
+            self._settle_input(record)
             return None
         task = asyncio.create_task(self._asr(a, item))
         record["task"] = task
+        # A task cancelled before its first step never enters _asr's finally.
+        task.add_done_callback(lambda _: self._settle_input(record))
         self.asr_tasks.append(task)
         return task
 
@@ -609,12 +620,11 @@ class RealtimeSession:
 
     async def _asr(self, a: np.ndarray, item: str) -> None:
         record = self._inputs.get(item)
-        if self.closed or record is None or record["status"] != "pending":
-            return
-        if a.size < 3200:
-            record["status"] = "unavailable"
+        if record is None:
             return
         try:
+            if self.closed or record["status"] != "pending" or a.size < 3200:
+                return
             await self.asr_lock.acquire()
             try:
                 self._diag.event("asr_request", "start", "attempt", debug=True, input_item=item, model_role="asr", audio_samples=a.size, rate=16000)
@@ -629,22 +639,24 @@ class RealtimeSession:
                 self._diag.event("asr_request", "terminal", "ignored", input_item=item, model_role="asr", reason="not_current")
                 return
             text = text.strip() if isinstance(text, str) else ""
-            record["text"] = text or None
-            record["status"] = "available" if text else "unavailable"
             self._diag.event("asr_request", "terminal", "completed", input_item=item, text_chars=len(text), model_role="asr")
-            self.heard = [r["text"] for r in self._inputs.values() if r["text"]]
-            if text and self.bo is not None and item == self.user_item:
-                self.bo.add("caller", text)
             if self.cfg["audio"]["input"].get("transcription"):
                 await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
                                  "content_index": 0, "transcript": text})
+            if self.closed or asyncio.current_task().cancelling():
+                return
+            record["text"] = text or None
+            record["status"] = "available" if text else "unavailable"
+            self.heard = [r["text"] for r in self._inputs.values() if r["text"]]
+            if text and self.bo is not None and item == self.user_item:
+                self.bo.add("caller", text)
         except asyncio.CancelledError:
             self._diag.event("asr_request", "terminal", "cancelled", input_item=item, model_role="asr", native_stop="unverified")
             raise
         except Exception:  # resource errors carry neither query evidence nor raw diagnostics
             self._diag.event("asr_request", "terminal", "failed", model_role="asr", input_item=item, reason="unavailable")
         finally:
-            if record["status"] == "pending": record["status"] = "unavailable"
+            self._settle_input(record)
 
     async def _idle_feed(self) -> None:
         z = np.zeros(1600, np.float32)
@@ -942,9 +954,17 @@ class RealtimeSession:
         else:
             e["arguments"] = args                              # strict single object-string decode, never a fallback {}
             record = self._inputs.get(e["_owner"][2])
+            ready = record.get("ready") if record else None
             pend = ([record["task"]] if record and record["task"] is not None and not record["task"].done()
                     else [t for t in self.asr_tasks if not t.done()] if not record else [])
-            if pend:
+            if ready is not None:
+                try:
+                    # The input exists before its ASR task. Timeout/cancellation
+                    # owns only this event waiter, never the shared ASR worker.
+                    await asyncio.wait_for(ready.wait(), timeout=2.5)
+                except asyncio.TimeoutError:
+                    pass
+            elif pend:                                       # legacy records without a readiness event
                 await asyncio.wait(pend, timeout=2.5)
             if not self._tool_current(e):
                 return True
@@ -956,8 +976,9 @@ class RealtimeSession:
             if reason is not None:
                 reason = "contract_changed"
                 msg = "NOT EXECUTED. The advertised tool contract changed. Use only the current tool contract."
-            elif ((record and (record["generation"] != self._generation or record["status"] != "available"))
-                  or any(not t.done() for t in pend) or (e.get("_queued") and not record and not heard)):
+            elif ((record and (record["generation"] != self._generation or record["status"] != "available"
+                               or ready is not None and not ready.is_set()))
+                  or ready is None and any(not t.done() for t in pend) or (e.get("_queued") and not record and not heard)):
                 reason = "query_unavailable"
                 msg = "NOT EXECUTED. The current caller query is unavailable. Ask the caller to repeat or clarify and wait for their answer."
             elif not GROUND:

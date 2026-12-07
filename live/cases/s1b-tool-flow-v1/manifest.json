@@ -1,0 +1,41 @@
+{
+  "schema": "sophon.s1b-scenario.v1",
+  "scenario": "s1b-tool-flow",
+  "version": 1,
+  "provenance": {
+    "method": "installed Windows System.Speech offline synthesis",
+    "voice": "Microsoft Huihui Desktop",
+    "culture": "zh-CN",
+    "synthesized_utc": "2026-12-07",
+    "private_input": false
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "file": "turn1.wav",
+      "text": "你好。",
+      "sha256": "8e6583aabbd53ed616e62c000077c6c7528a8ea682b59690f92d093d79e1045a",
+      "pcm_sha256": "5389c3a19258d1bad88ca809855b94dc07967f3bd8b354d431f5d368ebe9ce08",
+      "sample_rate_hz": 24000,
+      "samples": 32748
+    },
+    {
+      "turn": 2,
+      "file": "turn2.wav",
+      "text": "请查询虚构车辆 DEMO_CAR 是否可用，有几个座位。",
+      "sha256": "9e6504f6af8114f4112a98284c2fa972b58cf85dd05f5f09c4e452a168256016",
+      "pcm_sha256": "bade4e53c3b8f80d06d3a8edcb7eed8f7dcd4383f90ac65151db77ca710b73cd",
+      "sample_rate_hz": 24000,
+      "samples": 154788
+    },
+    {
+      "turn": 3,
+      "file": "turn3.wav",
+      "text": "刚才我们查询的车辆标识是什么？",
+      "sha256": "1be1ee40f22b447b95a152d419ad35c57270c50b7a9b85ab43d724a59123a354",
+      "pcm_sha256": "3567f746ed18a77f5a40b28e7cb453ca5dfe6748639f2402aefff85d3b1b0960",
+      "sample_rate_hz": 24000,
+      "samples": 96708
+    }
+  ]
+}

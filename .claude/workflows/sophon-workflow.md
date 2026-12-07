@@ -24,6 +24,10 @@ This is the canonical Claude workflow. Follow root `AGENTS.md`, explicit user sc
 
 Owners are routes, not a mandatory chain. Execute directly when the current owner can finish the task. One writer per file scope; children do not delegate. Read-only roles may read/search/diff but do not edit, run tests, install packages or operate services. Read-only findings return to the planner; they do not approve work or change the plan state.
 
+## S1B test entry points
+
+Use `/sophon-s1b-offline-test` ([skill](../skills/sophon-s1b-offline-test/SKILL.md)) for focused CPU/isolated browser-fixture checks, and `/sophon-s1b-live-test` ([skill](../skills/sophon-s1b-live-test/SKILL.md)) for an existing-handoff dry run, an explicitly requested finite manual window, or one authorized browser diagnostic. Reuse their existing tests/CLI and current handoff instead of rediscovering the procedure. The primary owner selects the phase; children execute only their assigned scope. Defaults do not start live services or inference, and these skills add no approval lifecycle or resource renewal.
+
 ## Select the route
 
 Small, understood, reversible changes use `inspect -> edit -> smallest relevant check -> report`. No saved plan or extra approval is required. Verify according to `AGENTS.md`: focused test, syntax check, or another minimal check that proves the changed behavior. Documentation corrections need only applicable content/reference checks. Do not require a blanket coverage percentage, full suite, remote run or delegated review for every change.

@@ -1,0 +1,545 @@
+"""Actual Realtime input/guard ordering with controlled ASR and memory transport."""
+import asyncio
+import json
+import os
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from live.sophon_live import realtime
+from live.tests.test_mario_integration import MemoryEngine, MemoryWS
+
+
+QUERY = 'My fictional vehicle is a blue comet.'
+CORRECTION = 'My fictional vehicle is a green kite.'
+TOOL = {'type': 'function', 'name': 'lookup', 'parameters': {
+    'type': 'object', 'properties': {'vehicle': {'type': 'string'}},
+    'required': ['vehicle'], 'additionalProperties': False}}
+
+
+def proposal(cid='call_synthetic', vehicle='comet'):
+    return {'t': 'tool_call', 'name': 'lookup', 'call_id': cid,
+            'arguments': {'vehicle': vehicle}}
+
+
+class TranscriptWS(MemoryWS):
+    def __init__(self):
+        super().__init__()
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        self.failure = None
+
+    async def send(self, raw):
+        if json.loads(raw)['type'] == 'conversation.item.input_audio_transcription.completed':
+            self.entered.set()
+            await self.release.wait()
+            if self.failure is not None:
+                raise self.failure
+        await super().send(raw)
+
+
+class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        with patch.object(realtime.backend, 'MODEL', ''), patch.dict(
+                os.environ, {'SOPHON_LIVE_NATIVE_SPEECH_CONTROL_V1': '0'}):
+            self.s = realtime.RealtimeSession(MemoryWS(), SimpleNamespace(),
+                lambda pcm: QUERY, asyncio.Lock(), lambda pcm, source, target: pcm, 'synthetic')
+        self.s.engine = MemoryEngine()
+        self.s.engine.cfg = {'extra_body': {'tools': [TOOL]}}
+        self.s.cfg['tools'] = [TOOL]
+        self.s.cfg['audio']['input']['transcription'] = {'model': 'synthetic'}
+        self.entered = asyncio.Queue()
+        self.workers = []
+        self.wait_entered = asyncio.Event()
+        self.expire_wait = False
+        self.expire_release = asyncio.Event()
+        self.wait_bounds = []
+        loop = asyncio.get_running_loop()
+
+        def submit(executor, fn, samples):
+            self.assertIsNone(executor)
+            self.assertIs(fn, self.s.asr)
+            future = loop.create_future()
+            self.workers.append(future)
+            self.entered.put_nowait(future)
+            return future
+
+        # Observe the actual query wait. Only explicit timeout tests shorten its
+        # scheduling; neither resource futures nor guard logic are replaced.
+        self.real_wait, self.real_wait_for = asyncio.wait, asyncio.wait_for
+
+        async def wait_for(awaitable, timeout):
+            if timeout == 2.5:
+                self.wait_bounds.append(timeout)
+                self.wait_entered.set()
+                if self.expire_wait:
+                    await self.expire_release.wait()
+                    timeout = 0
+            return await self.real_wait_for(awaitable, timeout)
+
+        async def wait(futures, *, timeout=None, return_when=asyncio.ALL_COMPLETED):
+            if timeout == 2.5 and not self.s.closed:
+                self.wait_bounds.append(timeout)
+                self.wait_entered.set()
+                if self.expire_wait:
+                    await self.expire_release.wait()
+                    timeout = 0
+            return await self.real_wait(futures, timeout=timeout, return_when=return_when)
+
+        for target, name, value in ((loop, 'run_in_executor', submit),
+                                    (asyncio, 'wait_for', wait_for), (asyncio, 'wait', wait),
+                                    (realtime, 'GROUND', True)):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def asyncTearDown(self):
+        for future in self.workers:
+            if not future.done():
+                future.set_result(QUERY)
+        if isinstance(self.s.ws, TranscriptWS):
+            self.s.ws.release.set()
+        await self.real_wait_for(self.s.close(), 3)
+        await self.s.close()
+        self.assertTrue(self.s.engine.closed)
+        self.assertTrue(all(t.done() for t in self.s.tasks + self.s.asr_tasks))
+        self.assertFalse(self.s._asr_workers)
+        self.assertFalse(self.s.asr_lock.locked())
+        self.assertFalse([t for t in asyncio.all_tasks() if t is not asyncio.current_task()])
+
+    async def waiting(self):
+        entered = asyncio.create_task(self.wait_entered.wait())
+        drained = asyncio.create_task(self.s._tool_queue.join())
+        try:
+            done, _ = await self.real_wait((entered, drained), timeout=1,
+                                          return_when=asyncio.FIRST_COMPLETED)
+            self.assertIn(entered, done, 'proposal finished without waiting for input readiness')
+            self.assertFalse(drained.done(), 'proposal must remain pending at the readiness barrier')
+            self.assertFalse(self.s.calls)
+            self.assertFalse(self.s.engine.results)
+        finally:
+            for task in (entered, drained):
+                task.cancel()
+            await asyncio.gather(entered, drained, return_exceptions=True)
+
+    async def cut(self, size=3200):
+        task = self.s._cut_user(np.zeros(size, np.float32))
+        self.assertIsNotNone(task)
+        worker = await self.real_wait_for(self.entered.get(), 1)
+        return task, worker
+
+    async def drain(self):
+        await self.real_wait_for(self.s._tool_queue.join(), 1)
+
+    def published(self):
+        return [e for e in self.s.ws.events if e['type'] == 'response.function_call_arguments.done']
+
+    def unavailable(self):
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.calls)
+        self.assertEqual(len(self.s.engine.results), 1)
+        self.assertIn('current caller query is unavailable', self.s.engine.results[0][1])
+
+    async def test_proposal_before_asr_creation_waits_for_its_input(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        self.s._queue_tool(proposal())  # pending identity remains deduplicated
+        await self.waiting()
+        self.assertIsNone(self.s._inputs[item]['task'])
+        task, worker = await self.cut()
+        self.assertFalse(self.published())
+        worker.set_result(QUERY)
+        await task
+        await self.drain()
+        self.assertEqual(self.s._inputs[item]['status'], 'available')
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual([e['call_id'] for e in self.published()], ['call_synthetic'])
+        types = [e['type'] for e in self.s.ws.events]
+        self.assertLess(types.index('conversation.item.input_audio_transcription.completed'),
+                        types.index('response.function_call_arguments.done'))
+        self.assertFalse(self.s.engine.results)
+        self.assertEqual(self.wait_bounds, [2.5])
+
+    async def test_transcript_delivery_precedes_tool_publication(self):
+        self.s.ws = TranscriptWS()
+        item = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.assertFalse(self.published())
+        self.assertFalse(self.s._inputs[item]['ready'].is_set())
+        self.s.ws.release.set()
+        await task
+        await self.drain()
+        self.assertEqual(self.s.ws.events[0]['item_id'], item)
+        self.assertEqual(len(self.published()), 1)
+
+    async def test_transcription_disabled_still_settles_successful_asr(self):
+        self.s.cfg['audio']['input']['transcription'] = None
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await task
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(len(self.published()), 1)
+        self.assertFalse(any(e['type'].endswith('transcription.completed') for e in self.s.ws.events))
+
+    async def test_missing_asr_settles_precreation_wait_unavailable(self):
+        item = self.s._user()
+        self.s.asr = None
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.assertIsNone(self.s._cut_user())
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.unavailable()
+
+    async def test_short_audio_settles_unavailable_without_worker(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task = self.s._cut_user(np.zeros(1600, np.float32))
+        await task
+        await self.drain()
+        self.assertFalse(self.workers)
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.unavailable()
+
+    async def test_empty_asr_settles_unavailable(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task, worker = await self.cut()
+        worker.set_result('  ')
+        await task
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s.heard, [])
+        self.unavailable()
+
+    async def test_failed_asr_settles_unavailable_without_private_error(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task, worker = await self.cut()
+        worker.set_exception(ValueError('SYNTHETIC_PRIVATE_FAILURE'))
+        await task
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertIsNone(self.s._inputs[item]['text'])
+        self.assertNotIn('SYNTHETIC_PRIVATE_FAILURE', json.dumps(self.s.ws.events + self.s.engine.results))
+        self.unavailable()
+
+    async def test_failed_transcript_publication_is_not_available(self):
+        self.s.ws = TranscriptWS()
+        self.s.ws.failure = RuntimeError('SYNTHETIC_PRIVATE_FAILURE')
+        item = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.s.ws.release.set()
+        await task
+        await self.drain()
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s.heard, [])
+        self.unavailable()
+
+    async def test_cancelled_transcript_publication_is_not_available(self):
+        self.s.ws = TranscriptWS()
+        item = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        await self.drain()
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s.heard, [])
+        self.unavailable()
+
+    async def test_cancel_before_asr_starts_settles_barrier(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task = self.s._cut_user(np.zeros(3200, np.float32))
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertFalse(self.workers)
+        self.unavailable()
+
+    async def test_cancelled_asr_keeps_worker_lock_until_resource_returns(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task, worker = await self.cut()
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        await self.drain()
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertTrue(self.s.asr_lock.locked())
+        self.assertFalse(worker.cancelled())
+        self.assertIn(worker, self.s._asr_workers)
+        self.unavailable()
+        released = asyncio.Event()
+        worker.add_done_callback(lambda _: released.set())
+        worker.set_result(QUERY)
+        await self.real_wait_for(released.wait(), 1)
+        self.assertFalse(self.s.asr_lock.locked())
+        self.assertFalse(self.s._asr_workers)
+        self.assertEqual(self.s.heard, [])
+
+    async def test_timeout_before_creation_does_not_reuse_old_query_or_proposal(self):
+        self.s._user('synthetic_old')
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await task
+        item = self.s._user()
+        self.expire_wait = True
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.expire_release.set()
+        await self.drain()
+        self.unavailable()
+        self.assertFalse(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.wait_bounds, [2.5])
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await task
+        self.s._queue_tool(proposal())  # same rejected identity cannot be revived
+        await self.drain()
+        self.unavailable()
+
+    async def test_timeout_does_not_cancel_asr_or_accept_undelivered_text(self):
+        self.s.ws = TranscriptWS()
+        item = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.expire_wait = True
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.expire_release.set()
+        await self.drain()
+        self.assertFalse(task.done())
+        self.assertFalse(task.cancelling())
+        self.assertFalse(self.s._inputs[item]['ready'].is_set())
+        self.unavailable()
+        self.s.ws.release.set()
+        await task
+        self.assertEqual(self.s._inputs[item]['status'], 'available')
+        self.assertFalse(self.published())
+
+    async def test_superseded_precreation_guard_is_drained_before_new_input(self):
+        old_item = self.s._user()
+        self.s._queue_tool(proposal('call_old'))
+        await self.waiting()
+        old_guard = self.s._guard_task
+        self.s._user('synthetic_correction')
+        await self.drain()
+        self.assertTrue(old_guard.done())
+        self.assertTrue(self.s._inputs[old_item]['ready'].is_set())
+        self.assertFalse(self.s.engine.results)
+        self.wait_entered.clear()
+        self.s._queue_tool(proposal('call_new', 'kite'))
+        await self.waiting()
+        task, worker = await self.cut()
+        worker.set_result(CORRECTION)
+        await task
+        await self.drain()
+        self.assertEqual([e['call_id'] for e in self.published()], ['call_new'])
+        self.assertNotIn('call_old', self.s.calls)
+
+    async def test_close_settles_precreation_input_and_drains_waiter(self):
+        item = self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        guard = self.s._guard_task
+        await self.real_wait_for(self.s.close(), 1)
+        self.assertTrue(guard.done())
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.engine.results)
+
+    async def test_loaded_contract_is_revalidated_after_precreation_wait(self):
+        self.s._user()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.s.engine.cfg = {'extra_body': {'tools': []}}
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await task
+        await self.drain()
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.calls)
+        self.assertIn('advertised tool contract changed', self.s.engine.results[0][1])
+
+    async def test_current_query_not_earlier_turn_is_used_for_grounding(self):
+        self.s._user('synthetic_old')
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await task
+        self.s._user('synthetic_current')
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        task, worker = await self.cut()
+        worker.set_result(CORRECTION)
+        await task
+        await self.drain()
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.calls)
+        self.assertEqual(self.s.heard, [QUERY, CORRECTION])
+        self.assertIn('NOT EXECUTED', self.s.engine.results[0][1])
+        self.assertNotIn('query is unavailable', self.s.engine.results[0][1])
+
+    async def test_strict_schema_rejects_before_waiting(self):
+        self.s._user()
+        event = proposal()
+        event['arguments'] = '{"vehicle":"comet","vehicle":"kite"}'
+        self.s._queue_tool(event)
+        await self.drain()
+        self.assertEqual(self.wait_bounds, [])
+        self.assertFalse(self.published())
+        self.assertEqual(len(self.s.engine.results), 1)
+
+    async def test_legacy_handmade_record_keeps_existing_task_wait(self):
+        item = self.s._user()
+        record = self.s._inputs[item]
+        record.pop('ready')
+        task, worker = await self.cut()
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        worker.set_result(QUERY)
+        await task
+        await self.drain()
+        self.assertEqual(len(self.published()), 1)
+
+    async def test_timeout_leaves_pending_worker_and_its_lock_owned(self):
+        item = self.s._user()
+        task, worker = await self.cut()
+        self.expire_wait = True
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.expire_release.set()
+        await self.drain()
+        self.unavailable()
+        self.assertFalse(task.done())
+        self.assertFalse(task.cancelling())
+        self.assertFalse(worker.done())
+        self.assertIn(worker, self.s._asr_workers)
+        self.assertTrue(self.s.asr_lock.locked())
+        self.assertFalse(self.s._inputs[item]['ready'].is_set())
+        worker.set_result(QUERY)
+        await task
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertFalse(self.published())
+
+    async def test_transcript_disconnect_never_commits_available_evidence(self):
+        self.s.ws = TranscriptWS()
+        self.s.ws.failure = realtime.websockets.ConnectionClosed(None, None)
+        item = self.s._user()
+        task, worker = await self.cut()
+        worker.set_result(QUERY)
+        await self.real_wait_for(self.s.ws.entered.wait(), 1)
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        self.s.ws.release.set()
+        await task
+        await self.drain()
+        self.assertTrue(self.s.closed)
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertEqual(self.s.heard, [])
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.engine.results)
+
+    async def test_asr_task_capacity_settles_without_launching_another_task(self):
+        self.s._user('synthetic_first')
+        first = self.s._cut_user(np.zeros(3200, np.float32))
+        self.s._user('synthetic_second')
+        second = self.s._cut_user(np.zeros(3200, np.float32))
+        item = self.s._user('synthetic_third')
+        self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        await asyncio.gather(first, second, return_exceptions=True)
+        self.assertFalse(self.workers)
+        self.s._queue_tool(proposal())
+        await self.drain()
+        self.unavailable()
+
+    async def test_closed_and_worker_capacity_cut_paths_settle_barrier(self):
+        loop = asyncio.get_running_loop()
+        with patch.object(self.s, '_asr_workers', {loop.create_future(), loop.create_future()}):
+            item = self.s._user()
+            self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+            self.assertTrue(self.s._inputs[item]['ready'].is_set())
+            self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        item = self.s._user()
+        self.s.closed = True
+        self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+        self.assertTrue(self.s._inputs[item]['ready'].is_set())
+        self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertFalse(self.workers)
+
+    async def test_vad_end_launches_asr_for_the_waiting_input(self):
+        item = self.s._user()
+        self.s.vad_on = True
+        self.s.user_audio = [np.zeros(3200, np.float32)]
+        self.s._queue_tool(proposal())
+        await self.waiting()
+        await self.s._vad_end()
+        worker = await self.real_wait_for(self.entered.get(), 1)
+        task = self.s._inputs[item]['task']
+        self.assertIsNotNone(task)
+        self.assertFalse(self.s.vad_on)
+        self.assertEqual([e['item_id'] for e in self.s.ws.events if
+                          e['type'] == 'input_audio_buffer.committed'], [item])
+        worker.set_result(QUERY)
+        await task
+        await self.drain()
+        self.assertEqual(self.s._inputs[item]['text'], QUERY)
+        self.assertEqual(len(self.published()), 1)
+
+    async def test_native_event_pump_progresses_during_precreation_wait(self):
+        self.s._user()
+        received = asyncio.Event()
+        send = self.s.ws.send
+
+        async def observe(raw):
+            await send(raw)
+            if json.loads(raw)['type'] == 'response.output_audio_transcript.delta':
+                received.set()
+
+        with patch.object(self.s.ws, 'send', observe):
+            self.s.tasks.append(asyncio.create_task(self.s._engine_events()))
+            self.s.engine.q.put_nowait(proposal())
+            await self.waiting()
+            self.s.engine.q.put_nowait({'t': 'text', 'rid': 'native_synthetic', 'delta': 'SYNTHETIC lead in'})
+            await self.real_wait_for(received.wait(), 1)
+            self.assertFalse(self.s.calls)
+            self.assertFalse(self.s.engine.results)
+            task, worker = await self.cut()
+            worker.set_result(QUERY)
+            await task
+            await self.drain()
+            self.assertEqual(len(self.published()), 1)

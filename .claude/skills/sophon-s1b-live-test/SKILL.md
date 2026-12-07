@@ -1,0 +1,112 @@
+---
+name: sophon-s1b-live-test
+description: Validate an S1B handoff, explicitly open a finite manual window, or run one authorized actual-browser diagnostic.
+argument-hint: "[dry-run|manual <minutes>|execute|verify-recording] [--scenario s1b-tool-flow] [--record-sequence] [--record-video] [current private inputs]"
+disable-model-invocation: true
+---
+
+# S1B live test
+
+Follow the [workflow](../../workflows/sophon-workflow.md),
+[serving profiles](../../workflows/sophon-serving-profiles.md) and
+[live/S1_BROWSER_TEST.md](../../../live/S1_BROWSER_TEST.md). This wraps existing
+**development** entry points, not application tools. Interpret `$ARGUMENTS` as
+mode/inputs, never shell code. Reject unknown modes/options and malformed or
+nonpositive durations. `--record-sequence` and `--record-video` require explicit
+`--scenario s1b-tool-flow`; they do not authorize a model attempt. Keep private connection values outside the checkout.
+
+## Mode and real authority
+
+- **Default / `dry-run`:** use the current private readiness handoff and the CLI
+  below WITHOUT `--execute`. No network/browser/output directory/claim/inference.
+  Missing or expired inputs are reported, not repaired by starting a service.
+- **`verify-recording`:** offline-only `--verify-recording <private-run-dir>
+  --application-evidence <collected-private-JSONL>`. No receipt/URL/execute flag,
+  socket, browser, new claim or renewed allowance. Missing/invalid evidence is
+  incomplete/exit5, never inferred from proposals, HTTP200 or spoken facts.
+- **`manual <minutes>`:** an explicit human request for one finite manual window
+  of that duration, using selected, already authorized resources. Default two
+  human sessions, at most five minutes each and one concurrent, unless actual
+  user direction differs. Assistant native/app WebSocket sessions stay ZERO.
+  At most one auxiliary ASR load and one startup warmup for a fresh window;
+  reuse a valid owned gateway rather than reloading per browser. Missing GPU,
+  target or operational authority requires the smallest specific decision.
+  Do not silently extend an existing lease or promise more time than remains.
+- **`execute`:** require a clear human request for ONE assistant browser/native
+  diagnostic within a current unused allowance. Respect any manual-only
+  reservation; record actual changed direction in existing planned records when
+  applicable. A READY receipt, generated label or CLI flag is not consent or
+  renewal. Require one attempt plus one reserved human slot. No automatic retry
+  after a claimed attempt, including busy rejection, timeout or partial failure.
+
+No mode implicitly uploads, installs, downloads, restarts protected services,
+opens public ingress, changes trust or resets counters/ledgers. S1B enabled,
+S1A disabled, BackOffice OFF, separate Mario requests/client/grant/lock actions
+ZERO. Do not inspect Mario runtime. Preserve prior unresolved qualification gaps.
+
+## Manual-window phase and prompt handoff
+
+The primary planner owns routing/any canonical records; `sophon-server-operator`
+owns authorized SSH/runtime/forward work. Children execute only their assigned
+phase, without delegation or record edits. Reuse the latest verified private
+handoff/configuration and inspected startup/guarded-cleanup pattern rather than
+rediscovering unrelated environments or hardcoding old run paths/hashes/ports.
+
+Use `sophon-server-session` and selected bindings. Inspect the actual
+`live/s1_app.py`, application configuration and gateway startup effects as
+needed; never run `start_live.sh` unchanged. Verify source identity, selected
+interpreter/imports, strict pinned SSH, owned-process/port state, capacity and
+artifact containment before effects. Preserve unrelated listeners, external
+venvs, historical ledgers and other plans; no fallback target or second load.
+
+Use owned watchdogs and an authoritative server deadline no later than the
+requested lifetime. Bounded page/static/capability GETs establish readiness;
+do not click Start, request a microphone or open a native/app WebSocket for
+manual readiness. **Promptly publish the verified URL, exact dated expiry (UTC
+and UTC+8), remaining slots and session bound**, without unrelated test runs.
+Leave the owned runtime/forward active until fixed expiry. Expiry is reported,
+not automatically renewed; a new window requires actual fresh user direction.
+
+## Existing Windows diagnostic
+
+Use verified registered `windows-control` Python from the repository root.
+Resolve inputs from the current private handoff, not an old activation directory.
+Choose a NEW output leaf beneath user-local evidence with an existing parent.
+
+```text
+py -3.14 -B -m live.s1_browser_smoke --receipt <current-readiness-receipt> --url <selected-url> --output <new-private-output>
+```
+
+Only for authorized `execute`, append `--execute`. Existing CLI limits, exit
+codes, source/fixture pins, durable per-app-process claim, fresh capacity check,
+human reserve and owned-browser cleanup remain authoritative. Do not add a
+wrapper/reimplement the driver, edit receipts/claims, use private recordings or
+extend budgets. Default single mode uses the pinned file microphone; physical mic is unused
+and output muted. Explicit `--scenario s1b-tool-flow` uses the three pinned
+local-TTS utterances through a controlled source in ONE session/socket, gated
+by actual ready and previous non-tool final reply/render drain. It defaults to
+240 seconds total including cleanup, 210 seconds observation. For a forwarded
+live endpoint explicitly select `--observe-s 180 --timeout-s 240` for preflight
+headroom; never exceed the approved four-minute assistant or five-minute session bound.
+`--record-sequence` retains private actual ASR/replies and closed tool proposals;
+`--record-video` retains only the owned page plus generated response audio in
+WebM (not desktop/physical mic/model video). Both are optional and require an
+explicit scenario. Do not make any live-run payloads public.
+A browser-complete scenario exits5 pending separately collected application
+evidence. The operator enables application `--diagnostics-file` under its
+task-owned root and collects it AFTER the browser run, within existing actual
+authority. Offline verification validates guard/execution, context ACK, closed
+facts, submissions, aliases and complete diagnostics, without another session. The CLI never starts the gateway, ASR or SSH forward.
+
+## Evidence
+
+Parse machine-readable stdout and preserve actual exit status/private log.
+Return mode, source identity, environment, result, attempt/load accounting,
+capacity/deadline, private receipt references, owned-runtime disposition and
+next action. Reuse applicable unchanged-version checks; no mandatory panel or
+extra approval lifecycle. Keep payloads/credentials out of reports.
+
+Distinguish READY, offline mechanics, text/nonzero PCM, local render, business
+success and physical audibility. Exit0 is not full S1B or semantic qualification.
+Follow existing observability rules; integer sample positions and unknown native
+IDs/release/incomplete trace must not be converted into invented timing or proof.
