@@ -1,13 +1,28 @@
 # Sophon–Mario S2S showroom prompt upgrade — CHECK v2
 
 - Plan: [v2; canonical filename retained](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md).
-- State: AWAITING_USER_CONFIRMATION.
+- State: IN_PROGRESS — approved P1–P3 offline batch.
 - Owner: parent acting as `sophon-plan`; canonical handoff.
-- Current phase/step: Plan — HTML review edition and current-situation reconciliation, still unapproved.
-- Approval evidence: NONE. Actual user requested an assessment/plan, not implementation, model sessions, upload or activation.
-- Proposed next action: user review of v1; recommend P1–P3 offline spec/candidate/readiness work as the first approval unit. P4/P5 are not included automatically.
+- Current phase/step: P1 specification sync; P2 tooling owner assigned; primary owns P3 acceptance and records.
+- Approval evidence: actual user decision on 2026-12-08: "Approve the offline-only P1–P3 batch"; explicitly no runtime/product edits, live/model/upload/default switch, no P4/P5. Scope details are the session decision and approved plan addendum.
+- Next action: execute unchanged approved P1–P3 continuously, then stop and report offline readiness only; quality/latency UNMEASURED.
 
-## Scope and attribution
+## Actual P1–P3 approval and isolated execution — 2026-12-08
+
+The user explicitly approved the offline-only P1–P3 batch for this canonical plan, in parallel with and completely isolated from the v3 runtime correlation plan. Authorized: specification sync, opt-in C0/C1/inactive C2 fixture, existing offline preview/parser tests, local compilation, documentation and canonical handoff. No runtime/product edits, live services, model sessions, upload, default prompt switch, P4/P5, commit or push. The full user decision in this session is the approval source; generated state is not approval.
+
+Primary is sole owner of this plan/CHECK/CURRENT and specification. One tooling owner owns the candidate JSON, `live/realtime_probe.py`, its focused tests and a bounded `live/README.md` addition. Protected runtime/correlation files, baseline fixture and all existing Live WAV bytes are privately hash-snapshotted before work. CURRENT changes only this showroom pointer. Earlier unapproved descriptions below are historical; approved P1–P3 govern, not P4/P5.
+
+## P1 actual offline evidence — 2026-12-08
+
+- Approval was recorded before source implementation. Exact approval: user's “Approve the offline-only P1–P3 batch” and its enumerated requirements/isolation boundaries in this session. No generated state or child report supplied approval.
+- Parent retained a private before-snapshot of 38 protected paths: the independent correlation plan/CHECK, prohibited runtime files, baseline fixture, S1B manifest and existing Live WAVs. Existing unrelated CURRENT sections were also captured. No stash/reset/cleanup or Git lifecycle action.
+- Environment checks: Windows-control CPython 3.14.7 registered; configured Windows-test CPython 3.12.16 executable verified separately from numpy/aiohttp/websockets imports, both commands exit 0. Actual executable/version/dependencies are in private receipts; no installation or interpreter change.
+- P1 spec check: `<windows-test> -I <task-evidence>/check_spec.py <checkout> <task-evidence>`, exit **0**. Verified five routing rows; exact source-equivalent flat schemas; original 12 IDs and additional #1–#18; fixed buckets **8/18/4**, with #4/#5/#6/#13 exclusively bucket 3; both rejection variants, preface and unknown/currency wording; actual source method identifiers and document references. All 38 protected hashes unchanged and unrelated CURRENT sections byte-identical at this checkpoint. This is spec/content evidence, not runtime or model-quality evidence.
+- Two preparation commands failed before executing their bodies: one Python SyntaxError from an escaped path separator, then one oversized Bash heredoc parse error. Corrected by `Path.as_posix()` and split private staging commands. No product partial writes or assertions weakened. Successful P1 staging and canonical synchronization completed afterwards.
+- Private authoritative evidence root leaf: `showroom-p1-p3-klrmlefj`; `p1-spec-check-command.json` / `p1-spec-check.log`, `protected-before.json`, `test-environment.json`, `imports.json`, and saved pre-edit task files. No private connection/root values are copied into the checkout.
+
+## Historical planning scope and attribution (before P1–P3 approval)
 
 - Task-owned scope: this prompt plan/CHECK, its additional CURRENT pointer and the new HTML review edition. Other plans, fixtures, product source and runtime configuration remain outside this documentation task.
 - Pre-existing workspace modifications include product/browser/source and several independent plan/check files. Preserve them; this task neither owns nor validates them.
@@ -26,7 +41,7 @@
 - Prompting cannot establish ASR truth, execution authorization/exactly-once, cancellation, history repair, model identity, native attachment, full trace correlation, acoustic/physical playback, production readiness or measured quality.
 - Historical recorded outcomes were inspected as records, not rerun/requalified.
 
-## Actual checks and operational evidence
+## Historical planning checks and operational evidence
 
 - `py -3.14 -I -c` standard-library interpreter probe: exit 0; Windows, CPython 3.14.7 (`windows-control`). No product imports, installations or model loads.
 - New plan-path check: exit 0; plan/CHECK names unused before creation.
@@ -39,9 +54,9 @@
 
 ## Execution acceptance
 
-- P1 final spec: NOT STARTED / unapproved. Draft in plan is not implemented policy.
-- P2 candidate/preview: NOT STARTED / unapproved.
-- P3 offline readiness: NOT STARTED / unapproved.
+- P1 final spec: PASS (specification only). Five capability-first routing decisions, exact flat tool contracts, both rejection variants, runtime-owned fencing/unknown withholding, SYS_TOOL-compatible acknowledgement and 30 specs locked in canonical plan; bucket counts 8/18/4.
+- P2 candidate/preview: IN_PROGRESS under actual approval; one tooling owner, no runtime writer.
+- P3 offline readiness: approved, pending P2 handoff and focused acceptance; quality/latency UNMEASURED.
 - P4 integrated S1 wording: NOT STARTED / optional later unit.
 - P5 matched audio/model quality: NOT STARTED / no operational/session authorization. Offline checks cannot replace it.
 

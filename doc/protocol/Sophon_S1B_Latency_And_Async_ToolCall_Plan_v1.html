@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophon × Mario · S1B 延迟优化与异步 Tool-Call 演进方案</title>
+<style>
+:root{
+  color-scheme:light;
+  --ink:#17372e; --muted:#4b625b; --line:#cad8d0; --paper:#fcfcf8;
+  --accent:#14634e; --soft:#edf4f0;
+  --warn:#fff4df; --warn-border:#b08428;
+  --runtime:#eef3f8; --runtime-border:#7b9bb8;
+  --alert:#fdf0f0; --alert-border:#b84a4a;
+  --code-bg:#f2f5f3;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:15.5px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:auto;padding:42px 28px 72px}
+header{border-bottom:2px solid var(--ink);padding-bottom:22px}
+h1,h2,h3{line-height:1.3}
+h1{font-size:clamp(1.85rem,4vw,2.65rem);margin:10px 0 12px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.55rem;margin:0 0 16px;font-weight:700}
+h3{font-size:1.08rem;margin:22px 0 10px;font-weight:650}
+p{margin:0 0 12px}
+a{color:var(--accent);text-underline-offset:3px}
+code{font:.88em Consolas,"JetBrains Mono",monospace;background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:#162420;color:#e7f2ed;padding:15px 18px;border-radius:8px;overflow-x:auto;font:.84rem/1.6 Consolas,"JetBrains Mono",monospace;margin:12px 0}
+pre code{background:none;color:inherit;padding:0}
+section{padding:28px 0;border-bottom:1px solid var(--line)}
+.meta,.small{color:var(--muted);font-size:.9rem}
+.lead{font-size:1.08rem;color:#24443b}
+.badge{display:inline-block;padding:4px 12px;border:1px solid #d3b26c;border-radius:20px;background:var(--warn);font-size:.83rem;font-weight:650}
+.tag{display:inline-block;padding:2px 8px;border-radius:12px;font-size:.76rem;font-weight:650;vertical-align:middle}
+.tag-p0{background:var(--alert);color:#8f2d2d;border:1px solid #d99b9b}
+.tag-p1{background:var(--warn);color:#7a5812;border:1px solid #d9b970}
+.tag-p2{background:var(--soft);color:var(--accent);border:1px solid #9fc4b5}
+.tag-rt{background:var(--runtime);color:#244869;border:1px solid var(--runtime-border)}
+nav ul{display:flex;flex-wrap:wrap;gap:8px 20px;padding-left:18px;margin:16px 0 4px}
+.callout{padding:15px 18px;border-left:4px solid var(--accent);background:var(--soft);margin:14px 0;border-radius:0 6px 6px 0}
+.warning{background:var(--warn);border-color:var(--warn-border)}
+.alert{background:var(--alert);border-color:var(--alert-border)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.card{padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.card h3{margin-top:0;margin-bottom:8px}
+.table-scroll{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{padding:10px 12px;border:1px solid var(--line);vertical-align:top;text-align:left}
+th{background:var(--soft);font-weight:650}
+caption{text-align:left;font-weight:650;margin-bottom:8px;color:var(--ink)}
+figure{margin:18px 0;padding:16px;background:#fff;border:1px solid var(--line);border-radius:10px}
+figure svg{width:100%;height:auto;display:block}
+figcaption{margin-top:10px;font-size:.86rem;color:var(--muted);text-align:center}
+ul,ol{margin:8px 0 12px;padding-left:22px}
+li{margin-bottom:6px}
+footer{padding-top:22px;color:var(--muted);font-size:.88rem}
+@media(max-width:840px){.grid3,.grid2{grid-template-columns:1fr}main{padding:24px 16px 50px}}
+@media print{
+  @page{size:A4;margin:14mm}
+  body{background:#fff;font-size:10pt}
+  main{padding:0;max-width:none}
+  nav{display:none}
+  section{padding:16px 0}
+  .card,figure,tr,pre,.callout{break-inside:avoid}
+  .grid3,.grid2{grid-template-columns:1fr}
+  .table-scroll{overflow:visible}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="meta">Sophon × Mario · S1B 语音直调链路 · 2026-12-08 · 演进方案 v1</p>
+  <span class="badge">方案评审版 · 不替代既有 PLAN / CHECK 执行台账</span>
+  <h1>S1B 延迟优化与异步 Tool-Call 演进方案</h1>
+  <p class="lead">面向 <code>sophon-realtime</code> S2S 直调 <code>mario_skill</code> / <code>switch_script</code> 链路：用“1 跳直查 + 静默直调 + 运行时异步补音 + 模板对齐 + 四段式诊断”系统性压缩用户等待时间。</p>
+  <p><strong>核心判断：</strong>S2S 语音链路里真正吃掉 500–1500ms+ 延迟的不是协议解析（prompt vs. native 仅差毫秒级），而是<strong>多余跳步、ASR 阻塞门禁、<code>SYS_TOOL</code> 过渡语税</strong>以及潜在的<strong>在途任务阻塞</strong>。优化应严格按收益排序推进，先打通 v3 归属校验拿到真实分段耗时，再分两步落地静默直调与异步补音。</p>
+</header>
+
+<nav aria-label="文档目录">
+  <ul>
+    <li><a href="#summary">1. 当前基线与诊断目标</a></li>
+    <li><a href="#priorities">2. 四层延迟优化倾向策略</a></li>
+    <li><a href="#async">3. 静默直调与运行时异步补音</a></li>
+    <li><a href="#concurrency">4. 播放撞车与插话并发策略</a></li>
+    <li><a href="#protocol">5. 协议与 chat_template 策略</a></li>
+    <li><a href="#diagnosis">6. 四段式真机延迟诊断</a></li>
+    <li><a href="#roadmap">7. 分阶段落地路线图</a></li>
+    <li><a href="#agent-prompt">8. 附：只读排查提示词</a></li>
+  </ul>
+</nav>
+
+<section id="summary">
+  <h2>1. 当前基线与诊断目标</h2>
+  <div class="grid3">
+    <div class="card">
+      <h3>当前运行时状态</h3>
+      <p>S1B 直调模式（<code>s1b_direct_readonly_v1</code>）已在分支实现；v3 归属传输方案 <code>session.metadata.input_item_id</code> 已获批，正待完成有序锁存、请求快照冻结与离线联调验收。</p>
+    </div>
+    <div class="card">
+      <h3>暂定诊断基准（非阻塞门禁）</h3>
+      <p><strong>说完 → 首音过渡语：</strong><code>&le; 800 ms</code><br>
+      <strong>说完 → 查车后首句有效回答：</strong><code>&le; 1,800 ms</code><br>
+      <span class="small">实测未达标时保留 v3 关联修复，直接转入瓶颈诊断。</span></p>
+    </div>
+    <div class="card">
+      <h3>已批准的语音结束点标注</h3>
+      <p>基于 24,000 Hz 原始采样坐标（左闭右开）：<br>
+      <code>turn1.wav</code> = <code>14760</code> (615 ms)<br>
+      <code>turn2.wav</code> = <code>135840</code> (5660 ms)<br>
+      <code>turn3.wav</code> = <code>78480</code> (3270 ms)</p>
+    </div>
+  </div>
+  <div class="callout warning">
+    <strong>证据边界声明：</strong>所有 Schema、守卫、Tag <code>SYS_TOOL</code> 追加及 <code>apply_chat_template</code> / <code>flatten()</code> 分支均为代码只读确认（CODE-CONFIRMED）；端到端真机延迟、前缀缓存命中率与静默直调听感仍属待实测项（UNMEASURED）。
+  </div>
+</section>
+
+<section id="priorities">
+  <h2>2. 四层延迟优化倾向策略（按收益排序）</h2>
+  <div class="table-scroll">
+    <table>
+      <caption>优化投入优先级矩阵</caption>
+      <thead>
+        <tr>
+          <th style="width:14%">优先级</th>
+          <th style="width:24%">优化方向</th>
+          <th style="width:16%">预期延迟收益</th>
+          <th>核心工程动作与约束</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag tag-p0">第一优先级</span></td>
+          <td><strong>砍掉多余跳步与阻塞等待</strong></td>
+          <td>500–1,500 ms+</td>
+          <td>坚定走 <code>s1b_direct_readonly_v1</code> 1 跳直查（能力优先、默认不切脚本，去掉 ASR 阻塞门禁）；保持原生 <code>instructions</code> / <code>tools</code> 冻结以维持 vLLM Prefix Cache 命中；绝不回退旧版每步重发音频的循环或 <code>session.update</code> 覆写指令。</td>
+        </tr>
+        <tr>
+          <td><span class="tag tag-p1">第二优先级</span></td>
+          <td><strong>消除 <code>SYS_TOOL</code> 过渡语税</strong></td>
+          <td>300–800 ms</td>
+          <td>短期（Prompt 层）把过渡语压至 &le;4 字；中期拆两步升级：先对毫秒级工具放开<strong>静默直调</strong>，后续接入慢外部接口时再补<strong>运行时 350–400ms 异步提示音</strong>。</td>
+        </tr>
+        <tr>
+          <td><span class="tag tag-p2">第三优先级</span></td>
+          <td><strong>贴合模型原生 <code>chat_template</code></strong></td>
+          <td>减少漏调与废话重试</td>
+          <td>优先确认 Tag 命中 <code>apply_chat_template(..., tools=tools)</code> 而非退回 <code>flatten()</code> 手动拼接；不盲目为了降延迟去强推 vLLM <code>native</code> 自动工具解析。</td>
+        </tr>
+        <tr>
+          <td><span class="tag tag-rt">第四优先级</span></td>
+          <td><strong>四段式真机拆解定靶</strong></td>
+          <td>避免盲目调优</td>
+          <td>不凭感觉过度删减 Prompt（少几十个 token 对语音总耗时几乎无感，反易丢护栏）；拿到带 <code>speech_end_sample</code> 的四段耗时后，哪段超标治哪段。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="async">
+  <h2>3. 核心演进方案：静默直调 + 运行时异步补音</h2>
+  <p>在当前架构中，Tag 侧 <code>tools.py</code> 强制追加的 <code>SYS_TOOL</code> 要求模型“先说一句过渡语，再输出 <code>&lt;tool_call&gt;</code>”。由于大模型是单序列自回归生成，<strong>生成期无法并行</strong>——过渡语不吐完，工具就发不出去；同时，若本地工具几毫秒即返回，客户端仍在播放 600–800ms 过渡语，反而拖慢最终有效回答的起播。</p>
+
+  <figure>
+    <svg viewBox="0 0 1040 310" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif">
+      <rect width="1040" height="310" fill="#fcfcf8"/>
+      <!-- Lane 1: Legacy -->
+      <text x="16" y="34" fill="#4b625b" font-size="13" font-weight="600">旧版严格模式（2跳 + ASR阻塞）</text>
+      <rect x="210" y="14" width="120" height="32" rx="6" fill="#e5ece8" stroke="#9ab0a6"/>
+      <text x="270" y="34" fill="#17372e" font-size="11.5" text-anchor="middle">VAD + ASR等待</text>
+      <rect x="336" y="14" width="150" height="32" rx="6" fill="#fff4df" stroke="#b08428"/>
+      <text x="411" y="34" fill="#6b4e16" font-size="11.5" text-anchor="middle">过渡语 + switch_script</text>
+      <rect x="492" y="14" width="160" height="32" rx="6" fill="#fff4df" stroke="#b08428"/>
+      <text x="572" y="34" fill="#6b4e16" font-size="11.5" text-anchor="middle">第2轮模型 + mario_skill</text>
+      <rect x="658" y="14" width="165" height="32" rx="6" fill="#edf4f0" stroke="#14634e"/>
+      <text x="740" y="34" fill="#14634e" font-size="11.5" text-anchor="middle">首句有效回答（最慢）</text>
+
+      <!-- Lane 2: Current S1B -->
+      <text x="16" y="106" fill="#4b625b" font-size="13" font-weight="600">当前 S1B 直调（1跳，含SYS_TOOL）</text>
+      <rect x="210" y="86" width="82" height="32" rx="6" fill="#e5ece8" stroke="#9ab0a6"/>
+      <text x="251" y="106" fill="#17372e" font-size="11.5" text-anchor="middle">VAD判停</text>
+      <rect x="298" y="86" width="175" height="32" rx="6" fill="#fdf0f0" stroke="#b84a4a"/>
+      <text x="385" y="106" fill="#8f2d2d" font-size="11.5" text-anchor="middle">过渡语税 (300–800ms)</text>
+      <rect x="479" y="86" width="110" height="32" rx="6" fill="#eef3f8" stroke="#7b9bb8"/>
+      <text x="534" y="106" fill="#244869" font-size="11.5" text-anchor="middle">mario_skill</text>
+      <rect x="595" y="86" width="165" height="32" rx="6" fill="#edf4f0" stroke="#14634e"/>
+      <text x="677" y="106" fill="#14634e" font-size="11.5" text-anchor="middle">首句有效回答</text>
+
+      <!-- Lane 3: Target Fast -->
+      <text x="16" y="182" fill="#14634e" font-size="13" font-weight="700">目标演进 · 快工具（&lt;350ms）</text>
+      <rect x="210" y="162" width="82" height="32" rx="6" fill="#e5ece8" stroke="#9ab0a6"/>
+      <text x="251" y="182" fill="#17372e" font-size="11.5" text-anchor="middle">VAD判停</text>
+      <rect x="298" y="162" width="95" height="32" rx="6" fill="#eef3f8" stroke="#14634e" stroke-width="1.5"/>
+      <text x="345" y="182" fill="#14634e" font-size="11.5" font-weight="600" text-anchor="middle">静默直吐工具</text>
+      <rect x="399" y="162" width="60" height="32" rx="6" fill="#eef3f8" stroke="#7b9bb8"/>
+      <text x="429" y="182" fill="#244869" font-size="11.5" text-anchor="middle">秒回</text>
+      <rect x="465" y="162" width="185" height="32" rx="6" fill="#14634e"/>
+      <text x="557" y="182" fill="#ffffff" font-size="11.5" font-weight="600" text-anchor="middle">直接播最终答案（零废话）</text>
+
+      <!-- Lane 4: Target Slow -->
+      <text x="16" y="256" fill="#244869" font-size="13" font-weight="700">目标演进 · 慢工具（&gt;350ms）</text>
+      <rect x="210" y="232" width="82" height="32" rx="6" fill="#e5ece8" stroke="#9ab0a6"/>
+      <text x="251" y="252" fill="#17372e" font-size="11.5" text-anchor="middle">VAD判停</text>
+      <rect x="298" y="232" width="95" height="32" rx="6" fill="#eef3f8" stroke="#244869"/>
+      <text x="345" y="252" fill="#244869" font-size="11.5" text-anchor="middle">静默直吐工具</text>
+      <!-- Async parallel tracks -->
+      <rect x="399" y="220" width="235" height="24" rx="5" fill="#eef3f8" stroke="#7b9bb8"/>
+      <text x="516" y="236" fill="#244869" font-size="11" text-anchor="middle">工具通道：外部接口异步执行（并行）</text>
+      <rect x="485" y="250" width="165" height="24" rx="5" fill="#fff4df" stroke="#b08428"/>
+      <text x="567" y="266" fill="#6b4e16" font-size="11" text-anchor="middle">音频通道：350ms后播0.5s短提示</text>
+      <rect x="656" y="232" width="185" height="32" rx="6" fill="#14634e"/>
+      <text x="748" y="252" fill="#ffffff" font-size="11.5" font-weight="600" text-anchor="middle">顺序衔接最终答案（插话即清队）</text>
+
+      <line x1="210" y1="294" x2="960" y2="294" stroke="#cad8d0" stroke-width="1.5"/>
+      <text x="965" y="298" fill="#4b625b" font-size="11">时间轴 →</text>
+    </svg>
+    <figcaption>图 1 · 从“先说过渡语再调工具”演进为“静默直调 + 运行时超时异步补音”的时序对比</figcaption>
+  </figure>
+
+  <h3>两步走拆解（先易后难，低风险拿大头收益）</h3>
+  <div class="grid2">
+    <div class="card">
+      <h3>Step 1 · 放开快工具静默直调 <span class="tag tag-p2">低难度 · 高收益</span></h3>
+      <ul>
+        <li><strong>改动范围：</strong>仅独立立项修改 Tag <code>tools.py</code> 中的 <code>SYS_TOOL</code> 规则，在 S1B 直调模式下允许模型首 token 直接输出 <code>&lt;tool_call&gt;</code>，不再强制先念过渡语。</li>
+        <li><strong>适用现状：</strong>当前 <code>switch_script</code> 与本地 <code>vehicle_query</code> 均为毫秒级返回，工具回注后直接出最终答案即可，用户体感即为“秒回”。</li>
+        <li><strong>验证重点：</strong>用真机音频验证去掉过渡语指令后，模型是否真正做到零废话出标签、且不增加漏调率。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Step 2 · 运行时 350–400ms 异步补音 <span class="tag tag-p1">中难度 · 慢接口阶段引入</span></h3>
+      <ul>
+        <li><strong>引入时机：</strong>仅在后续接入真实外部查车/库存/预约接口（耗时常超 500–1500ms）时启用。</li>
+        <li><strong>核心机制：</strong>工具派发时启动定时器；若 350–400ms 内返回则取消定时器零废话直答；超时则由运行时独立音频通道播放 0.4–0.6 秒极短预录提示音（如“好的，稍等”）。</li>
+        <li><strong>Prompt 配合：</strong>提示音不写入对话历史，模型拿到工具结果后直接说事实，严禁再重复客套“让您久等了”。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="concurrency">
+  <h2>4. 播放撞车与插话并发策略</h2>
+  <div class="table-scroll">
+    <table>
+      <caption>全双工音频与在途工具执行边界</caption>
+      <thead>
+        <tr>
+          <th style="width:22%">场景</th>
+          <th style="width:26%">推荐策略</th>
+          <th>关键工程护栏（防体验崩坏与排队拥堵）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>提示音播到一半，工具结果回来了</strong></td>
+          <td><strong>顺序播放（排队衔接）</strong></td>
+          <td>提示音严格控制在 <code>0.4–0.6s</code> 内，且触发阈值设为 <code>350–400ms</code> 避开快工具。撞车时自然播完剩余 0.3s 提示音再无缝接模型答复，避免硬切爆音或半截话。</td>
+        </tr>
+        <tr>
+          <td><strong>提示音播放期间用户开口插话</strong></td>
+          <td><strong>立即清空整条播放队列</strong></td>
+          <td>客户端立刻停播提示音并丢弃队列中所有待播旧答复；同时做好回声消除（AEC）防提示音误触发 VAD。</td>
+        </tr>
+        <tr>
+          <td><strong>插话时在途的只读查询（<code>vehicle_query</code>）</strong></td>
+          <td><strong>允许后台跑完，过期丢弃，不阻塞新话轮</strong></td>
+          <td><strong>严禁</strong>用会话级单任务锁（<code>busy</code>）让过期只读任务卡死新话轮；允许新话轮并发进入，旧任务返回后比对 <code>input_item_id</code> 过期直接丢弃。外部接口超时应从 30s 压至 <code>5–8s</code>。</td>
+        </tr>
+        <tr>
+          <td><strong>插话时在途的状态变更 / 写操作</strong></td>
+          <td><strong>提交前二次校验 <code>input_item_id</code></strong></td>
+          <td>涉及 <code>switch_script</code> 或未来预约/写入时，落盘或更新 <code>context</code> 前必须二次核对 <code>input_item_id</code> 是否仍是当前话轮；过期只记诊断日志，绝不污染新对话状态。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="protocol">
+  <h2>5. 协议与 <code>chat_template</code> 工程策略</h2>
+  <p>先澄清一个常见误解：<strong>命中 <code>chat_template</code> 并不是让模型绕过工具直接答题</strong>，所有业务查询依然必须通过 <code>mario_skill</code> / <code>switch_script</code> 执行。它优化的是“模型对工具格式的熟悉度与听话程度”。</p>
+  <div class="table-scroll">
+    <table>
+      <caption>Tag 侧两条工具渲染路径与 <code>native</code> 协议对比</caption>
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th>手动 <code>flatten()</code> 兜底（prompt 协议）</th>
+          <th>命中原生 <code>apply_chat_template(..., tools=tools)</code></th>
+          <th>服务端 <code>native</code> 自动解析</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>当前 S1B 状态</strong></td>
+          <td><code>duplex.py:984–993</code> 兜底分支</td>
+          <td><code>duplex.py:984–993</code> 优先分支（需渲染出 <code>&lt;tools&gt;</code>）</td>
+          <td>当前未启用，需 vLLM 开启自动工具解析</td>
+        </tr>
+        <tr>
+          <td><strong>生成期过渡语耗时</strong></td>
+          <td>串行（受 <code>SYS_TOOL</code> 约束）</td>
+          <td>串行（受 <code>SYS_TOOL</code> 约束）</td>
+          <td>同样串行（自回归 <code>content</code> 在 <code>tool_calls</code> 前）</td>
+        </tr>
+        <tr>
+          <td><strong>静默直调稳定度</strong></td>
+          <td>较弱，模型易受闲聊惯性影响顺嘴带“好的”</td>
+          <td><strong>更稳</strong>，贴合微调期零 <code>content</code> 直接吐工具的分布</td>
+          <td>稳定，但与原生模板相比解析耗时仅差毫秒级</td>
+        </tr>
+        <tr>
+          <td><strong>漏调与废话风险</strong></td>
+          <td>较高（旧项目曾出现 <code>func_calls=[]</code> 直接回答）</td>
+          <td><strong>显著降低</strong>，减少因漏调/格式错触发的整轮重来</td>
+          <td>低</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">
+    <strong>实操建议：</strong>Tag 侧已经写好了“优先原生模板、失败回退 <code>flatten()</code>”的双分支代码，无需重写框架。只需做一次只读检查，确认当前部署模型是否命中原生模板；若仅因模板标签名不同掉进 <code>flatten()</code>，对齐检测条件即可。
+  </div>
+</section>
+
+<section id="diagnosis">
+  <h2>6. 四段式真机延迟诊断模型</h2>
+  <p>在 v3 <code>input_item_id</code> 通过离线验收并获批真机诊断后，严格基于已批准的 <code>speech_end_sample</code> 将总延迟拆解为 4 段，精准定位瓶颈，不靠猜测改 Prompt：</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:24%">耗时分段</th>
+          <th style="width:26%">常见超标根因</th>
+          <th>对应优化抓手</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. <code>speech_end → VAD 判停</code></strong></td>
+          <td>服务端静音尾部判停窗口过长</td>
+          <td>调优 <code>server_vad</code> 静音阈值（与 Prompt 无关）</td>
+        </tr>
+        <tr>
+          <td><strong>2. <code>VAD 判停 → 吐出 &lt;tool_call&gt;</code></strong></td>
+          <td><code>SYS_TOOL</code> 过渡语过长 / Prefix Cache 未命中 / 模板退化</td>
+          <td>执行 Step 1 放开静默直调；确认指令冻结与原生 <code>chat_template</code> 命中</td>
+        </tr>
+        <tr>
+          <td><strong>3. <code>工具发出 → 结果回注</code></strong></td>
+          <td>HTTP Bridge 轮询间隔 / 外部接口慢 / 锁等待</td>
+          <td>排查 Bridge 往返与在途并发锁；慢外部接口引入 Step 2 异步补音</td>
+        </tr>
+        <tr>
+          <td><strong>4. <code>结果回注 → 首帧有效音频</code></strong></td>
+          <td>模型续说 prefill 慢或回复啰嗦</td>
+          <td>收紧 C1 口语长度（1–2 句直出事实），核查上下文体积</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="roadmap">
+  <h2>7. 分阶段落地路线图</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:18%">阶段</th>
+          <th style="width:32%">核心交付</th>
+          <th style="width:20%">依赖与权限</th>
+          <th>退出标准</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Phase A · 当前并行</strong></td>
+          <td>① 运行时线完成 v3 <code>session.metadata.input_item_id</code> 离线实现与标注集成；<br>② Prompt 线推进 P1–P3 离线规格与候选包。</td>
+          <td>v3 已批（离线）；P1–P3 待批（离线）</td>
+          <td>Live+Tag 归属单测全绿；离线 Prompt 拼装与 Schema 校验通过。</td>
+        </tr>
+        <tr>
+          <td><strong>Phase B · 基线诊断</strong></td>
+          <td>跑通一次受控 S1B 真机诊断，产出四段耗时画像；同步完成 <code>chat_template</code> 命中与 <code>RouteSession</code> 并发锁只读审计。</td>
+          <td>需单独批准真机部署与诊断运行（注意核对 Tag 1.6.2 vs 1.5.0 版本）</td>
+          <td>拿到 <code>turn1–3.wav</code> 真实分段毫秒数据，明确最大瓶颈段。</td>
+        </tr>
+        <tr>
+          <td><strong>Phase C · 静默直调</strong></td>
+          <td>单独审批修改 Tag <code>tools.py</code>（<code>SYS_TOOL</code>），在 S1B 直调模式放开快工具静默调用，并做 C0 vs. C1 真机音频对比。</td>
+          <td>需单独审批 Tag 原生规则变更</td>
+          <td>漏调/误调无退化，0 严重事实/越权错误，有效回答首音延迟显著下降。</td>
+        </tr>
+        <tr>
+          <td><strong>Phase D · 异步补音</strong></td>
+          <td>接入真实慢外部技能前，在运行时落地 350–400ms 异步短提示音、顺序队列衔接、插话清队与 5–8s 外部超时。</td>
+          <td>接入真实外部 API 前立项</td>
+          <td>慢查询无冷场、撞车无爆音、插话即时掐断且不阻塞新话轮。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="agent-prompt">
+  <h2>8. 附：可直接发给 Coding Agent 的只读排查提示词</h2>
+  <p class="small">在等待 v3 离线验收或准备 Phase B 前，可直接将下方只读提示词发给 Agent，一次性查清 <code>chat_template</code> 命中情况与 <code>RouteSession</code> 在途只读任务的并发锁行为：</p>
+  <pre><code>Perform a read-only inspection (no file edits, no live services or model sessions) covering two latency/concurrency questions on our S1B path, citing exact file paths and line numbers:
+
+1. Tag `chat_template` vs. `flatten()` branch (`tag/plugin/sophon_realtime/duplex.py:949–993`, `tools.py:109–165`):
+   - Inspect the configured/installed S2S model's `tokenizer_config.json` (or chat template definition) to determine whether `apply_chat_template(messages, tools=tools)` outputs literal `&lt;tools&gt;` and succeeds, or falls back to manual `flatten()`.
+   - If it falls back to `flatten()`, report the exact reason (missing `tools` support, exception, or different tag name).
+
+2. S1B `RouteSession` in-flight concurrency &amp; barge-in behavior (`live/sophon_live/s1_routes.py`, `s1_application.py`):
+   - When a user barges in with a new `input_item_id` while a previous read-only `mario_skill` task is still in flight, does `RouteSession.execute` reject the new turn with `busy`, queue behind the expired task, or allow the new turn to run concurrently while fencing/dropping the stale task's output?
+   - Confirm whether state-mutating calls (`switch_script`) re-verify current `input_item_id` before mutating `context`.</code></pre>
+</section>
+
+<footer>
+  <p>本文档为 S1B 延迟优化与异步 Tool-Call 专项演进方案（评审视图），与 <code>2026-12-08-s2s-showroom-prompt-upgrade-v1.md</code> 及 <code>2026-12-08-conversation-latency-instrumentation-v1.md</code> 保持边界对齐，不自动授予任何代码修改、部署或线上运行权限。</p>
+</footer>
+
+</main>
+</body>
+</html>

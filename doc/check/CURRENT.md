@@ -6,9 +6,10 @@
 - Ordered exact-buffer latch precedes associated PCM; Live requires matching request event_id AND owner after successful native latch. Metadata-only updates do not rebuild frozen instructions/tools/direct policy. Missing/mixed/stale ownership fails closed; actual original-source producer-to-application fixture verifies one execution and rejects unbound/old tokens. Approved exclusive endpoints 14760/135840/78480 at 24000 Hz are integrated energy estimates, not linguistic ground truth.
 - Category5 source blocker resolved locally; required selected-Linux CURRENT-source CPU regressions remain unrun because this batch forbids upload. Overall plan is not DONE/native-ready. Next missing resource authority is source transfer/selected-Linux tests, then separately scoped actual-plugin activation and a fresh bounded diagnostic window/attempt. No upload/install/live/model/ASR/service/deployment or prompt/tool-schema/showroom/unrelated edits. Provisional 800.000/1800.000 ms targets unchanged, not measured results; no reconfirmation of transport, annotations or targets needed. Earlier windows remain expired; other plans below preserved.
 
-## S2S showroom prompt upgrade - v2 planning only
+## S2S showroom prompt upgrade — v2 P1–P3 approved offline; IN_PROGRESS
 
-- [Plan](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md) / [CHECK](2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md) / [HTML](../protocol/Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html): AWAITING_USER_CONFIRMATION. Assessment and proposal only; no implementation/model/upload/activation approval. Recommend P1-P3 offline work first; existing handoffs and resource limits below remain unchanged.
+- [Plan](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md) / [CHECK](2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md): actual user approved P1–P3 only. P1 locked capability-first/workflow-second routing, five direct S1B rows, both rejection envelopes and 30 scenario specs in buckets 8 supported /18 guard-and-unsupported /4 separate evidence/future contract. P2 one tooling owner; primary owns specification and P3 handoff.
+- Opt-in candidate/preview only; no runtime/product/default/tool-schema/WAV/manifest edits, service/model/upload or P4/P5 authority. Quality/latency UNMEASURED. Completely isolated from v3 correlation scope and its pending Linux/activation boundary; other pointers preserved.
 
 ## Additional planning-only proposal (existing handoffs below unchanged)
 
