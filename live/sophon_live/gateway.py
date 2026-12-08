@@ -1270,8 +1270,18 @@ def main() -> None:
     ap.add_argument("--asr", default=os.environ.get("SOPHON_LIVE_ASR", "Qwen/Qwen3-ASR-0.6B-hf"))
     ap.add_argument("--path", default="/v1/live/sessions")
     ap.add_argument("--mode", choices=MODES, action="append", help="browser presentation only (default debug); ASR remains enabled")
+    ap.add_argument('--s1b-direct-readonly', action='store_true',
+                    help='enable the exact closed synthetic S1B session policy (default strict)')
+    ap.add_argument('--timing-artifact-root', help='existing private artifact root for opt-in Realtime timing')
+    ap.add_argument('--timing-file', help='new private bounded Realtime timing JSONL (default OFF)')
     ap.add_argument("--observation-config", help="Private task-owned metadata journal config (default OFF)")
     args = ap.parse_args()
+    if bool(args.timing_artifact_root) != bool(args.timing_file):
+        ap.error('--timing-artifact-root and --timing-file are required together')
+    if args.timing_file:
+        from .s1_diagnostics import DiagnosticsError, validate_target
+        try: validate_target(args.timing_artifact_root, args.timing_file)
+        except DiagnosticsError: ap.error('timing target rejected')
     if args.mode is not None and len(args.mode) != 1:
         ap.error("--mode must be supplied at most once")
     args.mode = args.mode[0] if args.mode else "debug"
@@ -1377,16 +1387,22 @@ def _main(args):
             await s.close("client_disconnected")
 
     async def run():
-        if args.mario_enabled:
-            from .mario_bridge import MarioFactory
-            args.mario_factory = await MarioFactory.open(args.mario_bindings)
+        args.realtime_timing = None
+        if args.timing_file:
+            from .s1_diagnostics import GatewayTimingDiagnostics
+            args.realtime_timing = await GatewayTimingDiagnostics.open(args.timing_artifact_root, args.timing_file)
         try:
+            if args.mario_enabled:
+                from .mario_bridge import MarioFactory
+                args.mario_factory = await MarioFactory.open(args.mario_bindings)
             async with websockets.serve(handler, args.host, args.port, max_size=None, compression=None, process_request=process_request):
                 emit(log, "gateway", "gateway_ready", "start", "ready", notice="Sophon Live gateway on")
                 await asyncio.Future()
         finally:
-            if args.mario_factory is not None:
-                await args.mario_factory.close()
+            try:
+                if args.mario_factory is not None: await args.mario_factory.close()
+            finally:
+                if args.realtime_timing is not None: await args.realtime_timing.close()
     asyncio.run(run())
 
 

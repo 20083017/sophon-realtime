@@ -1,7 +1,8 @@
 """Closed fictional S1 scripts and shared policy; no path/network discovery.
 
-Immutable in-memory assets, not paths. Only Script_1 -> Script_4 and a synthetic
-read-only query are admitted. No external provider, durable ledger or business
+Immutable in-memory assets, not paths. Legacy policy admits Script_1 -> Script_4.
+Explicit S1B direct policy permits optional allowlisted context selection and the
+same synthetic read-only query. No external provider, durable ledger or business
 asset is supplied. RouteSession owns operation and cancellation lifetimes.
 """
 from __future__ import annotations
@@ -139,6 +140,14 @@ DEFAULT_SCRIPTS = MappingProxyType({
         'Explain that facts are synthetic, never real inventory. Clarify other requests.', ('vehicle_id',)),
 })
 TRANSITIONS = frozenset({('Script_1', 'Script_4')})
+# Separate specs keep S1A/historical result validation and planner policy intact.
+DIRECT_SCRIPTS = MappingProxyType({
+    name: replace(spec, logic=(
+        'Greet naturally. Use the read-only vehicle_query fixture directly for DEMO_CAR before '
+        'stating availability or seats. Facts are synthetic, never real inventory. '
+        'Script selection is optional; clarify unrelated or missing requests.'))
+    for name, spec in DEFAULT_SCRIPTS.items()
+})
 
 
 @dataclass(frozen=True)
@@ -166,7 +175,8 @@ class Action:
 class ScriptCore:
     """Single state owner, mutated only within a RouteSession claim."""
 
-    def __init__(self, session_id: str):
+    def __init__(self, session_id: str, *, direct_readonly: bool = False):
+        self._direct_readonly = direct_readonly
         self._context = ScriptContext(identifier(session_id))
 
     @property
@@ -180,12 +190,12 @@ class ScriptCore:
         return {**asdict(self._context), 'synthetic': True}
 
     def model_context(self) -> dict:
-        spec = DEFAULT_SCRIPTS[self._context.current_script]
+        spec = (DIRECT_SCRIPTS if self._direct_readonly else DEFAULT_SCRIPTS)[self._context.current_script]
         return {**self.snapshot(), 'script': asdict(spec)}
 
     def rejection_recovery(self, code: str) -> dict | None:
         """Detached guidance from closed state only; never applies an action."""
-        if code != 'unauthorized_skill' or self._context.current_script != 'Script_1':
+        if self._direct_readonly or code != 'unauthorized_skill' or self._context.current_script != 'Script_1':
             return None
         return {'current_script': self._context.current_script, 'required_script': 'Script_4',
                 'next_action': {'name': 'switch_script', 'arguments': {'target_script': 'Script_4'}}}
@@ -199,7 +209,7 @@ class ScriptCore:
                     or target not in DEFAULT_SCRIPTS):
                 raise S1Error('invalid_script')
             source = self._context.current_script
-            if target != source and (source, target) not in TRANSITIONS:
+            if not self._direct_readonly and target != source and (source, target) not in TRANSITIONS:
                 raise S1Error('unauthorized_transition')
             return Action(name, target_script=target)
         if name == 'mario_skill':
@@ -208,7 +218,7 @@ class ScriptCore:
                     or type(params) is not dict or set(params) != {'vehicle_id'}
                     or params.get('vehicle_id') != 'DEMO_CAR'):
                 raise S1Error('invalid_skill')
-            if self._context.current_script != 'Script_4':
+            if not self._direct_readonly and self._context.current_script != 'Script_4':
                 raise S1Error('unauthorized_skill')
             return Action(name, skill='vehicle_query', vehicle_id='DEMO_CAR')
         raise S1Error('unknown_tool')

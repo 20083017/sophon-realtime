@@ -54,15 +54,47 @@ The page sends the override in initial `session.update` (S1) or `session.start`
 
 Release disables frontend **INPUT-ASR** caption/diagnostic/log DOM handlers
 before inspecting or retaining transcript text; captions are intentionally
-marked disabled. Assistant text/audio, backend ASR, readiness, barge-in and tools
-remain enabled. Wire ASR remains available to the application and strict
-recording verifier. Release is **not redaction**: opt-in private sequence files
+marked disabled. Assistant text/audio, backend ASR, barge-in and tools remain
+enabled. Tool readiness follows the server-owned execution contract, not UI mode.
+Optimized S1B read-only tools do not wait for auxiliary ASR; late/missing ASR is
+reported separately from execution/result/render proof. Historical recording
+schemas retain their strict ASR and two-tool requirements. Release is **not redaction**: opt-in private sequence files
 can retain actual ASR. Ordinary tests/manual tests explicitly select `debug`;
 release/demo runs explicitly select `release` (recorder `--ui-mode release`).
 See [S1_BROWSER_TEST.md](S1_BROWSER_TEST.md) for mode-qualified recorder commands,
-source/socket guards and genuine wire-ASR evidence requirements. Selecting a
+source/socket guards and versioned direct/legacy evidence requirements. Selecting a
 mode or uploading source does not activate code, grant a live window, reset a
 claim or couple to `--dev-ignore-session-allowance`.
+
+### Direct S1B execution and current native-readiness limit
+
+The gateway's explicit `--s1b-direct-readonly` flag (default off) enables only the
+exact closed synthetic tool contract. The application's private JSON
+`s1b_direct_readonly` defaults to `true`; explicit `false` retains historical
+behavior. The server requests/acknowledges `tool_execution_policy` equal to
+`s1b_direct_readonly_v1`; UI mode cannot select or override it. In-memory fixture
+callers explicitly use `RouteSession(..., s1b_direct_readonly=True)`.
+
+**Native activation remains on hold.** The v3 source uses ordered native
+`session.metadata.input_item_id` updates, not append metadata (the installed
+0.30 append path strips it). A scoped Tag metadata-only adapter latches the exact
+input buffer without rebuilding frozen instructions/tools/runtime settings. Live
+requires its request-correlated latch receipt before associated PCM; a generic
+metadata echo is insufficient. Tag snapshots the originating voiced-input owner
+and publishes that token only; missing/mixed/stale proposals still fail closed.
+The actual source producer-to-gateway/application path passes offline memory
+transport tests, not model/runtime qualification. Current-source Linux checks,
+explicit activation of the selected installed plugin, and a fresh bounded live
+authorization remain separate. Do not treat HTTP readiness, the flag or upload
+as capability or activation proof. See the [v3 handoff](../doc/check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md).
+
+Opt-in backend timing uses paired `--timing-artifact-root <private-task-root>`
+and `--timing-file <new-private-jsonl>`; both omitted means off. It reuses the
+bounded private diagnostic writer, schema `sophon.gateway.timing.v1`, recording
+actual endpoint/ASR stages/first successful public send in one backend clock.
+It does not modify shared Tag logging or measure native generation/audibility.
+See [S1_BROWSER_TEST.md](S1_BROWSER_TEST.md) for direct vs historical scenarios.
+All service/model operations still require separate actual authorization.
 
 ### Energy-VAD endpoint and ASR lifetime
 

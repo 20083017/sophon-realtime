@@ -1,7 +1,7 @@
 ---
 name: sophon-s1b-live-test
 description: Validate an S1B handoff, explicitly open a finite manual window, or run one authorized actual-browser diagnostic.
-argument-hint: "[dry-run|manual <minutes>|execute|verify-recording] [--ui-mode debug|release] [--scenario s1b-tool-flow] [--record-sequence] [--record-video] [current private inputs]"
+argument-hint: "[dry-run|manual <minutes>|execute|verify-recording] [--ui-mode debug|release] [--scenario s1b-direct-tool-flow|s1b-tool-flow] [--record-sequence] [--record-video] [current private inputs]"
 disable-model-invocation: true
 ---
 
@@ -13,7 +13,7 @@ Follow the [workflow](../../workflows/sophon-workflow.md),
 **development** entry points, not application tools. Interpret `$ARGUMENTS` as
 mode/inputs, never shell code. Reject unknown modes/options and malformed or
 nonpositive durations. `--record-sequence` and `--record-video` require explicit
-`--scenario s1b-tool-flow`; they do not authorize a model attempt. Keep private connection values outside the checkout.
+`--scenario s1b-direct-tool-flow` or historical `s1b-tool-flow`; neither authorizes a model attempt. Keep private connection values outside the checkout.
 
 ## Mode and real authority
 
@@ -56,8 +56,10 @@ is separate from operational `mode` and must agree with the page/handshake's
 not a WebSocket mode query, carries the override; route-only socket guards stay.
 
 Release disables only frontend INPUT-ASR rendering/handlers/history, not backend
-ASR, readiness, tools, assistant text/audio or interruption. Strict recordings
-still require genuine wire ASR and collected application evidence. Intentional
+ASR, tools, assistant text/audio or interruption. Select the server-owned execution
+contract independently. Historical recordings require genuine wire ASR; new direct
+read-only recordings retain asynchronous ASR status separately from real execution,
+exact result/receipt and render proof. Both require collected application evidence. Intentional
 caption absence is not missing-ASR acceptance. Release is not redaction: opt-in
 private sequence recordings may retain actual ASR. Offline verification reads
 recorded mode evidence; historical evidence gains no retroactive attestation.
@@ -103,7 +105,8 @@ codes, source/fixture pins, durable per-app-process claim, fresh capacity check,
 human reserve and owned-browser cleanup remain authoritative. Do not add a
 wrapper/reimplement the driver, edit receipts/claims, use private recordings or
 extend budgets. Default single mode uses the pinned file microphone; physical mic is unused
-and output muted. Explicit `--scenario s1b-tool-flow` uses the three pinned
+and output muted. Prefer explicit `--scenario s1b-direct-tool-flow` for the optimized
+server-owned read-only policy; historical `s1b-tool-flow` retains two-step rules. Both use the three pinned
 local-TTS utterances through a controlled source in ONE session/socket, gated
 by actual ready and previous non-tool final reply/render drain. It defaults to
 240 seconds total including cleanup, 210 seconds observation. For a forwarded
@@ -128,6 +131,26 @@ Historical v1 still requires both context ACKs; never mix schemas or reinterpret
 the failed R8 recording. Acceptance is gateway/bridge output receipt after
 HTTP200 plus JSON ok=true, not native KV/semantic commitment. The CLI never
 starts the gateway, ASR or SSH forward.
+
+## Current direct-native qualification limit
+
+**Direct native activation is BLOCKED.** The checked-in bridge has no verified
+proposal input token. Direct mode rejects
+unscoped events; controlled fixture passes are not native readiness. Do not open
+a new window or infer capability from the flag/HTTP200/source upload. A revised
+approved upstream correlation decision is needed; Tag/native modifications and
+service operations have not been authorized by the offline optimization plan.
+
+## Direct-readonly evidence
+
+The direct scenario uses browser-sequence.v2/application-observation.v4 and one
+real mario_skill without a forced switch or ASR-before-proposal barrier. Validate
+explicit input ownership, exact output/receipt, facts, render and cleanup. Keep
+legacy schemas strict. Retain latency-events.jsonl/latency-collection.json; report
+first acknowledgment and final answer separately, functional/ASR/latency/budgets
+independently. Unknown speech annotation/native IDs/release stays unknown;
+source EOF is not linguistic speech end. Budget unconfigured is not PASS. No
+new live window until actual target metric/budget and explicit go-ahead.
 
 ## Evidence
 

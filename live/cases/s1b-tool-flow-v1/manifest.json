@@ -9,6 +9,23 @@
     "synthesized_utc": "2026-12-07",
     "private_input": false
   },
+  "speech_end_annotation_provenance": {
+    "annotation_kind": "user_approved_energy_estimate_v1",
+    "review_status": "user_reviewed_energy_proposals",
+    "approved_utc": "2026-12-08",
+    "method": "last_rms_window_at_or_above_threshold_plus_one_guard",
+    "window_samples": 120,
+    "threshold_dbfs": -60,
+    "guard_samples": 120,
+    "sample_domain": "fixture_source_pcm16le",
+    "endpoint_convention": "half_open_exclusive",
+    "linguistic_ground_truth": false,
+    "uncertainty": "threshold_sensitivity_not_confidence_bounds",
+    "sensitivity_thresholds_dbfs": [
+      -45,
+      -65
+    ]
+  },
   "turns": [
     {
       "turn": 1,
@@ -17,7 +34,12 @@
       "sha256": "8e6583aabbd53ed616e62c000077c6c7528a8ea682b59690f92d093d79e1045a",
       "pcm_sha256": "5389c3a19258d1bad88ca809855b94dc07967f3bd8b354d431f5d368ebe9ce08",
       "sample_rate_hz": 24000,
-      "samples": 32748
+      "samples": 32748,
+      "speech_end_sample": 14760,
+      "speech_end_sensitivity_samples": [
+        13800,
+        14760
+      ]
     },
     {
       "turn": 2,
@@ -26,7 +48,12 @@
       "sha256": "9e6504f6af8114f4112a98284c2fa972b58cf85dd05f5f09c4e452a168256016",
       "pcm_sha256": "bade4e53c3b8f80d06d3a8edcb7eed8f7dcd4383f90ac65151db77ca710b73cd",
       "sample_rate_hz": 24000,
-      "samples": 154788
+      "samples": 154788,
+      "speech_end_sample": 135840,
+      "speech_end_sensitivity_samples": [
+        135360,
+        135960
+      ]
     },
     {
       "turn": 3,
@@ -35,7 +62,12 @@
       "sha256": "1be1ee40f22b447b95a152d419ad35c57270c50b7a9b85ab43d724a59123a354",
       "pcm_sha256": "3567f746ed18a77f5a40b28e7cb453ca5dfe6748639f2402aefff85d3b1b0960",
       "sample_rate_hz": 24000,
-      "samples": 96708
+      "samples": 96708,
+      "speech_end_sample": 78480,
+      "speech_end_sensitivity_samples": [
+        77760,
+        78720
+      ]
     }
   ]
 }

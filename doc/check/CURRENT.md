@@ -1,8 +1,14 @@
 # Current Plan
 
-## S2S showroom prompt upgrade - v1 planning only
+## S1B native-correlation extension — v3 Step2 local PASS; Linux verification BLOCKED(category3)
 
-- [Plan](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md) / [CHECK](2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md): AWAITING_USER_CONFIRMATION. Assessment and proposal only; no implementation/model/upload/activation approval. Recommend P1-P3 offline work first; existing handoffs and resource limits below remain unchanged.
+- [Plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md): actual approved metadata transport and annotations implemented. Windows-test CPython 3.12.16: final affected suite 272 PASS, exit 0; compile 10 Python files, exit 0. Frozen prompt/runtime methods, Live guards, existing direct-readonly tests and WAV bytes preserved. All child owners finished; primary owns final handoff.
+- Ordered exact-buffer latch precedes associated PCM; Live requires matching request event_id AND owner after successful native latch. Metadata-only updates do not rebuild frozen instructions/tools/direct policy. Missing/mixed/stale ownership fails closed; actual original-source producer-to-application fixture verifies one execution and rejects unbound/old tokens. Approved exclusive endpoints 14760/135840/78480 at 24000 Hz are integrated energy estimates, not linguistic ground truth.
+- Category5 source blocker resolved locally; required selected-Linux CURRENT-source CPU regressions remain unrun because this batch forbids upload. Overall plan is not DONE/native-ready. Next missing resource authority is source transfer/selected-Linux tests, then separately scoped actual-plugin activation and a fresh bounded diagnostic window/attempt. No upload/install/live/model/ASR/service/deployment or prompt/tool-schema/showroom/unrelated edits. Provisional 800.000/1800.000 ms targets unchanged, not measured results; no reconfirmation of transport, annotations or targets needed. Earlier windows remain expired; other plans below preserved.
+
+## S2S showroom prompt upgrade - v2 planning only
+
+- [Plan](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md) / [CHECK](2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md) / [HTML](../protocol/Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html): AWAITING_USER_CONFIRMATION. Assessment and proposal only; no implementation/model/upload/activation approval. Recommend P1-P3 offline work first; existing handoffs and resource limits below remain unchanged.
 
 ## Additional planning-only proposal (existing handoffs below unchanged)
 

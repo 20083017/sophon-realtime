@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import http.client
 import json
 import os
@@ -25,6 +26,7 @@ class LocalDevTools(DevTools):
     def _event(self, event):
         url = event.get('params', {}).get('request', {}).get('url')
         allowed = {(STATIC / name).as_uri() for name in ('index.html', 'playback.js', 's1.js')}
+        allowed.add(getattr(self, 'worklet_url', None))
         previous = self.allowed_url
         if url in allowed:
             self.allowed_url = url
@@ -49,7 +51,7 @@ def run_browser():
             '--no-first-run', '--no-default-browser-check', '--disable-extensions',
             '--disable-default-apps', '--metrics-recording-only', '--disable-breakpad',
             '--disable-features=MediaRouter,OptimizationHints,AutofillServerCommunication',
-            '--password-store=basic', 'about:blank']
+            '--password-store=basic', '--autoplay-policy=no-user-gesture-required', 'about:blank']
     process = transport = watchdog = None
     budget_errors = []
     try:
@@ -101,6 +103,13 @@ def run_browser():
         sustained.done('sustained'); sustained.finish_ready(set())
         prelude = 'window.__sustainedFixture=' + json.dumps(long_owner['start']) + ';' + chr(10)
         prelude += 'window.__producerFixture=' + json.dumps(fixture) + ';' + chr(10)
+        # Save native audio/timers before deterministic boundaries replace them.
+        worklet = (STATIC / 'output-worklet.js').read_bytes()
+        transport.worklet_url = 'data:text/javascript;base64,' + base64.b64encode(worklet).decode('ascii')
+        prelude += 'window.__nativeAudioContext=AudioContext;window.__nativeAudioWorkletNode=AudioWorkletNode;'
+        prelude += 'window.__nativeSetTimeout=setTimeout.bind(window);window.__nativeClearTimeout=clearTimeout.bind(window);'
+        prelude += 'window.__nativeWorkletUrl=' + json.dumps(transport.worklet_url) + ';'
+        prelude += 'window.__fixtureScript=' + json.dumps((ROOT / 'live/s1_browser_recording.js').read_text(encoding='utf-8')) + ';'
         prelude += (TESTS / 'live_playback_fakes.js').read_text(encoding='utf-8')
         prelude += '\n' + (STATIC / 'output-worklet.js').read_text(encoding='utf-8')
         transport.command('Page.addScriptToEvaluateOnNewDocument', {'source': prelude})
@@ -187,6 +196,9 @@ class LivePlaybackBrowserTests(unittest.TestCase):
     def test_11_linear_interpolation_packet_invariance(self): self.verify('interpolation')
     def test_12_flush_fade_and_owner_races(self): self.verify('fade')
     def test_13_debug_release_input_caption_dispatch(self): self.verify('ui_mode')
+    def test_14_actual_source_latency_marker(self): self.verify('latency')
+    def test_15_s1_first_audio_response_mapping(self): self.verify('s1_latency')
+    def test_16_borrowed_native_context_fixture(self): self.verify('fixture_latency')
 
 
 if __name__ == '__main__':

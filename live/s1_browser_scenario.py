@@ -10,11 +10,15 @@ import uuid
 import json
 
 SCENARIO = 's1b-tool-flow'
-MANIFEST_SHA256 = 'bd34f592b115b129b7f813868f7a4a917aa4f052a24680c59413551a269c844d'
+MANIFEST_SHA256 = '82fa72a1822f856bad802873c4d601ee569ab31dca52a1a222b338c2765137c1'
+ANNOTATION_KIND = 'user_approved_energy_estimate_v1'
 TEXTS = ('你好。', '请查询虚构车辆 DEMO_CAR 是否可用，有几个座位。', '刚才我们查询的车辆标识是什么？')
 SEQUENCE_SCHEMA = 'sophon.s1.browser-sequence.v1'
 APPLICATION_SCHEMA = 'sophon.s1.application-observation.v2'
 CURRENT_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v3'
+DIRECT_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v4'
+DIRECT_SCENARIO = 's1b-direct-tool-flow'
+DIRECT_SEQUENCE_SCHEMA = 'sophon.s1.browser-sequence.v2'
 LEGACY_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v1'
 MAX_TEXT = 4096
 MAX_EVENTS = 1024
@@ -79,29 +83,88 @@ def reply_facts_qualified(turn, value):
     return bool(counts) and all(count.lower() in ('4', '四', 'four') for count in counts)
 
 
-def load_scenario(root):
-    tool = api()
-    folder = root / 'cases/s1b-tool-flow-v1'
-    raw = tool.bounded_file(folder / 'manifest.json', 16384)
+def validate_manifest(manifest):
+    """Validate sample-domain estimates; the file pin separately binds user approval."""
+    if (not isinstance(manifest, dict) or set(manifest) != {
+            'schema', 'scenario', 'version', 'provenance', 'turns',
+            'speech_end_annotation_provenance'}
+            or manifest['schema'] != 'sophon.s1b-scenario.v1'
+            or manifest['scenario'] != SCENARIO
+            or type(manifest['version']) is not int or manifest['version'] != 1
+            or not isinstance(manifest['turns'], list) or len(manifest['turns']) != 3):
+        reject('scenario_manifest_invalid')
+    provenance = manifest['speech_end_annotation_provenance']
+    expected = dict(annotation_kind=ANNOTATION_KIND,
+        review_status='user_reviewed_energy_proposals', approved_utc='2026-12-08',
+        method='last_rms_window_at_or_above_threshold_plus_one_guard',
+        window_samples=120, threshold_dbfs=-60, guard_samples=120,
+        sample_domain='fixture_source_pcm16le', endpoint_convention='half_open_exclusive',
+        linguistic_ground_truth=False, uncertainty='threshold_sensitivity_not_confidence_bounds',
+        sensitivity_thresholds_dbfs=[-45, -65])
+    if (not isinstance(provenance, dict) or provenance != expected
+            or provenance['linguistic_ground_truth'] is not False
+            or any(type(provenance[k]) is not int for k in
+                   ('window_samples', 'threshold_dbfs', 'guard_samples'))
+            or any(type(v) is not int for v in provenance['sensitivity_thresholds_dbfs'])):
+        reject('scenario_annotation_invalid')
+    for i, entry in enumerate(manifest['turns']):
+        if (not isinstance(entry, dict) or set(entry) != {
+                'turn', 'file', 'text', 'sha256', 'pcm_sha256', 'sample_rate_hz',
+                'samples', 'speech_end_sample', 'speech_end_sensitivity_samples'}
+                or type(entry['turn']) is not int or entry['turn'] != i+1
+                or entry['file'] != f'turn{i+1}.wav' or entry['text'] != TEXTS[i]
+                or any(not isinstance(entry[k], str) or
+                       re.fullmatch(r'[0-9a-f]{64}', entry[k]) is None
+                       for k in ('sha256', 'pcm_sha256'))):
+            reject('scenario_manifest_invalid')
+        end, samples = entry['speech_end_sample'], entry['samples']
+        interval = entry['speech_end_sensitivity_samples']
+        if (type(entry['sample_rate_hz']) is not int or entry['sample_rate_hz'] != 24000
+                or type(samples) is not int or not 0 < samples <= 24000*60
+                or type(end) is not int or not 0 <= end <= samples
+                or not isinstance(interval, list) or len(interval) != 2
+                or any(type(v) is not int for v in interval)
+                or not 0 <= interval[0] <= end <= interval[1] <= samples):
+            reject('scenario_annotation_invalid')
+    return manifest
+
+
+def load_manifest(root):
+    raw = api().bounded_file(root / 'cases/s1b-tool-flow-v1/manifest.json', 16384)
     if hashlib.sha256(raw).hexdigest() != MANIFEST_SHA256:
         reject('scenario_manifest_pin_invalid')
-    manifest = tool.parse_json(raw)
+    return validate_manifest(api().parse_json(raw))
+
+
+def validate_scenario_audio(audio, entry):
+    """Bind an estimate to the decoded, unresampled pinned source PCM."""
+    if (audio.info['sha256'] != entry['sha256']
+            or audio.info['pcm_sha256'] != entry['pcm_sha256']
+            or hashlib.sha256(audio.pcm).hexdigest() != entry['pcm_sha256']
+            or type(audio.info['sample_rate']) is not int
+            or audio.info['sample_rate'] != entry['sample_rate_hz']
+            or audio.info['channels'] != 1 or audio.info['sample_width'] != 2
+            or len(audio.pcm) != entry['samples']*2):
+        reject('scenario_fixture_pin_invalid')
+
+
+def load_scenario(root):
+    manifest = load_manifest(root)
+    folder = root / 'cases/s1b-tool-flow-v1'
     audios = []
-    for i, entry in enumerate(manifest['turns']):
-        if entry['file'] != f'turn{i+1}.wav' or entry['text'] != TEXTS[i]:
-            reject('scenario_manifest_invalid')
-        audio = tool.replay.load_wav(tool.checked_path(folder / entry['file']))
-        if (audio.info['sha256'] != entry['sha256'] or audio.info['pcm_sha256'] != entry['pcm_sha256']
-                or audio.info['sample_rate'] != 24000 or len(audio.pcm) // 2 != entry['samples']):
-            reject('scenario_fixture_pin_invalid')
+    for entry in manifest['turns']:
+        audio = api().replay.load_wav(api().checked_path(folder / entry['file']))
+        validate_scenario_audio(audio, entry)
         audios.append(audio)
-    if len(audios) != 3:
-        reject('scenario_manifest_invalid')
     return tuple(audios)
 
 
 class Sequence:
     """One owner for private records and three-turn reply qualification."""
+    schema = SEQUENCE_SCHEMA
+    scenario = SCENARIO
+    required_tools = ('switch_script', 'mario_skill')
+
     def __init__(self, retain=False):
         self.retain, self.records = retain, []
         self.origin = 's1_sequence_' + uuid.uuid4().hex
@@ -112,12 +175,12 @@ class Sequence:
         self.completed = []
         self.tool_responses = set()
 
-    def emit(self, event, **data):
+    def emit(self, event, *, owner_turn=None, **data):
         self.seq += 1
         if self.seq > MAX_EVENTS:
             reject('sequence_event_budget_exhausted')
-        record = dict(schema=SEQUENCE_SCHEMA, seq=self.seq, event=event, scenario=SCENARIO,
-            scenario_turn=self.turn, session_id=self.session, native_session_id=None, turn_id=None,
+        record = dict(schema=self.schema, seq=self.seq, event=event, scenario=self.scenario,
+            scenario_turn=self.turn if owner_turn is None else owner_turn, session_id=self.session, native_session_id=None, turn_id=None,
             generation_id=None, delivery_id=None, speculative_release='unknown', trace_complete=False,
             **api().timed_record(self.origin), **data)
         if self.retain:
@@ -214,11 +277,11 @@ class Sequence:
             reject('scenario_failed_or_disconnected')
         if not self.turn or self.turn in self.completed or self.turn not in self.inputs.values():
             return False
-        if self.turn == 2 and [n for n, _ in self.calls.values()] != ['switch_script', 'mario_skill']:
+        if self.turn == 2 and [n for n, _ in self.calls.values()] != list(self.required_tools):
             return False  # An interim reply cannot finish the required tool turn.
         replies = [(rid, r) for rid, r in self.responses.items() if r['turn'] == self.turn
                    and r['done'] and r['text'] and r['nonzero'] and rid not in self.tool_responses
-                   and (self.turn != 2 or r['final_text_tool_count'] == 2)]
+                   and (self.turn != 2 or r['final_text_tool_count'] == len(self.required_tools))]
         if len(replies) > 1:
             reject('scenario_multiple_final_replies')
         if not replies:
@@ -231,7 +294,7 @@ class Sequence:
                 or drain.get('consumed_samples') != response['samples']
                 or snapshot.get('player_active') is not False):
             return False
-        if self.turn == 2 and [n for n, _ in self.calls.values()] != ['switch_script', 'mario_skill']:
+        if self.turn == 2 and [n for n, _ in self.calls.values()] != list(self.required_tools):
             reject('scenario_required_tool_proposals_missing')
         if not reply_facts_qualified(self.turn, response['text']):
             reject('scenario_reply_facts_unqualified')
@@ -291,7 +354,7 @@ def read_jsonl(path, schema, order_key):
             previous = rows[-1] if rows else {}
             executions = [r for r in rows if r.get('event') == 'tool_execution_completed'
                           and r.get('call_id') == row.get('call_id')]
-            if not (row['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA)
+            if not (row['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA, DIRECT_APPLICATION_SCHEMA)
                     and row.get('event') == 'tool_result_accepted'
                     and previous.get('event') == 'tool_result_submitted'
                     and previous.get('call_id') == row.get('call_id')
@@ -316,6 +379,10 @@ def verify_recording(run_dir, application_evidence):
         if not directory.is_relative_to(base) or directory == base or not evidence.is_relative_to(base):
             reject('private_evidence_path_required')
         summary = tool.parse_json(tool.bounded_file(directory / 'summary.json', 256 * 1024))
+        direct_mode = summary.get('scenario') == DIRECT_SCENARIO
+        selected_scenario = DIRECT_SCENARIO if direct_mode else SCENARIO
+        if direct_mode and not {'ui_mode','ui_mode_verified','ui_presentation'}<=set(summary):
+            reject('browser_ui_mode_unconfirmed')
         if any(k in summary for k in ('ui_mode', 'ui_mode_verified', 'ui_presentation')):
             mode, ui = summary.get('ui_mode'), summary.get('ui_presentation')
             if (mode not in ('debug', 'release') or summary.get('ui_mode_verified') is not True
@@ -323,7 +390,9 @@ def verify_recording(run_dir, application_evidence):
                     or ui['ui_mode'] != mode or ui['ui_asr_enabled'] is not (mode == 'debug')
                     or ui['ui_mode_acknowledged'] is not True or ui['asr_status_hidden'] is not (mode == 'release')
                     or type(ui['input_caption_count']) is not int
-                    or (ui['input_caption_count'] <= 0 if mode == 'debug' else ui['input_caption_count'] != 0)
+                    or (ui['input_caption_count'] < 0 or (mode == 'release' and ui['input_caption_count'] != 0)
+                        or (mode == 'debug' and ui['input_caption_count'] == 0
+                            and (not direct_mode or summary.get('observations', {}).get('max_input_transcript_chars', 0) > 0)))
                     or summary.get('observations', {}).get('ui_mode') != mode
                     or summary.get('observations', {}).get('ui_asr_enabled') is not (mode == 'debug')):
                 reject('browser_ui_mode_unconfirmed')
@@ -333,17 +402,19 @@ def verify_recording(run_dir, application_evidence):
                 or summary.get('gateway_session_created_observed') is not True
                 or summary.get('reserved_human_sessions') != 1
                 or summary.get('dev_ignore_session_allowance', False) is not False
-                or summary.get('scenario') != SCENARIO or summary.get('scenario_turns_completed') != 3
+                or summary.get('scenario') != selected_scenario or summary.get('scenario_turns_completed') != 3
                 or summary.get('result') != 'scenario_browser_complete_application_evidence_required'
                 or summary.get('human_reserve_available_after') is not True
                 or not all(summary.get('cleanup', {}).get(k) is True for k in
                            ('session_stop_ack','browser_reaped','profile_removed','padded_fixture_removed','media_closed'))):
             reject('browser_recording_incomplete')
-        rows = read_jsonl(directory / 'sequence.jsonl', SEQUENCE_SCHEMA, 'seq')
-        validate_sequence(rows, summary)
+        rows = read_jsonl(directory / 'sequence.jsonl', DIRECT_SEQUENCE_SCHEMA if direct_mode else SEQUENCE_SCHEMA, 'seq')
+        validate_sequence(rows, summary, direct=direct_mode)
         allowed = {'session_created','session_ready','input_sent','input_transcription','tool_proposal',
             'assistant_transcript','response_done','reply_render_drained','browser_closed','video_completed'}
-        if any(r.get('event') not in allowed or r.get('scenario') != SCENARIO for r in rows):
+        if direct_mode:
+            allowed.add('input_started')
+        if any(r.get('event') not in allowed or r.get('scenario') != selected_scenario for r in rows):
             reject('browser_sequence_incomplete')
         sid = alias(rows[0].get('session_id'))
         if any(r.get('session_id') != sid for r in rows):
@@ -352,18 +423,20 @@ def verify_recording(run_dir, application_evidence):
             reject('browser_sequence_incomplete')
         for turn in (1, 2, 3):
             group = [r for r in rows if r.get('scenario_turn') == turn]
-            for kind in ('input_sent','input_transcription','reply_render_drained'):
+            for kind in ('input_sent','input_started' if direct_mode else 'input_transcription','reply_render_drained'):
                 if len([r for r in group if r['event'] == kind]) != 1:
                     reject('browser_sequence_incomplete')
         proposals = [r for r in rows if r['event'] == 'tool_proposal']
-        if [r.get('tool_name') for r in proposals] != ['switch_script','mario_skill']:
+        if [r.get('tool_name') for r in proposals] != (['mario_skill'] if direct_mode else ['switch_script','mario_skill']):
             reject('browser_tools_incomplete')
         for proposal in proposals:
             tool_arguments(proposal['tool_name'], proposal.get('arguments'))
         events = read_jsonl(evidence, (LEGACY_APPLICATION_SCHEMA, APPLICATION_SCHEMA,
-                                        CURRENT_APPLICATION_SCHEMA), 'event_seq')
-        result_delivery = events[0]['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA)
-        categorized = events[0]['schema'] == CURRENT_APPLICATION_SCHEMA
+                                        CURRENT_APPLICATION_SCHEMA, DIRECT_APPLICATION_SCHEMA), 'event_seq')
+        if direct_mode != (events[0]['schema'] == DIRECT_APPLICATION_SCHEMA):
+            reject('application_execution_contract_mismatch')
+        result_delivery = events[0]['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA, DIRECT_APPLICATION_SCHEMA)
+        categorized = events[0]['schema'] in (CURRENT_APPLICATION_SCHEMA, DIRECT_APPLICATION_SCHEMA)
         event_names = {'session_configuration_completed','tool_call_proposed','tool_execution_completed','context_update_completed',
                        'tool_result_submitted','response_create_submitted','application_session_closed'}
         if result_delivery:
@@ -379,11 +452,31 @@ def verify_recording(run_dir, application_evidence):
             permitted.update(('context_delivery','context_revision'))
         if categorized:
             permitted.add('failure_category')
+        if direct_mode:
+            permitted.update(('tool_execution_policy','result_schema','asr_observation'))
+            event_names.update(('asr_observation_completed','asr_observation_failed'))
         if len({e['clock_origin'] for e in events}) != 1:
             reject('application_clock_origin_changed')
         actual_results = {'tool_execution_completed','tool_result_submitted',
                           'response_create_submitted','tool_result_accepted'}
+        started_inputs={r['input_id'] for r in rows if r['event']=='input_started'}
+        asr_inputs=set()
         for event in events:
+            if direct_mode:
+                if (not {'tool_execution_policy','result_schema','asr_observation'}<=set(event)
+                        or event['tool_execution_policy']!='s1b_direct_readonly_v1'
+                        or event['result_schema']!=('sophon.s1.result.v2' if event['event'] in actual_results else None)):
+                    reject('application_direct_contract_invalid')
+                if event['event'].startswith('asr_observation_'):
+                    available=event['event']=='asr_observation_completed'
+                    if (event.get('input_id') not in started_inputs or event['input_id'] in asr_inputs
+                            or event['asr_observation']!=('available' if available else 'unavailable')
+                            or any(event.get(k) is not None for k in ('call_id','tool_name','operation_state',
+                                'script_after','result_status','skill_result','update_kind'))):
+                        reject('application_asr_observation_unbound')
+                    asr_inputs.add(event['input_id'])
+                elif event['asr_observation'] is not None:
+                    reject('application_asr_observation_unbound')
             if categorized and ('failure_category' not in event or event['failure_category'] is not None):
                 reject('application_failure_observed')
             if result_delivery:
@@ -429,7 +522,8 @@ def verify_recording(run_dir, application_evidence):
                 reject('application_configuration_malformed')
         if len(configs) > 2 or len({e['update_kind'] for e in configs}) != len(configs):
             reject('application_configuration_duplicated')
-        tool_events = [e for e in events[:-1] if e['event'] != 'session_configuration_completed']
+        tool_events = [e for e in events[:-1] if e['event'] != 'session_configuration_completed'
+            and not (direct_mode and e['event'].startswith('asr_observation_'))]
         if {e.get('call_id') for e in tool_events} != {p['call_id'] for p in proposals}:
             reject('application_call_alias_mismatch')
         configuration_boundary = max(e['event_seq'] for e in configs)
@@ -456,13 +550,13 @@ def verify_recording(run_dir, application_evidence):
                 reject('application_proposal_not_observed')
             for e in call_events:
                 if result_delivery and e['event'] in actual_results:
-                    revision = 1 if proposal['tool_name'] == 'switch_script' else 2
+                    revision = 1 if direct_mode or proposal['tool_name'] == 'switch_script' else 2
                     if e['context_revision'] != revision:
                         reject('application_context_revision_mismatch')
                     if proposal['tool_name'] == 'mario_skill' and e.get('skill_result') != FACTS:
                         reject('application_synthetic_facts_invalid')
                 if (e.get('input_id') != proposal['input_id'] or e.get('tool_name') != proposal['tool_name']
-                        or e.get('script_after') != 'Script_4' and e['event'] != 'tool_call_proposed'):
+                        or e.get('script_after') != ('Script_1' if direct_mode else 'Script_4') and e['event'] != 'tool_call_proposed'):
                     reject('application_alias_or_script_mismatch')
                 if e['event'] != 'tool_call_proposed' and e.get('operation_state') != 'completed':
                     reject('application_operation_not_completed')
@@ -492,6 +586,12 @@ def verify_recording(run_dir, application_evidence):
                 reject('recorded_video_unverified')
         verified = dict(schema='sophon.s1.recording-verification.v1', result='collected_application_flow_verified',
                     trace_complete=False, physical_audibility='unverified', native_history='unverified')
+        if direct_mode:
+            from .s1_browser_latency import recorded_report
+            verified['latency'] = recorded_report(directory, rows, sid)
+            verified.update(schema='sophon.s1.recording-verification.v2', functional_result='pass',
+                execution_contract='s1b_direct_readonly_v1',
+                asr_observation=dict(completed_turns=[r['scenario_turn'] for r in rows if r['event']=='input_transcription']))
         if 'ui_mode' in summary:
             verified.update(ui_mode=summary['ui_mode'], ui_mode_verified=True,
                             ui_asr_rendering='enabled' if summary['ui_mode']=='debug' else 'intentionally_disabled')
@@ -511,6 +611,8 @@ def observe(browser, inputs, observations, summary, end):
         snapshot = browser.snapshot()
         if not isinstance(snapshot, dict) or snapshot.get('socket_attempts') not in (0, 1):
             reject('invalid_browser_snapshot')
+        if hasattr(sequence, 'observe_latency'):
+            sequence.observe_latency(snapshot.get('latency_events', []))
         if sequence.failed or sequence.disconnected:
             reject('scenario_failed_or_disconnected')
         if sequence.ready:
@@ -531,10 +633,17 @@ def observe(browser, inputs, observations, summary, end):
                     reject('scenario_reply_before_source_ended')
                 audio = inputs.audios[sequence.turn]
                 sequence.begin(audio)
-                browser.play(audio)
+                if hasattr(sequence, 'source_metadata'):
+                    browser.play(audio, sequence.source_metadata(audio))
+                else:
+                    browser.play(audio)
             if len(sequence.completed) == 3:
                 summary['render'] = api().render_summary(snapshot.get('render'))
                 summary['scenario_turns_completed'] = 3
+                if hasattr(sequence, 'latency_report'):
+                    summary['latency'] = sequence.latency_report()
+                    summary['asr_observation'] = dict(completed_turns=sorted(sequence.inputs[i] for i in sequence.transcribed),
+                        issues=dict(sequence.asr_issues))
                 if inputs.record_video:
                     browser.video_frame()
                     summary['video'] = browser.video_finish()
@@ -544,7 +653,7 @@ def observe(browser, inputs, observations, summary, end):
     reject('scenario_reply_or_render_timeout')
 
 
-def validate_sequence(rows, summary):
+def validate_sequence(rows, summary, *, direct=False):
     """Validate retained observations as a consumer, including order/ranges/aliases."""
     common = {'schema','seq','event','scenario','scenario_turn','session_id','native_session_id',
         'turn_id','generation_id','delivery_id','speculative_release','trace_complete',
@@ -556,18 +665,21 @@ def validate_sequence(rows, summary):
         reply_render_drained={'response_id','item_id','sample_start','sample_end','consumed_samples',
             'sample_rate_hz','sample_domain','render_observation'},
         browser_closed={'cleanup_complete'},video_completed={'artifact','sha256'})
+    if direct:
+        details['input_started'] = {'input_id'}
     sid=alias(rows[0].get('session_id'))
     previous_turn=0
     for row in rows:
         kind=row.get('event')
         turn=row.get('scenario_turn')
-        if (kind not in details or set(row)!=common|details[kind] or row.get('scenario')!=SCENARIO
-                or row.get('session_id')!=sid or type(turn) is not int or not previous_turn<=turn<=3
-                or turn>previous_turn+1 or row.get('trace_complete') is not False
+        if (kind not in details or set(row)!=common|details[kind] or row.get('scenario')!=(DIRECT_SCENARIO if direct else SCENARIO)
+                or row.get('session_id')!=sid or type(turn) is not int or not 0<=turn<=3
+                or ((not direct or kind!='input_transcription')
+                    and (turn<previous_turn or turn>previous_turn+1)) or row.get('trace_complete') is not False
                 or row.get('speculative_release')!='unknown'
                 or any(row.get(k) is not None for k in ('native_session_id','turn_id','generation_id','delivery_id'))):
             reject('browser_sequence_schema_invalid')
-        previous_turn=turn
+        previous_turn=max(previous_turn,turn)
     if ([r['event'] for r in rows[:2]]!=['session_created','session_ready']
             or any(r['scenario_turn']!=0 for r in rows[:2])
             or sum(r['event']=='session_created' for r in rows)!=1
@@ -575,18 +687,20 @@ def validate_sequence(rows, summary):
             or rows[-1]['event']!='browser_closed' or rows[-1]['cleanup_complete'] is not True
             or sum(r['event']=='browser_closed' for r in rows)!=1):
         reject('browser_lifetime_incomplete')
-    raw=api().bounded_file(api().ROOT/'cases/s1b-tool-flow-v1/manifest.json',16384)
-    if hashlib.sha256(raw).hexdigest()!=MANIFEST_SHA256:reject('scenario_manifest_pin_invalid')
-    manifest=api().parse_json(raw)
+    manifest=load_manifest(api().ROOT)
     input_ids=set(); response_ids=set()
     for turn in (1,2,3):
         group=[r for r in rows if r['scenario_turn']==turn]
         selected={}
-        for kind in ('input_sent','input_transcription','reply_render_drained'):
+        for kind in ('input_sent','input_started' if direct else 'input_transcription','reply_render_drained'):
             matches=[r for r in group if r['event']==kind]
             if len(matches)!=1:reject('browser_turn_incomplete')
             selected[kind]=matches[0]
-        sent,asr,drain=(selected[k] for k in ('input_sent','input_transcription','reply_render_drained'))
+        sent,owned,drain=(selected[k] for k in ('input_sent','input_started' if direct else 'input_transcription','reply_render_drained'))
+        asrs=[r for r in group if r['event']=='input_transcription']
+        if direct and (len(asrs)>1 or any(r['input_id']!=owned['input_id'] for r in asrs)):
+            reject('sequence_asr_input_unbound')
+        asr=asrs[0] if asrs else None
         transcripts=[r for r in group if r['event']=='assistant_transcript']
         matches=[r for r in transcripts if r['response_id']==drain['response_id']]
         if len(matches)!=1:reject('browser_turn_incomplete')
@@ -616,8 +730,10 @@ def validate_sequence(rows, summary):
                     or type(audio['sample_end']) is not int or not 0<audio['sample_end']<=16*1024*1024
                     or type(audio['consumed_samples']) is not int or audio['consumed_samples']!=audio['sample_end']
                     or audio['sample_rate_hz']!=24000):reject('sequence_samples_invalid')
-        text(asr['text']);text(spoken['text'])
-        iid,rid=alias(asr['input_id']),alias(spoken['response_id'])
+        if asr is not None:
+            text(asr['text'])
+        text(spoken['text'])
+        iid,rid=alias(owned['input_id']),alias(spoken['response_id'])
         if iid in input_ids or rid in response_ids:reject('sequence_alias_reused')
         input_ids.add(iid);response_ids.add(rid)
         dones=[r for r in group if r['event']=='response_done']
@@ -628,7 +744,9 @@ def validate_sequence(rows, summary):
         # Auxiliary ASR and native speech are independent; both must finish
         # before drain. Tool proposals still require their original ASR below.
         if (len(finals)!=1 or finals[0]['status']!='completed' or finals[0]['spoken_reply'] is not True
-                or not sent['seq']<asr['seq']<drain['seq']
+                or not sent['seq']<owned['seq']<drain['seq']
+                or (not direct and (asr is None or not sent['seq']<asr['seq']<drain['seq']))
+                or (direct and asr is not None and not owned['seq']<asr['seq'])
                 or not sent['seq']<spoken['seq']<finals[0]['seq']<drain['seq']
                 or drain['response_id']!=rid or drain['sample_domain']!='transmitted_source_pcm'):
             reject('sequence_final_reply_unbound')
@@ -639,7 +757,7 @@ def validate_sequence(rows, summary):
         if not reply_facts_qualified(turn, spoken['text']):
             reject('sequence_facts_unqualified')
         for proposal in (r for r in group if r['event']=='tool_proposal'):
-            if (turn!=2 or proposal['input_id']!=iid or not asr['seq']<proposal['seq']<spoken['seq']
+            if (turn!=2 or proposal['input_id']!=iid or not owned['seq']<proposal['seq']<spoken['seq']
                     or proposal['response_id']==rid
                     or proposal['response_id'] not in {r['response_id'] for r in dones}):
                 reject('sequence_tool_unbound')

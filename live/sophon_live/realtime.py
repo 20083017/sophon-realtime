@@ -26,6 +26,7 @@ import websockets
 
 from .adapters import VllmOmniAdapter
 from .ui_mode import presentation, select_mode, validate_mode
+from .s1_policy import DIRECT_POLICY, is_direct_action, is_direct_contract
 from . import grounding
 from . import backend
 from .logging_utils import Context, Output, configure, emit
@@ -193,7 +194,17 @@ class RealtimeSession:
         self.id = _id("sess"); self.model = model or "sophon-realtime"
         self._diag = Context(log, "realtime", gateway_session=self.id)
         self.ui_mode = validate_mode(getattr(args, "mode", "debug"))
+        self._timing = None
+        timing = getattr(args, 'realtime_timing', None)
+        if timing is not None:
+            from .s1_diagnostics import DiagnosticsError
+            try:
+                self._timing = timing.session()
+                self._timing.bind(self.id)
+            except DiagnosticsError:
+                self._diag.once('timing', reason='capacity')
         self._ui_mode_selected = False
+        self.tool_execution_policy = None
         self.cfg = {"type": "realtime", "object": "realtime.session", "id": self.id, "model": self.model, "output_modalities": ["audio"],
                     "instructions": "", "tools": [], "tool_choice": "auto",
                     "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "transcription": None,
@@ -238,6 +249,22 @@ class RealtimeSession:
         self.bk_wait: dict = {}                # call_id -> future for back-office tool calls
         self.hold: dict | None = None           # non-interruptible say in progress
         self.held: list = []                   # caller audio held back meanwhile
+        self._direct_audio_lock = asyncio.Lock()
+        self._direct_audio_rem = np.zeros(0, np.float32)
+        self._direct_candidate: list = []      # onset not yet accepted by the existing gateway VAD
+        self._direct_candidate_samples = 0
+        self._direct_frame_samples = None
+        self._direct_sent_owner = None
+        self._direct_audio_failed = False
+
+    def _timing_emit(self, event, *, observed_at=None, **fields):
+        if self._timing is not None:
+            self._timing.emit(event, observed_at=observed_at, **fields)
+
+    def _last_voice(self, observed_at):
+        record = self._inputs.get(self.user_item)
+        if self._timing is not None and record is not None and self.vad_on:
+            record['last_voice_at'] = observed_at
 
     async def send(self, ev: dict) -> None:
         ev.setdefault("event_id", _id("event"))
@@ -253,14 +280,28 @@ class RealtimeSession:
         await self.send({"type": "error", "error": {"type": "invalid_request_error", "code": code, "message": message, "param": param,
                                                       "event_id": event_id}})
 
+    def _public_session(self):
+        session = presentation(self.cfg, self.ui_mode)
+        if self.tool_execution_policy is not None:
+            session['tool_execution_policy'] = self.tool_execution_policy
+        return session
+
     async def open(self) -> None:
-        await self.send({"type": "session.created", "session": presentation(self.cfg, self.ui_mode)})
+        await self.send({"type": "session.created", "session": self._public_session()})
 
     # ------------------------------------------------------------ session
     async def on_update(self, ev: dict) -> None:
         s = ev.get("session") or {}
         if not isinstance(s, dict):
             return await self.error("Session object required.", "invalid_value", ev.get("event_id"), "session")
+        policy = s.get('tool_execution_policy', self.tool_execution_policy)
+        if (policy is not None and (policy != DIRECT_POLICY
+                or getattr(self.args, 's1b_direct_readonly', False) is not True
+                or self.bo is not None or s.get('tool_choice', self.cfg['tool_choice']) != 'auto'
+                or not is_direct_contract(s.get('tools', self.cfg['tools'])))
+                or self.tool_execution_policy is not None and policy != self.tool_execution_policy):
+            return await self.error('Closed S1B execution policy unavailable or contract rejected.',
+                                    'invalid_value', ev.get('event_id'), 'session.tool_execution_policy')
         try:
             mode = select_mode(s, self.ui_mode, initial=not self._ui_mode_selected)
         except ValueError as error:
@@ -299,7 +340,7 @@ class RealtimeSession:
         if self.engine is None:
             self.engine = VllmOmniAdapter(self.args.engine, self.args.bridge)
             try:
-                await self.engine.start(instructions=self._sys(), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
+                await self.engine.start(instructions=self._sys(direct_policy=policy == DIRECT_POLICY), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
             except Exception as e:  # noqa: BLE001
                 self._diag.event("session_open", "terminal", "failed", reason="transport", exception_type=type(e).__name__); await self.error(f"engine unavailable: {e}", "server_error"); return
             self.tasks = [asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
@@ -307,7 +348,7 @@ class RealtimeSession:
         else:
             old_tools = self.engine.cfg["extra_body"].get("tools")
             self.engine.cfg["extra_body"]["tools"] = tools
-            ok, err = await self.engine.set_instructions(self._sys())
+            ok, err = await self.engine.set_instructions(self._sys(direct_policy=policy == DIRECT_POLICY))
             if not ok:                                         # the engine kept the previous session: say so instead of session.updated
                 self.engine.cfg["extra_body"]["tools"] = old_tools
                 self.cfg, self.lang, self.in_fmt, self.out_fmt = before
@@ -316,9 +357,10 @@ class RealtimeSession:
                 await self.error(f"session.update was not applied: {err.get('message') or 'refused by the engine'}",
                                  err.get("code") or "session_update_failed", ev.get("event_id"))
                 return
-        await self.send({"type": "session.updated", "session": presentation(self.cfg, self.ui_mode)})
+        self.tool_execution_policy = policy
+        await self.send({"type": "session.updated", "session": self._public_session()})
 
-    def _sys(self) -> str:
+    def _sys(self, *, direct_policy=False) -> str:
         rule = ("\n\n你的回复会被直接合成为语音说出来：用自然的口语；只写要说出口的话，不要写括号说明、表情或格式符号。" if self.lang == "zh" else
                 "\n\nYour reply is spoken aloud: use natural spoken language; write only the words to be spoken, no parenthetical notes, emoji or markdown.")
         tools = [t for t in self.cfg.get("tools") or [] if isinstance(t, dict)]
@@ -326,6 +368,8 @@ class RealtimeSession:
             rule += backend.FRONT_RULES_EN
         elif not tools and self.bo is not None and backend.ALL:
             rule += backend.FRONT_RULES_ALL_EN
+        elif direct_policy or self.tool_execution_policy == DIRECT_POLICY:
+            pass  # closed server-owned fixture policy supplies its compact acknowledgment rules
         elif tools and self.cfg.get("tool_choice") != "none" and os.environ.get("SOPHON_LIVE_TOOL_RULES", "1") != "0":
             rule += TOOL_RULES_ZH if self.lang == "zh" else TOOL_RULES_EN
         return (self.cfg.get("instructions") or "") + rule
@@ -359,9 +403,8 @@ class RealtimeSession:
                     await self._release_hold()
                 else:
                     self._diag.once("input_hold", reason="non_interruptible_say", response_id=h["id"], count=len(self.held))
-                    self.held.append(a); await self.engine.send_audio(np.zeros_like(a)); return
-            await self._vad(a)
-            await self.engine.send_audio(a)
+                    self.held.append(a); await self._ingest_audio(np.zeros_like(a), idle=True); return
+            await self._ingest_audio(a)
         elif t == "input_audio_buffer.commit":
             await self.send({"type": "input_audio_buffer.committed", "previous_item_id": None, "item_id": self.user_item or _id("item")})
         elif t == "input_audio_buffer.clear":
@@ -501,8 +544,63 @@ class RealtimeSession:
     async def _release_hold(self) -> None:
         held, self.held, self.hold = self.held, [], None
         self._diag.event("input_hold", "terminal", "released", count=len(held))
-        for a in held:
-            await self._vad(a); await self.engine.send_audio(a)
+        if self.tool_execution_policy == DIRECT_POLICY:
+            if held: await self._ingest_audio(np.concatenate(held))
+        else:
+            for a in held:
+                await self._vad(a); await self.engine.send_audio(a)
+
+    async def _ingest_audio(self, a: np.ndarray, *, idle=False) -> None:
+        """Direct-only ordered VAD/native ingress. Hold candidate onset until _user
+        allocates its real ID, never forwarding B's first frames under A's owner.
+        Sub-frame remainders survive client chunks and idle ticks. No DSP/VAD
+        thresholds change; two seconds of unresolved candidate audio fail closed.
+        """
+        if self.tool_execution_policy != DIRECT_POLICY:
+            if not idle: await self._vad(a)
+            await self.engine.send_audio(a)
+            return
+        async with self._direct_audio_lock:
+            if self._direct_audio_failed or self.closed:
+                raise RuntimeError("direct input ingress is closed or unconfirmed")
+            try:
+                if self._direct_frame_samples is None:
+                    self._direct_frame_samples = 512 if VAD_KIND == "silero" and _silero() is not None else 320
+                n = self._direct_frame_samples
+                x = np.concatenate([self._direct_audio_rem, a]) if self._direct_audio_rem.size else a
+                end = x.size // n * n
+                self._direct_audio_rem = x[end:].copy()
+                for offset in range(0, end, n):
+                    if self._direct_audio_failed or self.closed:
+                        raise RuntimeError("direct input ingress is closed or unconfirmed")
+                    frame = x[offset:offset + n]
+                    if self._direct_candidate_samples + n > 32000:
+                        raise RuntimeError("direct input onset exceeded the bounded candidate buffer")
+                    was_on = self.vad_on
+                    await self._vad(frame)
+                    if not was_on and not self.vad_on and self.vad_voiced > 0:
+                        self._direct_candidate.append(frame.copy())
+                        self._direct_candidate_samples += n
+                        continue
+                    # Accepted onset flushes ALL candidate samples with the new
+                    # _user owner. Rejected candidates keep the previous owner.
+                    if self._direct_candidate:
+                        frame = np.concatenate([*self._direct_candidate, frame])
+                        self._direct_candidate.clear(); self._direct_candidate_samples = 0
+                    if self.closed: raise RuntimeError("direct input ingress is closed")
+                    if idle and self.user_item == self._direct_sent_owner:
+                        # Default means no owner change, not clear. The adapter's
+                        # write lock also orders idle silence behind active latches.
+                        await self.engine.send_audio(frame)
+                    else:
+                        await self.engine.send_audio(frame, input_item_id=self.user_item)
+                        self._direct_sent_owner = self.user_item
+            except BaseException:
+                self._direct_audio_failed = True
+                self._direct_candidate.clear(); self._direct_candidate_samples = 0
+                self._direct_audio_rem = np.zeros(0, np.float32)
+                self._invalidate_input()
+                raise
 
     # ------------------------------------------------------------ input VAD + transcription
     async def _vad(self, a: np.ndarray) -> None:
@@ -522,6 +620,7 @@ class RealtimeSession:
         for p in self.svad.feed(a):
             self.in_ms += 32
             if p >= VAD_ON_P:
+                voice_at = self._timing.sample() if self._timing is not None else None
                 self.vad_voiced += 32; self.vad_silence = 0.0
                 if not self.vad_on and self.vad_voiced >= VAD_START_MS:
                     self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced
@@ -529,6 +628,7 @@ class RealtimeSession:
                     self._diag.event("vad_start", detector="silero", threshold=VAD_ON_P, speech_ms=self.vad_voiced,
                                      input_item=self.user_item, response_id=self.resp["id"] if self.resp else None)
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
+                self._last_voice(voice_at)
             elif p < VAD_OFF_P or not self.vad_on:
                 self.vad_voiced = 0
                 if self.vad_on:
@@ -538,11 +638,12 @@ class RealtimeSession:
         self.sv_buf = self.sv_buf[-20:]
 
     async def _vad_end(self) -> None:
+        endpoint_at = self._timing.sample() if self._timing is not None else None
         self._diag.event("vad_stop", detector=getattr(self, "_vad_detector", "energy"),
                          silence_ms=self.vad_silence, input_item=self.user_item)
         self.vad_on = False
         item = self.user_item
-        self._cut_user()                        # capture samples/item before any transport await
+        self._cut_user(endpoint_kind=getattr(self, '_vad_detector', 'energy'), observed_at=endpoint_at)  # before transport awaits
         await self.send({"type": "input_audio_buffer.speech_stopped", "audio_end_ms": int(self.in_ms - self.vad_silence), "item_id": item})
         await self.send({"type": "input_audio_buffer.committed", "previous_item_id": None, "item_id": item})
         await self.send({"type": "conversation.item.created", "previous_item_id": None, "item": {
@@ -576,12 +677,14 @@ class RealtimeSession:
                 if pa is None: pa = self.pre_audio = []
                 pa.append(fr); del pa[:-25]
             if rms > self._thr:
+                voice_at = self._timing.sample() if self._timing is not None else None
                 self.vad_voiced += 1; self.vad_silence = 0.0
                 if not self.vad_on and self.vad_voiced * 20 >= VAD_E_START_MS:
                     self.vad_on = True; self._user(); self.speech_t0 = self.in_ms - self.vad_voiced * 20
                     self.user_audio = list(getattr(self, "pre_audio", [])) + [fr]
                     await self.send({"type": "input_audio_buffer.speech_started", "audio_start_ms": int(self.speech_t0), "item_id": self.user_item})
                     self._diag.event("vad_start", detector="energy", threshold=self._thr, speech_ms=self.vad_voiced * 20, input_item=self.user_item, response_id=self.resp["id"] if self.resp else None)
+                self._last_voice(voice_at)
             else:
                 self.vad_voiced = max(0, self.vad_voiced - 2)          # tolerate short dips inside a word
                 if self.vad_on:
@@ -592,6 +695,11 @@ class RealtimeSession:
 
     def _invalidate_input(self, *, retain_asr: bool = False) -> None:
         self._generation += 1                  # invalidate tool ownership even when prior ASR finishes
+        if self.tool_execution_policy == DIRECT_POLICY:
+            # Retire delivery only, not execution tombstones/unknown outcomes.
+            # A failed older result must not poison later input's flush queue.
+            self.pending_outputs.clear()
+
         while not self._tool_queue.empty():
             self._tool_queue.get_nowait(); self._tool_queue.task_done()
         if self._guard_task is not None and not self._delegating:
@@ -617,6 +725,7 @@ class RealtimeSession:
         self._inputs[self.user_item] = {"turn": self._turn, "generation": self._generation,
                                        "status": "pending", "text": None, "task": None,
                                        "endpoint": asyncio.Event(), "ready": asyncio.Event()}
+        self._timing_emit('input_speech_started', input_item_id=self.user_item)
         while len(self._inputs) > 256:
             self._settle_input(self._inputs.pop(next(iter(self._inputs))))
         return self.user_item
@@ -628,11 +737,22 @@ class RealtimeSession:
         if record.get("endpoint") is not None: record["endpoint"].set()
         if record.get("ready") is not None: record["ready"].set()
 
-    def _cut_user(self, a=None):
+    def _cut_user(self, a=None, *, endpoint_kind='explicit_cut', observed_at=None):
         item = self.user_item
         record = self._inputs.get(item)
         if record is None or record["task"] is not None or record["status"] != "pending":
             return None
+        # Detection/cut timestamp, NOT linguistic speech end. Preserve raw ns
+        # before publication/ASR scheduling, including signed early-audio overlap.
+        if self._timing is not None:
+            endpoint_at = record['endpoint_at'] = observed_at if observed_at is not None else self._timing.sample()
+            first = record.get('first_public_audio_at')
+            if record.get('last_voice_at') is not None:
+                self._timing_emit('input_last_voice_observed', input_item_id=item,
+                    observed_at=record['last_voice_at'], detector=endpoint_kind)
+            self._timing_emit('input_endpoint_detected', observed_at=endpoint_at, input_item_id=item,
+                detector=endpoint_kind, gateway_endpoint_to_first_public_audio_send_ms=(
+                    round((first[1] - endpoint_at[1]) / 1_000_000, 3) if first is not None else None))
         # Endpoint belongs to this input, including every no-ASR/capacity exit.
         record["endpoint"].set()
         a = a if a is not None else (np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32))
@@ -640,7 +760,11 @@ class RealtimeSession:
         self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
         if self.closed or self.asr is None or len(self.asr_tasks) >= 2 or len(self._asr_workers) >= 2:
             self._settle_input(record)
+            self._timing_emit('asr_unavailable', input_item_id=item)
             return None
+        if self._timing is not None:
+            record['asr_enqueued_at'] = self._timing.sample()
+            self._timing_emit('asr_enqueued', observed_at=record['asr_enqueued_at'], input_item_id=item)
         task = asyncio.create_task(self._asr(a, item))
         record["task"] = task
         # A task cancelled before its first step never enters _asr's finally.
@@ -654,6 +778,26 @@ class RealtimeSession:
         self.asr_lock.release()
         self._asr_workers.discard(future)
         if not future.cancelled(): future.exception()          # consume failure, never log its payload
+
+    def _timed_asr(self, a, item, record, loop):
+        # The EXISTING worker owns these raw samples; event-loop callbacks own
+        # journal publication. No payload, extra worker or resource lock owner.
+        from functools import partial
+        started = self._timing.sample()
+        queued = record.get('asr_enqueued_at')
+        loop.call_soon_threadsafe(partial(self._timing_emit, 'asr_worker_started', observed_at=started,
+            input_item_id=item, asr_queue_delay_ms=(round((started[1] - queued[1]) / 1_000_000, 3)
+                if queued is not None else None)))
+        status = 'failed'
+        try:
+            value = self.asr(a)
+            status = 'completed'
+            return value
+        finally:
+            returned = self._timing.sample()
+            loop.call_soon_threadsafe(partial(self._timing_emit, 'asr_worker_returned', observed_at=returned,
+                input_item_id=item, asr_status=status,
+                asr_worker_duration_ms=round((returned[1] - started[1]) / 1_000_000, 3)))
 
     async def _asr(self, a: np.ndarray, item: str) -> None:
         record = self._inputs.get(item)
@@ -669,13 +813,19 @@ class RealtimeSession:
                 return
             try:
                 self._diag.event("asr_request", "start", "attempt", debug=True, input_item=item, model_role="asr", audio_samples=a.size, rate=16000)
-                future = asyncio.get_running_loop().run_in_executor(None, self.asr, a)
+                loop = asyncio.get_running_loop()
+                if self._timing is None:
+                    future = loop.run_in_executor(None, self.asr, a)
+                else:
+                    future = loop.run_in_executor(None, self._timed_asr, a, item, record, loop)
             except BaseException:
                 self.asr_lock.release()
                 raise
             self._asr_workers.add(future)
             future.add_done_callback(self._asr_done)
             text = await asyncio.shield(future)
+            result_at = self._timing.sample() if self._timing is not None else None
+            self._timing_emit('asr_result_observed', observed_at=result_at, input_item_id=item)
             if self.closed or asyncio.current_task().cancelling() or self._inputs.get(item) is not record:
                 self._diag.event("asr_request", "terminal", "ignored", input_item=item, model_role="asr", reason="not_current")
                 return
@@ -684,6 +834,10 @@ class RealtimeSession:
             if self.cfg["audio"]["input"].get("transcription"):
                 await self.send({"type": "conversation.item.input_audio_transcription.completed", "item_id": item,
                                  "content_index": 0, "transcript": text})
+                if not self.closed and self._timing is not None:
+                    published = self._timing.sample()
+                    self._timing_emit('asr_transcript_published', observed_at=published, input_item_id=item,
+                        asr_result_to_publication_ms=round((published[1] - result_at[1]) / 1_000_000, 3))
             if self.closed or asyncio.current_task().cancelling() or self._inputs.get(item) is not record:
                 return
             record["text"] = text or None
@@ -692,9 +846,11 @@ class RealtimeSession:
             if text and self.bo is not None and item == self.user_item:
                 self.bo.add("caller", text)
         except asyncio.CancelledError:
+            self._timing_emit('asr_cancelled', input_item_id=item)
             self._diag.event("asr_request", "terminal", "cancelled", input_item=item, model_role="asr", native_stop="unverified")
             raise
         except Exception:  # resource errors carry neither query evidence nor raw diagnostics
+            self._timing_emit('asr_failed', input_item_id=item)
             self._diag.event("asr_request", "terminal", "failed", model_role="asr", input_item=item, reason="unavailable")
         finally:
             self._settle_input(record)
@@ -704,7 +860,7 @@ class RealtimeSession:
         while not self.closed:
             await asyncio.sleep(0.1)
             if time.monotonic() - self.last_client_audio > 0.3:
-                await self.engine.send_audio(z)
+                await self._ingest_audio(z, idle=True)
 
     # ------------------------------------------------------------ responses
     async def _begin(self, metadata=None, erid=None) -> dict | None:
@@ -927,12 +1083,24 @@ class RealtimeSession:
             self._diag.once("tool_proposal", reason="queue_full", call_id=cid, queue_size=self._tool_queue.qsize())
             return
         try:
-            event = copy.deepcopy({k: e[k] for k in ("name", "arguments", "call_id", "rid") if k in e})
+            event = copy.deepcopy({k: e[k] for k in ("name", "arguments", "call_id", "rid", "input_item_id") if k in e})
         except (TypeError, ValueError, RecursionError):
             self._diag.once("tool_proposal", reason="snapshot_unavailable", call_id=cid)
             return
         event["_queued"] = True
-        event["_owner"] = (self._generation, self._turn, self.user_item)
+        owner = (self._generation, self._turn, self.user_item)
+        if self.tool_execution_policy == DIRECT_POLICY:
+            # A bridge proposal's source must be explicit. Arrival during the
+            # current input is not proof it originated there; rid may also be
+            # unknown until output arrives. The installed unscoped bridge is
+            # deliberately ineligible until its producer contract is extended.
+            item = event.get('input_item_id')
+            record = self._inputs.get(item) if isinstance(item, str) else None
+            if record is None:
+                self._diag.once('tool_proposal', reason='unbound', call_id=cid)
+                return
+            owner = (record['generation'], record['turn'], item)
+        event["_owner"] = owner
         self._tool_queue.put_nowait(event)
         if self._tool_worker_task is None or self._tool_worker_task.done():
             self.tasks = [t for t in self.tasks if not t.done()]
@@ -1010,6 +1178,16 @@ class RealtimeSession:
                        "Use only the advertised tools and their parameter contract; do not guess a tool or missing values.")
         else:
             e["arguments"] = args                              # strict single object-string decode, never a fallback {}
+            if self.tool_execution_policy == DIRECT_POLICY:
+                # No endpoint/ASR/grounding awaits for this exact closed fixture.
+                # Loaded advertisement and captured input owner are still mandatory.
+                engine_cfg = getattr(self.engine, 'cfg', None)
+                extra = engine_cfg.get('extra_body') if isinstance(engine_cfg, dict) else None
+                loaded = extra.get('tools') if isinstance(extra, dict) else None
+                record = self._inputs.get(e['_owner'][2])
+                return not (is_direct_contract(loaded) and is_direct_action(e['name'], args)
+                    and record is not None and record['generation'] == self._generation
+                    and e['_owner'][2] == self.user_item and self._tool_current(e))
             record = self._inputs.get(e["_owner"][2])
             ready = record.get("ready") if record else None
             pend = ([record["task"]] if record and record["task"] is not None and not record["task"].done()
@@ -1090,6 +1268,8 @@ class RealtimeSession:
             if state is None or not state["published"]:
                 self._diag.once("tool_result", reason="not_published", call_id=cid)
                 return await self.error("Tool result has no published session call", "invalid_value", eid)
+            if self.tool_execution_policy == DIRECT_POLICY and state.get('_owner') != (self._generation, self._turn, self.user_item):
+                return await self.error('Tool result input owner expired; no automatic retry.', 'invalid_value', eid)
             try:
                 valid_size = len(out.encode("utf-8")) <= 65536
             except UnicodeEncodeError:
@@ -1118,7 +1298,8 @@ class RealtimeSession:
                 state["accepted"] = True                    # internal owner, NOT native registration/acceptance
                 await self._ack_output(state)
                 return
-            state["wire_output"] = out + grounding.failure_hint(out, self.heard) if GROUND else out
+            state["wire_output"] = (out + grounding.failure_hint(out, self.heard)
+                                    if GROUND and self.tool_execution_policy != DIRECT_POLICY else out)
             self.pending_outputs.append((cid, out))
 
     async def _ack_output(self, state: dict) -> None:
@@ -1145,6 +1326,9 @@ class RealtimeSession:
             if (len(outs) != len(queued) or any(not st["published"] or st["future"] is not None
                     or st.get("output") != queued[cid] or st["accepted"] for cid, st in outs)):
                 return await self.error("Tool result has no published session call", "invalid_value", eid)
+            if self.tool_execution_policy == DIRECT_POLICY and any(st.get('_owner') !=
+                    (self._generation, self._turn, self.user_item) for _, st in outs):
+                return await self.error('Tool result input owner expired; no automatic retry.', 'invalid_value', eid)
             if outs[0][1]["attempts"] >= 2:
                 self._diag.once("tool_result", reason="replay_limit", call_id=outs[0][0])
                 return await self.error("Tool result remains unaccepted; replay limit reached", "server_error", eid)
@@ -1166,12 +1350,16 @@ class RealtimeSession:
                         accepted = False
                     if self.closed:
                         return
+                    if self.tool_execution_policy == DIRECT_POLICY and state.get('_owner') != (self._generation, self._turn, self.user_item):
+                        await self._finish(r, 'cancelled')
+                        return await self.error('Tool result input owner expired; native outcome unknown.', 'invalid_value', eid)
                     self._diag.event("tool_result_delivery", "receipt", "accepted" if accepted is True else "not_accepted",
                                      call_id=cid, response_id=r["id"], attempt=state["attempts"], operation="tool_result")
                     if accepted is not True:
                         await self._finish(r, "failed")
                         return await self.error("Tool result was not accepted; execution outcome is unchanged or unknown", "server_error", eid)
                     state["accepted"] = True
+                    r['accepted_tool_results'] = r.get('accepted_tool_results', 0) + 1
                     self.pending_outputs.remove((cid, state["output"]))
                     self.seen.append(state["output"])
                     await self._ack_output(state)
@@ -1198,8 +1386,9 @@ class RealtimeSession:
             args = json.dumps(e.get("arguments") or {}, ensure_ascii=False)
             state = {"name": e["name"], "arguments": args, "published": False,
                      "future": self.bk_wait.get(cid), "attempts": 0, "accepted": False}
-            self.calls[cid] = state                          # reserve before any transport await
             owner = e.get("_owner", (self._generation, self._turn, self.user_item))
+            state['_owner'] = owner
+            self.calls[cid] = state                          # reserve before any transport await
             r = (self.resp if (self.resp is not None and not self.resp["done"] and self.resp.get("_owner") == owner)
                  else await self._begin())
             if not self._tool_current(e):
@@ -1216,7 +1405,7 @@ class RealtimeSession:
                 {"type": "response.function_call_arguments.delta", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
                  "call_id": cid, "delta": args},
                 {"type": "response.function_call_arguments.done", "response_id": r["id"], "item_id": item["id"], "output_index": idx,
-                 "call_id": cid, "name": state["name"], "arguments": args},
+                 "call_id": cid, "name": state["name"], "arguments": args, "input_item_id": owner[2]},
                 {"type": "response.output_item.done", "response_id": r["id"], "output_index": idx, "item": final},
                 {"type": "conversation.item.done", "previous_item_id": None, "item": final},
             ]
@@ -1371,7 +1560,28 @@ class RealtimeSession:
                         if self.closed or r["done"] or r.get("speech_fenced"):
                             break
                         await self.send({"type": "response.output_audio.delta", **base, "delta": encode_audio(x[i:i + step], self.out_fmt)})
+                        sent_at = (self._timing.sample() if self._timing is not None and not self.closed
+                                   and not r.get('first_public_audio_sent') else None)
                         if not self.closed:
+                            sent_samples = min(step, x.size - i)
+                            start_sample = r.get('public_samples', 0)
+                            r['public_samples'] = start_sample + sent_samples
+                            if sent_at is not None:  # AFTER successful send, never construction
+                                r['first_public_audio_sent'] = True
+                                owner = r['_owner'][2]
+                                record = self._inputs.get(owner)
+                                endpoint = record.get('endpoint_at') if record is not None else None
+                                if record is not None: record.setdefault('first_public_audio_at', sent_at)
+                                phase = ('after_tool_result' if r.get('accepted_tool_results') else
+                                    'tool_result_acceptance_pending' if r.get('tool_results') else 'before_or_without_tool_result')
+                                self._timing_emit('first_public_audio_send', observed_at=sent_at,
+                                    input_item_id=owner, response_id=r['id'], audio_phase=phase,
+                                    sample_start=start_sample, sample_end=start_sample + sent_samples,
+                                    consumed_samples=sent_samples, sample_rate_hz=self.out_fmt[1],
+                                    source_sample_rate_hz=e['sr'], sample_domain='gateway_output_delivery',
+                                    position_observation='successful_public_send',
+                                    gateway_endpoint_to_first_public_audio_send_ms=(
+                                        round((sent_at[1] - endpoint[1]) / 1_000_000, 3) if endpoint else None))
                             r["_log"].chunk("audio", samples=min(step, x.size - i), rate=self.out_fmt[1],
                                             byte_count=min(step, x.size - i) * (2 if self.out_fmt[0] == "pcm" else 1))
                 else:
@@ -1418,6 +1628,9 @@ class RealtimeSession:
                     if r.get(key) is not None: r[key].cancel()
             self._open.clear(); self._native_responses.clear(); self.resp = None
             self.hold = None; self.held.clear()
+            self._direct_audio_failed = True
+            self._direct_candidate.clear(); self._direct_candidate_samples = 0
+            self._direct_audio_rem = np.zeros(0, np.float32)
             for future in self.bk_wait.values():
                 if not future.done(): future.cancel()
             self.bk_wait.clear()
@@ -1432,7 +1645,10 @@ class RealtimeSession:
             if self._asr_workers:
                 _, pending = await asyncio.wait(self._asr_workers, timeout=2.5)
                 if pending:
+                    if self._timing is not None: self._timing.fail('cleanup_failed')
                     self._diag.once("cleanup", reason="cleanup_incomplete", count=len(pending))
-            if self.engine is not None:
-                await self.engine.close()
+            try:
+                if self.engine is not None: await self.engine.close()
+            finally:
+                if self._timing is not None: await self._timing.close()
             self._diag.event("session_close", "terminal", "closed"); self._diag.close()

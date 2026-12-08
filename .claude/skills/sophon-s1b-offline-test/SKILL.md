@@ -52,7 +52,7 @@ keep the external Linux venv read-only. Missing prerequisites are reported, not
 silently installed. Bound each subprocess and preserve its real exit status.
 
 ```text
-<product-python> -B -m unittest live.tests.test_ui_mode live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_vad_segmentation live.tests.test_realtime_terminal_status -v
+<product-python> -B -m unittest live.tests.test_ui_mode live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_s1b_direct_readonly live.tests.test_realtime_timing live.tests.test_realtime_query_readiness live.tests.test_realtime_vad_segmentation live.tests.test_realtime_terminal_status -v
 ```
 
 Shared route/application tests include mocked A/B boundaries, not planner-model
@@ -64,7 +64,7 @@ with that exact product executable. It joins the real application diagnostics
 producer/RouteSession to the recording verifier using synthetic transport.
 The fake upstream supplies a matching accepted function-output echo, rejects
 mid-result instruction changes, and retains a genuine initial configuration
-ACK. The v2 consumer requires correct result delivery/revision (switch1, skill2)
+ACK. The historical application-v2 consumer requires correct result delivery/revision (switch1, skill2)
 and both response-create/accepted-receipt boundaries before execution of the next call; its proposal may race ahead and their
 relative order may race. Tests retain strict historical v1 context-ACK checks,
 reject mixed schemas/missing or duplicate receipts, and reject incorrect spoken
@@ -84,7 +84,7 @@ history/pause cases, without constructing ASR or a model.
 For the browser CLI use registered `windows-control`, separately:
 
 ```text
-py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_browser_scenario live.tests.test_live_startup_mode -v
+py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_browser_scenario live.tests.test_s1_browser_direct live.tests.test_s1_browser_latency live.tests.test_live_startup_mode -v
 ```
 
 The startup-mode suite copies the launcher into owned temporary storage and
@@ -96,6 +96,24 @@ Set `S1_BROWSER_OFFLINE_CHROME=1` only in this subprocess's environment for
 [live/S1_BROWSER_TEST.md](../../../live/S1_BROWSER_TEST.md) for fixture/cleanup
 contracts. Do not attach an existing Chrome profile, use a physical microphone,
 or download a browser. Missing Chrome leaves the requested browser check unrun.
+
+## Optimized S1B contract
+
+The real application-producer integration also joins direct application-v4 to
+sequence-v2 in both modes without ASR, including failed ASR as an observation,
+one Script_1 skill/revision1 and exact accepted result. Gateway regressions
+reject missing/stale input ownership, preserve supplied adapter tokens and
+retire stale pending delivery without losing execution tombstones. Their scoped
+memory-engine events are not native qualification: the checked-in native bridge
+has no input token and direct proposals there fail closed. Native activation
+remains blocked pending a revised approved correlation scope decision.
+
+New direct-tool tests exercise one read-only skill without mandatory switch or
+ASR readiness, explicit current-input identity and genuine execution/result/receipt
+proof. Keep old two-tool evidence tests intact. Both Chrome modes verify actual
+first-render/source markers; ASR can arrive after audio. Separate functional,
+ASR, measurement-completeness and budget outcomes. No measured native1000.000 ms
+claim follows these controlled fixtures.
 
 ## Handoff
 

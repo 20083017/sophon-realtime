@@ -16,7 +16,7 @@ from live.sophon_live.gateway import resample
 from live.tests.test_mario_integration import MemoryWS
 
 CASES = Path(__file__).resolve().parents[1] / 'cases' / 's1b-tool-flow-v1'
-MANIFEST_SHA = 'bd34f592b115b129b7f813868f7a4a917aa4f052a24680c59413551a269c844d'
+MANIFEST_SHA = '82fa72a1822f856bad802873c4d601ee569ab31dca52a1a222b338c2765137c1'
 
 
 def pinned_audio():

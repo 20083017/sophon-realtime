@@ -141,3 +141,69 @@ def reply_snapshot():
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DirectRecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    from live.tests.test_s1_browser_direct import DirectEvidenceTests as _Direct
+    setUp = _Direct.setUp
+    save_receipt = _Direct.save_receipt
+    complete = _Direct.complete
+    build_evidence = _Direct.build_evidence
+
+    async def test_actual_direct_producer_join_debug_without_asr(self):
+        await self.assert_direct_flow('debug')
+
+    async def test_actual_direct_producer_join_release_without_asr(self):
+        await self.assert_direct_flow('release')
+
+    async def test_actual_direct_producer_asr_failure_is_observation_not_rejection(self):
+        await self.assert_direct_flow('release',failed_asr=True)
+
+    async def assert_direct_flow(self,mode,*,failed_asr=False):
+        app,_=self.build_evidence(mode);app.unlink()
+        sink=await ApplicationDiagnostics.open(str(self.evidence),str(app))
+        class Peer:
+            def __init__(self):
+                self.owner=None;self.outputs=[];self.updates=[];self.continued=asyncio.Event()
+            async def send(self,raw):
+                message=json.loads(raw)
+                if self.owner is None:return
+                if message['type']=='session.update':
+                    self.updates.append(message['session'])
+                    await self.owner.on_upstream(dict(type='session.updated',session=dict(
+                        id='sess_fixture',tool_execution_policy='s1b_direct_readonly_v1')))
+                elif message['type']=='conversation.item.create':
+                    self.outputs.append(message['item'])
+                    await self.owner.on_upstream(dict(type='conversation.item.created',item=message['item']))
+                elif message['type']=='response.create':self.continued.set()
+            async def close(self):pass
+        browser,upstream=Peer(),Peer()
+        session=S1ApplicationSession(browser,upstream,'s1_b',
+            lambda route,sid:RouteSession(route,sid,s1b_direct_readonly=True),
+            diagnostics=sink.session(),ui_mode=mode)
+        upstream.owner=session
+        try:
+            await session.on_upstream(dict(type='session.created',session=dict(id='sess_fixture')))
+            await session.update(dict(audio={}))
+            await session.on_upstream(dict(type='input_audio_buffer.speech_started',item_id='input_2'))
+            worker=asyncio.create_task(session.execute_tools());session.tasks.append(worker)
+            await session.on_upstream(dict(type='response.function_call_arguments.done',
+                call_id='direct_call',input_item_id='input_2',name='mario_skill',
+                arguments=json.dumps(dict(skill='vehicle_query',params=dict(vehicle_id='DEMO_CAR')))))
+            await asyncio.wait_for(upstream.continued.wait(),2)
+            if failed_asr:
+                await session.on_upstream(dict(type='conversation.item.input_audio_transcription.failed',item_id='input_2'))
+        finally:
+            await session.close();await sink.close()
+        self.assertEqual(len(upstream.updates),1)
+        self.assertEqual(len(upstream.outputs),1)
+        self.assertEqual(session.transcripts,{})
+        result=json.loads(upstream.outputs[0]['output'])
+        self.assertEqual(result['schema'],'sophon.s1.result.v2')
+        self.assertEqual(result['context']['current_script'],'Script_1')
+        self.assertEqual(result['context']['revision'],1)
+        verified,code=scenario.verify_recording(self.output,app)
+        self.assertEqual(code,0,verified)
+        self.assertEqual(verified['functional_result'],'pass')
+        self.assertEqual(verified['asr_observation']['completed_turns'],[])
+        self.assertEqual(verified['latency']['budget_status'],'unconfigured')

@@ -31,6 +31,8 @@ configure(log)
 class VllmOmniAdapter:
     """Sophon-Realtime served by vLLM-Omni (/v1/realtime + the plugin's client tool bridge)."""
 
+    _KEEP_INPUT_OWNER = object()  # Omitted send_audio owner never changes native metadata.
+
     def __init__(self, url: str, bridge_url: str):
         self.url, self.bridge_url = url, bridge_url.rstrip("/")
         self._diag = Context(log, "adapter")
@@ -52,6 +54,11 @@ class VllmOmniAdapter:
         self._http: aiohttp.ClientSession | None = None
         self._closed = False
         self._acks: dict = {}                 # session.update event_id -> future (ok, error)
+        self._write_lock = asyncio.Lock()      # all native WS control/audio writes, including acceptance
+        self._input_owner = self._KEEP_INPUT_OWNER
+        self._input_ack = None                # single metadata-only transaction under _write_lock
+        self._input_ack_timeout_s = 15
+        self._input_failed = False            # uncertain ownership cannot fall back to legacy/idle PCM
 
     async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
         self._diag.event("session_open", "start", "attempt", operation="connect")
@@ -64,7 +71,8 @@ class VllmOmniAdapter:
                     "extra_body": {"auto_response": True, "language": lang, "tools": tools, "tool_mode": "client", "bridge_key": self.key, "history": history}}
         if self._speech_enabled:
             self.cfg["extra_body"]["native_speech_control"] = {"version": 1, "session_id": self._control_session}
-        await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
+        async with self._write_lock:
+            await self.ws.send(json.dumps({"type": "session.update", "session": self.cfg}))
         while True:
             e = json.loads(await asyncio.wait_for(self.ws.recv(), 30))
             if e.get("type") == "session.created":
@@ -77,32 +85,68 @@ class VllmOmniAdapter:
         self._http = aiohttp.ClientSession()
         self._tasks = [asyncio.create_task(self._recv()), asyncio.create_task(self._poll())]
 
-    async def send_audio(self, f32: np.ndarray) -> None:
-        if self.ws is None or self._closed:
-            return
-        await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
-                                       "format": "pcm_f32le", "sample_rate_hz": 16000}))
+    async def send_audio(self, f32: np.ndarray, *, input_item_id=_KEEP_INPUT_OWNER) -> None:
+        """Send ordered 16k PCM. An explicit owner (None clears) must echo before
+        its PCM; omission keeps the owner, including idle silence and legacy callers.
+        Metadata-only control never resends frozen instructions/tools/extra_body.
+        The caller owns this await; cancellation after a write fences future PCM.
+        """
+        if input_item_id is not self._KEEP_INPUT_OWNER and input_item_id is not None:
+            if not (type(input_item_id) is str and 1 <= len(input_item_id) <= 128 and input_item_id.isascii()
+                    and all(c.isalnum() or c in "_-" for c in input_item_id)):
+                raise ValueError("input_item_id must be 1..128 ASCII characters or None")
+        async with self._write_lock:
+            if self._input_failed:
+                raise RuntimeError("native input ownership is unconfirmed")
+            if self.ws is None or self._closed:
+                if input_item_id is not self._KEEP_INPUT_OWNER:
+                    raise RuntimeError("native input connection is closed")
+                return
+            try:
+                if input_item_id is not self._KEEP_INPUT_OWNER and input_item_id != self._input_owner:
+                    eid = "evt_" + uuid.uuid4().hex
+                    future = asyncio.get_running_loop().create_future()
+                    self._input_ack = {"event_id": eid, "owner": input_item_id, "future": future}
+                    try:
+                        await asyncio.wait_for(self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
+                                                       "session": {"metadata": {"input_item_id": input_item_id}}})),
+                                               self._input_ack_timeout_s)
+                        confirmed = await asyncio.wait_for(future, self._input_ack_timeout_s)
+                        if not confirmed or self._input_failed or self._closed:
+                            raise RuntimeError("native input ownership was not confirmed")
+                        self._input_owner = input_item_id
+                    except asyncio.TimeoutError:
+                        raise RuntimeError("native input ownership confirmation timed out") from None
+                    finally:
+                        if not future.done(): future.cancel()
+                        self._input_ack = None
+                await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
+                                               "format": "pcm_f32le", "sample_rate_hz": 16000}))
+            except BaseException:
+                self._input_failed = True
+                raise
 
     async def set_instructions(self, text: str) -> tuple[bool, dict | None]:
         """Change instructions / tools mid-call. Sends only what may change (never the voice: the engine refuses any voice in
         session.update once audio has started) and waits for the engine's answer: (True, None) or (False, error)."""
-        self.cfg["instructions"] = text
-        eid = "evt_" + uuid.uuid4().hex[:16]
-        fut = asyncio.get_running_loop().create_future(); self._acks[eid] = fut
-        started = time.monotonic()
-        self._diag.event("session_update", "start", "attempt", debug=True, update_id=eid, operation="update", has_instructions=bool(text))
-        try:
-            await self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
-                                           "session": {"instructions": text, "extra_body": self.cfg["extra_body"]}}))
-            result = await asyncio.wait_for(fut, 15)
-            self._diag.event("session_update", "terminal", "confirmed" if result[0] else "rejected", update_id=eid,
-                             mapping="unbound" if result[0] else "exact", elapsed_ms=(time.monotonic() - started) * 1000)
-            return result
-        except asyncio.TimeoutError:
-            self._diag.event("session_update", "terminal", "timeout", update_id=eid, elapsed_ms=(time.monotonic() - started) * 1000)
-            return False, {"code": "engine_timeout", "message": "the engine did not confirm session.update within 15 s"}
-        finally:
-            self._acks.pop(eid, None)
+        async with self._write_lock:
+            self.cfg["instructions"] = text
+            eid = "evt_" + uuid.uuid4().hex[:16]
+            fut = asyncio.get_running_loop().create_future(); self._acks[eid] = fut
+            started = time.monotonic()
+            self._diag.event("session_update", "start", "attempt", debug=True, update_id=eid, operation="update", has_instructions=bool(text))
+            try:
+                await self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
+                                               "session": {"instructions": text, "extra_body": self.cfg["extra_body"]}}))
+                result = await asyncio.wait_for(fut, 15)
+                self._diag.event("session_update", "terminal", "confirmed" if result[0] else "rejected", update_id=eid,
+                                 mapping="unbound" if result[0] else "exact", elapsed_ms=(time.monotonic() - started) * 1000)
+                return result
+            except asyncio.TimeoutError:
+                self._diag.event("session_update", "terminal", "timeout", update_id=eid, elapsed_ms=(time.monotonic() - started) * 1000)
+                return False, {"code": "engine_timeout", "message": "the engine did not confirm session.update within 15 s"}
+            finally:
+                self._acks.pop(eid, None)
 
     def _speech_id(self, value, limit=96, *, nullable=False):
         return ((nullable and value is None) or (type(value) is str and 1 <= len(value) <= limit
@@ -338,11 +382,31 @@ class VllmOmniAdapter:
                         event["rid"] = rid
                     await self.q.put(event)
                 elif t == "session.updated":
+                    pending = self._input_ack
+                    if pending is not None:
+                        # The Tag state-aware adapter echoes this request ID ONLY
+                        # after buffer latching. Old native generic metadata echoes
+                        # preserve owner values too, but are not a binding receipt.
+                        if e.get("event_id") != pending["event_id"]:
+                            continue
+                        session = e.get("session")
+                        metadata = session.get("metadata") if type(session) is dict else None
+                        if type(metadata) is dict and "input_item_id" in metadata:
+                            future = pending["future"]
+                            matches = metadata["input_item_id"] == pending["owner"]
+                            if not matches: self._input_failed = True
+                            if not future.done(): future.set_result(matches)
+                        continue
                     fut = next((f for f in self._acks.values() if not f.done()), None)
                     self._diag.event("session_update_ack", "receipt", "received", debug=True, mapping="unbound", operation="update")
                     if fut is not None: fut.set_result((True, None))
                 elif t == "error":
                     err = e.get("error") or {}
+                    pending = self._input_ack
+                    if pending is not None and (err.get("event_id") or e.get("event_id")) == pending["event_id"]:
+                        self._input_failed = True
+                        if not pending["future"].done(): pending["future"].set_result(False)
+                        continue
                     fut = self._acks.get(err.get("event_id") or e.get("event_id"))
                     if fut is not None and not fut.done():
                         fut.set_result((False, err)); continue
@@ -350,6 +414,10 @@ class VllmOmniAdapter:
         except websockets.ConnectionClosed:
             pass
         finally:
+            pending = self._input_ack
+            if pending is not None:
+                self._input_failed = True
+                if not pending["future"].done(): pending["future"].set_result(False)
             if not self._closed:
                 await self.q.put({"t": "error", "message": "engine connection closed"})
 
@@ -360,7 +428,10 @@ class VllmOmniAdapter:
                     j = await r.json()
                 for ev in j.get("events", []):
                     if ev.get("type") == "tool_call":
-                        await self.q.put({"t": "tool_call", "call_id": ev.get("call_id"), "name": ev.get("name"), "arguments": ev.get("arguments") or {}})
+                        event = {"t": "tool_call", "call_id": ev.get("call_id"), "name": ev.get("name"), "arguments": ev.get("arguments") or {}}
+                        if "input_item_id" in ev:
+                            event["input_item_id"] = ev["input_item_id"]
+                        await self.q.put(event)
             except asyncio.CancelledError:
                 return
             except Exception as e:  # noqa: BLE001
@@ -375,6 +446,8 @@ class VllmOmniAdapter:
         done = asyncio.get_running_loop().create_future()
         self._close_future = done
         self._closed = True
+        pending = self._input_ack
+        if pending is not None and not pending["future"].done(): pending["future"].cancel()
         current = asyncio.current_task()
         owned = set(self._tasks) | (self._controls or set())
         owned.discard(current)

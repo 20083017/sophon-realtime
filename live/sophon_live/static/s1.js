@@ -8,7 +8,7 @@ class SophonS1Playback {
     this.player.localStarted(session.id);
   }
   id(value) { return typeof value === 'string' && /^[\w-]{1,128}$/.test(value); }
-  event(ev) {
+  event(ev, receivedMonoMs = null) {
     if (this.player.closed || !this.player.localOnly) return false;
     const rid = ev.response_id || ev.response?.id;
     if (ev.type === 'input_audio_buffer.speech_started') { this.control('stop', false); return true; }
@@ -32,6 +32,7 @@ class SophonS1Playback {
         deadline_ms: 120000, reorder_timeout_ms: 1000};
       r = {rid, p, end: 0, seq: 0, ended: false}; this.owners.set(key, r);
       if (!this.player.event({type:'session.output_audio.started', playback:p})) return false;
+      this.player.bindResponse(p, rid); // Verified response/item -> client-local owner, not native IDs.
     }
     try {
       if (typeof ev.delta !== 'string' || ev.delta.length > 128000) throw Error('invalid PCM');
@@ -40,7 +41,7 @@ class SophonS1Playback {
       const end = r.end + binary.length / 2;
       const accepted = this.player.event({type:'session.output_audio.delta', delta:ev.delta,
         playback:{...r.p, sequence:r.seq, start_sample:r.end, end_sample:end}});
-      if (accepted) { r.end = end; r.seq++; }
+      if (accepted) { this.player.firstAudioReceived(r.p, receivedMonoMs ?? performance.now()); r.end = end; r.seq++; }
       return accepted;
     } catch (_) { this.notice('Invalid S1 audio frame rejected.'); return false; }
   }

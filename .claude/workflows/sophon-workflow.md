@@ -31,7 +31,8 @@ Use `/sophon-s1b-offline-test` ([skill](../skills/sophon-s1b-offline-test/SKILL.
 Ordinary S1B diagnostic/manual tests explicitly select debug UI presentation
 (`--ui-mode debug` / page `mode=debug`); explicit release/demo selects release.
 Presentation never changes live authority, allowance/claim accounting or backend
-ASR/tool evidence requirements; isolated release browser cases remain fixtures.
+execution policy. ASR/tool evidence follows the explicitly versioned direct or
+legacy scenario; isolated release browser cases remain fixtures.
 
 ## Select the route
 

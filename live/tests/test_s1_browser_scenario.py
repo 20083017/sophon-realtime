@@ -31,7 +31,9 @@ def event(sequence, kind, **data):
 def ready(sequence):
     event(sequence, 'session.created', session={'id':'sess_fixture'})
     mode = getattr(getattr(sequence, 'inputs', None), 'ui_mode', 'debug')
-    event(sequence, 'session.updated', session={'id':'sess_fixture', 'ui_mode':mode, 'ui_asr_enabled':mode=='debug'})
+    selected=getattr(getattr(sequence,'inputs',None),'scenario',getattr(sequence,'scenario',scenario.SCENARIO))
+    policy={'tool_execution_policy':'s1b_direct_readonly_v1'} if selected==scenario.DIRECT_SCENARIO else {}
+    event(sequence, 'session.updated', session={'id':'sess_fixture', 'ui_mode':mode, 'ui_asr_enabled':mode=='debug',**policy})
 
 
 def input_event(sequence, turn):
@@ -534,7 +536,8 @@ class ScenarioTests(unittest.TestCase):
     def test_actual_chrome_release_three_turns_no_input_captions(self):
         self.assert_actual_chrome_three_turns('release')
 
-    def assert_actual_chrome_three_turns(self, ui_mode):
+    def assert_actual_chrome_three_turns(self, ui_mode, *, direct=False):
+        from live import s1_browser_direct as direct_scenario
         audios=scenario.load_scenario(tool.ROOT)
         state=dict(sockets=0,turns=[],samples=[],errors=[])
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -554,13 +557,15 @@ class ScenarioTests(unittest.TestCase):
                 self.wfile.write(prefix+data);self.wfile.flush()
             def respond(self,turn):
                 self.send_event(dict(type='input_audio_buffer.committed',item_id=f'item_input{turn}'))
-                self.send_event(dict(type='conversation.item.input_audio_transcription.completed',
-                    item_id=f'item_input{turn}',transcript=scenario.TEXTS[turn-1]))
+                if not direct:
+                    self.send_event(dict(type='conversation.item.input_audio_transcription.completed',
+                        item_id=f'item_input{turn}',transcript=scenario.TEXTS[turn-1]))
                 if turn==2:
-                    for i,name in enumerate(('switch_script','mario_skill')):
-                        args={'target_script':'Script_4'} if i==0 else {'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}}
+                    for i,name in enumerate(('mario_skill',) if direct else ('switch_script','mario_skill')):
+                        args={'target_script':'Script_4'} if name=='switch_script' else {'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}}
                         self.send_event(dict(type='response.function_call_arguments.done',call_id=f'call_tool{i}',response_id=f'resp_tool{i}',
-                            name=name,arguments=json.dumps(args)))
+                            name=name,arguments=json.dumps(args),
+                            **(dict(input_item_id=f'item_input{turn}') if direct else {})))
                         self.send_event(dict(type='response.done',response=dict(id=f'resp_tool{i}',status='completed')))
                 rid,item=f'resp_reply{turn}',f'item_reply{turn}'
                 value=('你好。','虚构车辆 DEMO_CAR 可用，有4个座位。','刚才查询的是 DEMO_CAR。')[turn-1]
@@ -571,6 +576,9 @@ class ScenarioTests(unittest.TestCase):
                 self.send_event(dict(type='response.output_audio.done',response_id=rid,item_id=item))
                 self.send_event(dict(type='response.output_audio_transcript.done',response_id=rid,transcript=value))
                 self.send_event(dict(type='response.done',response={'id':rid,'status':'completed'}))
+                if direct:
+                    self.send_event(dict(type='conversation.item.input_audio_transcription.completed',
+                        item_id=f'item_input{turn}',transcript=scenario.TEXTS[turn-1]))
             def websocket(self):
                 state['sockets']+=1
                 accept=base64.b64encode(hashlib.sha1((self.headers['Sec-WebSocket-Key']+
@@ -590,12 +598,12 @@ class ScenarioTests(unittest.TestCase):
                         ev=json.loads(bytes(v^mask[i%4] for i,v in enumerate(raw)))
                         if ev['type']=='session.update':
                             self.send_event(dict(type='session.created',session={'id':'sess_fixture','ui_mode':'release' if ui_mode=='debug' else 'debug','ui_asr_enabled':ui_mode!='debug'}))
-                            self.send_event(dict(type='session.updated',session={'id':'sess_fixture','ui_mode':ev['session']['ui_mode'],'ui_asr_enabled':ev['session']['ui_mode']=='debug'}))
+                            self.send_event(dict(type='session.updated',session={'id':'sess_fixture','ui_mode':ev['session']['ui_mode'],'ui_asr_enabled':ev['session']['ui_mode']=='debug',**({'tool_execution_policy':'s1b_direct_readonly_v1'} if direct else {})}))
                         elif ev['type']=='input_audio_buffer.append' and turn<=3:
                             samples,active,_=tool.pcm_summary(ev['audio'])
                             if active>8 and not started:
                                 started=True
-                                self.send_event(dict(type='input_audio_buffer.speech_started'))
+                                self.send_event(dict(type='input_audio_buffer.speech_started',item_id=f'item_input{turn}'))
                             if started:
                                 captured+=samples;nonzero+=active
                                 if captured>=int((len(audios[turn-1].pcm)/48000+.5)*16000):
@@ -609,7 +617,7 @@ class ScenarioTests(unittest.TestCase):
         self.origin=f'http://127.0.0.1:{server.server_port}'
         self.raw=readiness(self.origin);self.save_receipt()
         try:
-            inputs=tool.load_inputs(self.args('--execute','--scenario',scenario.SCENARIO,
+            inputs=tool.load_inputs(self.args('--execute','--scenario',direct_scenario.SCENARIO if direct else scenario.SCENARIO,
                 '--record-sequence','--record-video','--observe-s','35','--timeout-s','60','--ui-mode',ui_mode))
             owner=self
             class ProbeBrowser(tool.Browser):
@@ -646,7 +654,8 @@ class ScenarioTests(unittest.TestCase):
                     self.tools.evaluate(source)  # Fresh bounded state for the one real fixture Start.
                     owner.assertEqual(self.observations.data['socket_attempts'],0)
             result,code=tool.run(inputs,browser_factory=ProbeBrowser)
-            self.assertEqual(result['result'],'scenario_browser_complete_application_evidence_required',result['result'])
+            self.assertEqual(result['result'],'scenario_browser_complete_application_evidence_required',
+                json.dumps({k:result.get(k) for k in ('result','cleanup','scenario_turns_completed','latency')},ensure_ascii=True))
             self.assertEqual(code,5)
             self.assertEqual(state['turns'],[1,2,3]);self.assertEqual(state['sockets'],1)
             self.assertEqual(state['errors'],[])
@@ -658,13 +667,34 @@ class ScenarioTests(unittest.TestCase):
             self.assertTrue(result['human_reserve_available_after'])
             self.assertEqual((self.output/'session.webm').read_bytes()[:4],b'\x1aE\xdf\xa3')
             self.assertTrue(result['ui_mode_verified'])
+            if direct:
+                from live.s1_browser_latency import validate_event
+                self.assertEqual(result['latency']['budget_status'],'unconfigured')
+                self.assertEqual(result['latency']['reasons'],[])
+                self.assertEqual(len(result['latency']['turns']),3)
+                for measured in result['latency']['turns']:
+                    self.assertIsInstance(measured['first_final_audio']['source_audio_end_to_first_render_ms'],(int,float))
+                    self.assertIsNone(measured['first_final_audio']['source_speech_end_to_first_render_ms'])
+                traces=[json.loads(line) for line in (self.output/'latency-events.jsonl').read_text(encoding='utf-8').splitlines()]
+                self.assertEqual(len(traces),12)
+                for observed in traces:validate_event(observed)
             self.assertEqual(result['ui_mode'], ui_mode)
             self.assertEqual(result['ui_presentation']['input_caption_count'], 0 if ui_mode=='release' else 3)
-            rows=scenario.read_jsonl(self.output/'sequence.jsonl',scenario.SEQUENCE_SCHEMA,'seq')
+            rows=scenario.read_jsonl(self.output/'sequence.jsonl',direct_scenario.SEQUENCE_SCHEMA if direct else scenario.SEQUENCE_SCHEMA,'seq')
             self.assertEqual([r['fixture_text'] for r in rows if r['event']=='input_sent'],list(scenario.TEXTS))
             self.assertEqual([r['scenario_turn'] for r in rows if r['event']=='reply_render_drained'],[1,2,3])
-            sequence=scenario.Sequence(True);sequence.session='sess_fixture';sequence.records=rows
-            self.app=self.evidence/'application.jsonl';self.save_rows(application_rows(sequence))
+            sequence=(direct_scenario.DirectSequence if direct else scenario.Sequence)(True);sequence.session='sess_fixture';sequence.records=rows
+            self.app=self.evidence/'application.jsonl'
+            app_rows=application_rows(sequence)
+            if direct:
+                for row in app_rows:
+                    row.update(schema=scenario.DIRECT_APPLICATION_SCHEMA,failure_category=None,
+                        tool_execution_policy='s1b_direct_readonly_v1',asr_observation=None,
+                        result_schema='sophon.s1.result.v2' if row['event'] in ('tool_execution_completed',
+                            'tool_result_submitted','response_create_submitted','tool_result_accepted') else None)
+                    if row.get('script_after') is not None:row['script_after']='Script_1'
+                    if row.get('context_revision') is not None:row['context_revision']=1
+            self.save_rows(app_rows)
             self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
             destination=self.local.parent/('scenario-chrome-'+tool.uuid.uuid4().hex)
             shutil.copytree(self.output,destination)

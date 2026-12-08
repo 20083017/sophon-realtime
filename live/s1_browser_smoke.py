@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from live import replay
 from live import s1_browser_scenario as scenario
+from live import s1_browser_direct as direct
 from live.tests.test_diagnostic_viewer import DevTools
 
 ROOT = Path(__file__).resolve().parent
@@ -177,7 +178,7 @@ class Inputs:
 
 
 def load_inputs(args):
-    multi = args.scenario == scenario.SCENARIO
+    multi = args.scenario in (scenario.SCENARIO, direct.SCENARIO)
     if args.timeout_s is None:
         args.timeout_s = 240 if multi else 55
     if args.observe_s is None:
@@ -596,14 +597,16 @@ class Browser:
             current.player.records.get(current.player.key(r.p))?.final);
           const local=entry&&current.player.records.get(current.player.key(entry[1].p));
           return {...base,player_active:!!current?.player?.active,source_active:!!window.__s1Fixture.active,
+            latency_events:window.__sophonLatencyEvents?.splice(0)||[],
             drain:local?.final?{response_id:entry[1].rid,item_id:entry[0].slice(entry[1].rid.length+1),
             status:local.final.status,sample_end:local.final.end_sample,
             consumed_samples:local.final.end_sample-local.final.start_sample}:null};})()"""
         return self.tools.evaluate(expression.replace('SNAP', SNAPSHOT))
 
-    def play(self, audio):
+    def play(self, audio, metadata=None):
         raw = base64.b64encode(audio.pcm).decode('ascii')
-        if self.tools.evaluate('window.__s1Fixture.play(' + json.dumps(raw) + ')') is not True:
+        args = json.dumps(raw) + (',' + json.dumps(metadata) if metadata is not None else '')
+        if self.tools.evaluate('window.__s1Fixture.play(' + args + ')') is not True:
             raise SmokeError('controlled_source_failed', 4)
 
     def video_frame(self):
@@ -714,7 +717,7 @@ def observe_ui_mode(snapshot, inputs, observations, summary):
         'ui_mode', 'ui_asr_enabled', 'ui_mode_acknowledged', 'input_caption_count', 'asr_status_hidden')}
 
 
-def classify(data, render):
+def classify(data, render, *, require_asr=True):
     if any(data[k] for k in ('invalid_events', 'transport_errors', 'unexpected_network', 'browser_errors')) or data['error_codes']:
         return 'transport_or_data_failure', 4
     if data['audio_nonzero_sample_count'] == 0:
@@ -723,7 +726,7 @@ def classify(data, render):
         return 'nonzero_audio_without_local_render', 5
     if data['max_final_transcript_chars'] == 0 or 'completed' not in data['terminal_statuses']:
         return 'render_observed_reply_unqualified', 5
-    if (not data['received'].get('conversation.item.input_audio_transcription.completed')
+    if require_asr and (not data['received'].get('conversation.item.input_audio_transcription.completed')
             or data['max_input_transcript_chars'] <= 0):
         return 'input_transcription_unconfirmed', 5
     return 'transport_nonzero_pcm_local_render_observed', 0
@@ -772,7 +775,7 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
     browser = None
     output_created = False
     code = 4
-    observations = Observations(scenario.Sequence(inputs.record_sequence) if multi else None)
+    observations = Observations((direct.DirectSequence if inputs.scenario == direct.SCENARIO else scenario.Sequence)(inputs.record_sequence) if multi else None)
     try:
         if inputs.claim.exists():
             raise SmokeError('receipt_attempt_already_claimed', 3)
@@ -825,10 +828,11 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
                 if not snapshot.get('has_session'):
                     break
                 time.sleep(min(.1, max(0, end - time.monotonic())))
-        summary['result'], code = classify(observations.data, summary['render'])
+        summary['result'], code = classify(observations.data, summary['render'], require_asr=inputs.scenario != direct.SCENARIO)
         if code == 0 and not summary['ui_mode_verified']:
             summary['result'], code = 'ui_mode_unconfirmed', 5
-        if code == 0 and inputs.ui_mode == 'debug' and not summary['ui_presentation']['input_caption_count']:
+        if (code == 0 and inputs.ui_mode == 'debug' and not summary['ui_presentation']['input_caption_count']
+                and (inputs.scenario != direct.SCENARIO or observations.data['max_input_transcript_chars'] > 0)):
             summary['result'], code = 'ui_asr_presentation_unconfirmed', 5
         if code == 0 and (not summary.get('capture_context_observed')
                 or observations.data['socket_attempts'] != 1
@@ -864,7 +868,7 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
                 if code == 0:
                     summary['result'], code = 'capacity_after_unverified', 5
         if code == 0:
-            summary['result'], code = classify(observations.data, summary['render'])
+            summary['result'], code = classify(observations.data, summary['render'], require_asr=inputs.scenario != direct.SCENARIO)
         if multi:
             summary['scenario_turns_completed'] = len(observations.sequence.completed)
             if code == 0:
@@ -906,7 +910,7 @@ def parser():
     p.add_argument('--timeout-s', type=float, default=None, help='Total seconds including cleanup: single 20..60/default55; scenario 20..240/default240')
     p.add_argument('--observe-s', type=float, default=None, help='Observation seconds: single 5..35/default35; scenario 5..210/default210; leave 15 seconds overhead')
     p.add_argument('--browser', help='Existing Chrome executable (execute only); no install')
-    p.add_argument('--scenario', choices=('single', scenario.SCENARIO), default='single')
+    p.add_argument('--scenario', choices=('single', scenario.SCENARIO, direct.SCENARIO), default='single')
     p.add_argument('--record-sequence', action='store_true', help='Private text/closed-tool sequence; explicit scenario only')
     p.add_argument('--record-video', action='store_true', help='Private owned-page WebM with generated audio; explicit scenario only')
     p.add_argument('--verify-recording', help='Offline-only existing private run directory; no browser/network/session')

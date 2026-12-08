@@ -620,5 +620,188 @@ await section('ui_mode', async () => {
   } finally {await end();window.fetch=originalFetch;selector.value='s2';selector.onchange?.();}
 });
 
+await section('latency', async () => {
+  const e = await begin();
+  const p = owner(e, 'latency_zero');
+  __pump(); __render(128,e.output); __pump();
+  check(!window.__sophonLatencyEvents?.some(x=>x.delivery_id===p.delivery_id), 'empty owner has no source marker');
+  packet(e,p,0,0,1600,0); __pump();
+  const frame = currentFrame;
+  __render(128,e.output);
+  __advance(37); __pump();
+  const marks = window.__sophonLatencyEvents?.filter(x=>x.event==='browser_first_source_render' && x.delivery_id===p.delivery_id) || [];
+  check(marks.length===1,'real zero PCM gets one actual first-source marker');
+  if(marks[0]) {
+    check(marks[0].render_frame===frame,'marker is exact first assignment frame');
+    check(marks[0].clock_origin===e.l.contextOrigin,'marker has current context lifetime');
+    check(marks[0].report_received_mono_ms===performance.now(),'report receipt separate from rendering clock');
+  }
+  __render(512,e.output); __pump();
+  check(window.__sophonLatencyEvents?.filter(x=>x.event==='browser_first_source_render' && x.delivery_id===p.delivery_id).length===1,'marker once per delivery');
+  const markers=p=>__sophonLatencyEvents.filter(x=>x.event==='browser_first_source_render' && x.delivery_id===p.delivery_id);
+  control(e,p);__pump();
+  const prefill=owner(e,'marker_prefill',10);packet(e,prefill,0,10,1);__pump();
+  __render(128,e.output);__pump();
+  check(markers(prefill).length===0 && record(e,prefill).consumedEnd===10,'prefill does not mark source rendering');
+  const template={op:'first_source_render',id:record(e,prefill).key,context_origin:e.l.contextOrigin,
+    render_frame:currentFrame,render_sample_rate_hz:e.l.ctx.sampleRate,
+    render_clock_ms:Number((currentFrame*1000/e.l.ctx.sampleRate).toFixed(3)),start:10,end:10,source_sample:10};
+  for(const wrong of [{id:'unknown_owner'}, {context_origin:'stale_context'}, {render_frame:0.5}, {render_sample_rate_hz:44100}, {start:0}, {end:11}, {source_sample:11}, {render_clock_ms:-1}]) {
+    e.player.render({...template,...wrong});
+    check(!record(e,prefill).firstRender && markers(prefill).length===0,'invalid/stale first render rejected before state mutation');
+  }
+  done(e,prefill,11);__pump();const releaseFrame=currentFrame;__render(8,e.output);__pump();
+  check(markers(prefill).length===1 && markers(prefill)[0].render_frame===releaseFrame && markers(prefill)[0].sample_start===10,'done releases short prefill at real source assignment, keeping integer source origin');
+  e.player.render(template);
+  check(markers(prefill).length===1,'retired delivery rejects late first-render marker');
+  const cancelled=owner(e,'marker_cancelled');packet(e,cancelled,0,0,1600);__pump();
+  control(e,cancelled);__pump();__render(512,e.output);__pump();
+  check(markers(cancelled).length===0,'queued then flushed PCM never becomes a first-render event');
+  const empty=owner(e,'marker_empty');done(e,empty,0);__pump();__render(128,e.output);__pump();
+  check(markers(empty).length===0,'empty natural completion has no source marker');
+  const a=owner(e,'marker_fade_a');packet(e,a,0,0,1600,16384);__pump();__render(1,e.output);__pump();
+  control(e,a);__pump();
+  const b=owner(e,'marker_fade_b');packet(e,b,0,0,1600,0);__pump();const fadeFrame=currentFrame;
+  __render(100,e.output);__pump();
+  check(markers(b).length===0 && record(e,b).consumedEnd===0,'synthetic fade does not mark/consume next owner');
+  __render(141,e.output);__pump();
+  check(markers(a).length===1 && markers(b).length===1 && markers(b)[0].render_frame===fadeFrame+240,'new owner first render includes exact intra-quantum offset after 5ms fade');
+  __render(6000,e.output);__pump();__render(128,e.output);__pump();
+  check(markers(b).length===1,'underrun silence does not create another render marker');
+  control(e,b);__pump();
+  const replay=owner(e,'marker_replay',0,{replay_of:{delivery_id:a.delivery_id,audio_generation_id:a.audio_generation_id}});
+  packet(e,replay,0,0,1600,0);__pump();__render(128,e.output);__pump();
+  check(markers(replay).length===1 && markers(replay)[0].delivery_id!==markers(a)[0].delivery_id,'replay gets a distinct once-only delivery marker');
+  const oldOrigin=e.l.contextOrigin,oldMessage={...template};
+  await end();let binding=null;
+  window.__s1Fixture={bindContext:(context,origin)=>{binding={context,origin};}};
+  const next=await begin();delete window.__s1Fixture;
+  check(binding?.context===next.l.ctx && binding.origin===next.l.contextOrigin,'page binds its own playback context before fixture getUserMedia');
+  check(next.l.contextOrigin!==oldOrigin,'reconnect creates a new AudioContext lifetime origin');
+  const before=__sophonLatencyEvents.length;next.player.render(oldMessage);
+  check(__sophonLatencyEvents.length===before,'old-context worklet marker cannot enter replacement lease');
+  await end();
+});
+
+await section('s1_latency', async () => {
+  await end();
+  const originalFetch=window.fetch, selector=$('#route');
+  try {
+    window.fetch=async()=>({ok:true,json:async()=>({routes:{s1_b:true}})});
+    selector.value='s1_b';selector.onchange?.();
+    for(const mode of ['debug','release']) {
+      await start(); const l=current, socket=__sockets.at(-1);socket.open();
+      socket.receive({type:'session.created',session:{id:'sess_timing_'+mode}});
+      socket.receive({type:'session.updated',session:{id:'sess_timing_'+mode,ui_mode:mode,ui_asr_enabled:mode==='debug'}});
+      const response='resp_timing_'+mode, raw=b64(new Uint8Array(4800));
+      __advance(0.123456);const received=performance.now();
+      socket.receive({type:'response.output_audio.delta',response_id:response,item_id:'item_timing_a',delta:raw});
+      const audio=()=>__sophonLatencyEvents.filter(x=>x.event==='browser_first_audio_received' && x.response_id===response);
+      check(audio().length===1 && audio()[0].mono_ms===Number(received.toFixed(3)),mode+' records first public audio on dispatch clock');
+      const owner=[...l.s1.owners.values()][0], r=l.player.records.get(l.player.key(owner.p));
+      check(audio()[0]?.delivery_id===owner.p.delivery_id && audio()[0]?.audio_generation_id===owner.p.audio_generation_id && r.responseId===response,mode+' maps actual response to local aliases explicitly');
+      socket.receive({type:'response.output_audio.delta',response_id:response,item_id:'item_timing_a',delta:raw});
+      socket.receive({type:'response.output_audio.delta',response_id:response,item_id:'item_timing_b',delta:raw});
+      check(audio().length===1,mode+' multiple deltas/items do not duplicate first response receipt');
+      const count=__sophonLatencyEvents.length;
+      let rejected=false;try{l.player.bindResponse(owner.p,'different_response');}catch(_){rejected=true;}
+      check(rejected && r.responseId===response && __sophonLatencyEvents.length===count,'conflicting mapping rejected without diagnostic mutation');
+      __pump();const frame=currentFrame;__render(128,l.output);__advance(19);__pump();
+      const rendered=__sophonLatencyEvents.find(x=>x.event==='browser_first_source_render' && x.delivery_id===owner.p.delivery_id && x.session_id===l.player.session);
+      check(rendered?.response_id===response && rendered.render_frame===frame,mode+' actual first-source render keeps response/local delivery mapping');
+      check(rendered?.report_received_clock_origin===browserClockOrigin && rendered.clock_origin===l.contextOrigin && rendered.clock_origin!==browserClockOrigin,mode+' no clock-origin conflation');
+      check(rendered?.turn_id===null && rendered.generation_id===null && rendered.speculative_release==='unknown' && rendered.trace_complete===false,mode+' never fabricates native trace identity');
+      const all=[audio()[0],rendered];
+      check(all.every(x=>x.schema==='sophon.s1.browser-latency.v1' && !!x.ts_utc && !!x.utc_observation_boundary && x.sample_rate_hz===24000),'dual-clock records document UTC observation and source rate');
+      check(all.every(x=>!('delta' in x) && !('transcript' in x) && !('arguments' in x)),'latency diagnostics contain no audio/transcript/tool payloads');
+      await end();
+    }
+  } finally {await end();window.fetch=originalFetch;selector.value='s2';selector.onchange?.();}
+});
+
+await section('fixture_latency', async () => {
+  await end();
+  const originalMedia=navigator.mediaDevices.getUserMedia;
+  const originalSetTimeout=window.setTimeout,originalClearTimeout=window.clearTimeout;
+  const wait=ms=>new Promise(resolve=>__nativeSetTimeout(resolve,ms));
+  const waitFor=async predicate=>{
+    for(let i=0;i<150;i++){if(predicate())return;await wait(10);}
+    throw Error('native_audio_observation_timeout');
+  };
+  let context,player;
+  try {
+    window.setTimeout=__nativeSetTimeout;window.clearTimeout=__nativeClearTimeout;
+    (0,eval)(__fixtureScript);
+    const fixture=window.__s1Fixture;
+    let rejected=false;try{await navigator.mediaDevices.getUserMedia({audio:true});}catch(_){rejected=true;}
+    check(rejected && !fixture.ctx && !fixture.dest,'fixture refuses unbound context without creating another clock');
+    context=new __nativeAudioContext({sampleRate:48000});
+    const origin='native_fixture_'+crypto.randomUUID();fixture.bindContext(context,origin);
+    rejected=false;try{fixture.bindContext(context,origin);}catch(_){rejected=true;}
+    check(rejected,'fixture forbids context rebinding');
+    const media=await navigator.mediaDevices.getUserMedia({audio:true});
+    check(fixture.ctx===context && media===fixture.dest.stream,'fixture borrows supplied real AudioContext');
+    await context.audioWorklet.addModule(__nativeWorkletUrl);
+    const output=new __nativeAudioWorkletNode(context,'sophon-output',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1]});
+    player=new SophonPlayback(context,output,()=>{},()=>{}, {contextOrigin:origin,performanceOrigin:browserClockOrigin,onLatency:SophonPlayback.recordLatency});
+    const s1=new SophonS1Playback(player,()=>{},()=>{});s1.created({id:'sess_native_fixture'});
+    const raw=b64(new Uint8Array(4800));
+    const before=__sophonLatencyEvents.length;
+    await fixture.play(raw,{scenario_turn:1,fixture_id:'zero_fixture',speech_end_sample:1200,annotation_kind:'reviewed_synthetic'});
+    const scheduled=__sophonLatencyEvents.at(-1);
+    check(scheduled.event==='fixture_source_scheduled' && scheduled.render_frame < scheduled.scheduled_source_start_frame,'schedule is future, not falsely observed completion');
+    check(!__sophonLatencyEvents.slice(before).some(x=>x.event==='fixture_source_completed'),'no future completion event at schedule time');
+    check(scheduled.scheduled_source_end_frame-scheduled.scheduled_source_start_frame===4800 && scheduled.annotated_speech_end_frame-scheduled.scheduled_source_start_frame===2400,'known source samples map to exact shared-context frames');
+    check(scheduled.sample_end===2400 && scheduled.speech_end_sample===1200 && scheduled.annotation_kind==='reviewed_synthetic','WAV EOF and reviewed speech endpoint remain distinct');
+    s1.event({type:'response.output_audio.delta',response_id:'resp_native_fixture',item_id:'item_native_fixture',delta:raw});
+    s1.event({type:'response.output_audio.done',response_id:'resp_native_fixture',item_id:'item_native_fixture'});
+    await waitFor(()=>!fixture.active && !![...player.records.values()][0]?.final);
+    const completed=__sophonLatencyEvents.find(x=>x.event==='fixture_source_completed' && x.source_id===scheduled.source_id);
+    const rendered=__sophonLatencyEvents.find(x=>x.event==='browser_first_source_render' && x.session_id==='sess_native_fixture');
+    check(!!completed && completed.boundary==='page_observed_source_onended' && completed.render_frame>=completed.scheduled_source_end_frame,'native source completion is actually observed after scheduled EOF');
+    check(!!rendered && rendered.clock_origin===completed.clock_origin && rendered.render_sample_rate_hz===completed.render_sample_rate_hz,'native worklet first render and fixture source share the identical context clock');
+    check(rendered?.source_sample===0 && rendered.consumed_samples===0 && rendered.sample_end===0,'zero-valued native source assignment is valid render before integer prefix advance');
+    check([...player.records.values()][0].final.end_sample===2400,'native worklet retains exact completed PCM prefix');
+    await fixture.play(raw);const legacy=__sophonLatencyEvents.at(-1);
+    check(legacy.annotated_speech_end_frame===null && legacy.speech_end_sample===null && legacy.annotation_kind===null,'raw-only caller keeps unknown speech end; no last-nonzero guess');
+    await waitFor(()=>!fixture.active);
+    check(__sophonLatencyEvents.some(x=>x.event==='fixture_source_completed' && x.source_id===legacy.source_id),'legacy source still completes normally');
+    const snapshot=__sophonLatencyEvents.length;
+    for(const metadata of [{speech_end_sample:2401,annotation_kind:'reviewed'}, {speech_end_sample:12}, {annotation_kind:'reviewed'}, {speech_end_sample:0.5,annotation_kind:'reviewed'}, {scenario_turn:0}, {fixture_id:'bad payload'}, {private_payload:'no'}]) {
+      rejected=false;try{await fixture.play(raw,metadata);}catch(_){rejected=true;}
+      check(rejected && !fixture.active && __sophonLatencyEvents.length===snapshot,'invalid fixture annotation rejected before source/event mutation');
+    }
+    for(const rawBad of ['', 'AA==','!']) {
+      rejected=false;try{await fixture.play(rawBad);}catch(_){rejected=true;}
+      check(rejected && !fixture.active && __sophonLatencyEvents.length===snapshot,'invalid PCM rejected without scheduling');
+    }
+    const seed=__sophonLatencyEvents.at(-1);
+    for(let i=0;i<1050;i++)SophonPlayback.recordLatency({...seed,test_sequence:i});
+    check(__sophonLatencyEvents.length===1024 && __sophonLatencyEvents[0].test_sequence===26 && __sophonLatencyEvents.at(-1).test_sequence===1049,'diagnostic ring evicts oldest records at 1024');
+    check(Object.isFrozen(__sophonLatencyEvents.at(-1)),'diagnostic records are immutable snapshots');
+    await fixture.play(raw,{scenario_turn:2,fixture_id:'cancelled_fixture',speech_end_sample:0,annotation_kind:'explicit_zero'});
+    const cancelledId=__sophonLatencyEvents.at(-1).source_id;
+    check(fixture.cancel() && !fixture.active,'cancel revokes active source synchronously');
+    check(__sophonLatencyEvents.length===1024 && Object.isFrozen(__sophonLatencyEvents.at(-1)),'fixture writer preserves the same bounded immutable ring');
+    await wait(180);
+    check(__sophonLatencyEvents.some(x=>x.event==='fixture_source_cancelled' && x.source_id===cancelledId && x.completion_eligible===false) && !__sophonLatencyEvents.some(x=>x.event==='fixture_source_completed' && x.source_id===cancelledId),'cancelled onended never masquerades as natural completion');
+    await fixture.play(raw);const closeId=__sophonLatencyEvents.at(-1).source_id;
+    check(await fixture.close() && await fixture.close(),'fixture close is repeatable');
+    check(context.state!=='closed' && media.getTracks().every(t=>t.readyState==='ended'),'fixture closes its nodes/tracks, never borrowed context');
+    check(__sophonLatencyEvents.some(x=>x.event==='fixture_source_cancelled' && x.source_id===closeId),'close invalidates unfinished schedule');
+    rejected=false;try{await fixture.play(raw);}catch(_){rejected=true;}
+    check(rejected,'closed fixture cannot schedule new source');
+    check(window.__s1Video.close() && window.__s1Video.close(),'unused recording cleanup remains repeatable');
+  } finally {
+    await window.__s1Fixture?.close();
+    if(player)await player.close();
+    if(context && context.state!=='closed')await context.close();
+    check(!context || context.state==='closed','context is closed only by its owner');
+    delete window.__s1Fixture;delete window.__s1Video;
+    navigator.mediaDevices.getUserMedia=originalMedia;
+    window.setTimeout=originalSetTimeout;window.clearTimeout=originalClearTimeout;
+  }
+});
+
 return results;
 })()

@@ -1,14 +1,50 @@
 /* Negotiated output owner. Time, energy and transcripts never create owners. */
 class SophonPlayback {
   static version = 'playback_evidence_v1';
-  constructor(context, output, send, notice = () => {}) {
+  constructor(context, output, send, notice = () => {}, timing = {}) {
     this.context = context; this.output = output; this.send = send; this.notice = notice;
     this.session = null; this.negotiated = false; this.closed = false;
     this.records = new Map(); this.active = null; this.order = [];
     this.bytes = 0; this.reports = new Map(); this.reportSequence = 0;
     this.closePromise = null;
+    this.contextOrigin = timing.contextOrigin ?? null;
+    this.performanceOrigin = timing.performanceOrigin ?? null;
+    this.onLatency = timing.onLatency ?? (() => {});
+    this.receivedResponses = new Set();
     output.port.onmessage = e => this.render(e.data);
     output.connect(context.destination);
+  }
+  static recordLatency(event) {
+    const events = window.__sophonLatencyEvents ||= [];
+    if (events.length >= 1024) events.splice(0, events.length - 1023);
+    events.push(Object.freeze(event));
+  }
+  latency(r, event, fields) {
+    if (!this.contextOrigin || !this.performanceOrigin) return;
+    this.onLatency(Object.freeze({schema: 'sophon.s1.browser-latency.v1', event,
+      session_id: this.session, response_id: r.responseId ?? null,
+      delivery_id: r.identity.delivery_id, audio_generation_id: r.identity.audio_generation_id,
+      identity_scope: this.localOnly ? 'client_local_s1_delivery' : 'negotiated_client_delivery',
+      turn_id: null, generation_id: null, native_generation_id: null,
+      speculative_release: 'unknown', trace_complete: false,
+      sample_domain: 'transmitted_source_pcm', sample_rate_hz: r.rate, ...fields}));
+  }
+  bindResponse(p, responseId) {
+    const r = this.records.get(this.key(p));
+    if (!r || !this.localOnly || typeof responseId !== 'string' || !/^[\w-]{1,128}$/.test(responseId) ||
+        r.responseId !== undefined && r.responseId !== responseId) throw Error('invalid response mapping');
+    r.responseId = responseId;
+  }
+  firstAudioReceived(p, monoMs) {
+    const r = this.records.get(this.key(p));
+    if (!r?.responseId || this.receivedResponses.has(r.responseId) || !Number.isFinite(monoMs)) return;
+    this.receivedResponses.add(r.responseId); // records/response mappings share the 256 owner cap
+    r.firstAudioRawMonoMs = monoMs; // Same page clock; keep precision until duration emission.
+    this.latency(r, 'browser_first_audio_received', {
+      ts_utc: new Date().toISOString(), utc_observation_boundary: 'page_accepted_public_audio',
+      mono_ms: Number(monoMs.toFixed(3)), clock_domain: 'browser_perf_now', clock_origin: this.performanceOrigin,
+      sample_start: r.start, sample_end: r.start, consumed_samples: 0,
+      boundary: 'page_received_first_accepted_public_audio_delta'});
   }
   identity(p) {
     return {version: SophonPlayback.version, session_id: p.session_id,
@@ -155,7 +191,7 @@ class SophonPlayback {
       const r = this.records.get(this.order.shift());
       if (r.final || r.retiring) continue;
       this.active = r.key;
-      this.output.port.postMessage({op: 'open', id: r.key, rate: r.rate, start: r.start});
+      this.output.port.postMessage({op: 'open', id: r.key, rate: r.rate, start: r.start, context_origin: this.contextOrigin});
       this.drain(r); break;
     }
   }
@@ -171,6 +207,29 @@ class SophonPlayback {
   render(m) {
     if (m.op === 'closed') { this.finishClose?.(); return; }
     const r = this.records.get(m.id);
+    if (m.op === 'first_source_render') {
+      if (!r || r.firstRender || r.final || this.active !== r.key ||
+          !this.contextOrigin || m.context_origin !== this.contextOrigin ||
+          m.start !== r.start || m.end !== r.start || m.source_sample !== r.start || r.queuedEnd <= r.start ||
+          !Number.isSafeInteger(m.render_frame) || m.render_frame < 0 ||
+          m.render_sample_rate_hz !== this.context.sampleRate ||
+          m.render_clock_ms !== Number((m.render_frame * 1000 / m.render_sample_rate_hz).toFixed(3))) return;
+      // Message receipt is a separate clock/boundary, never a render timestamp.
+      r.firstRender = Object.freeze({...m});
+      const reportReceivedRawMonoMs = performance.now();
+      this.latency(r, 'browser_first_source_render', {
+        ts_utc: new Date().toISOString(), utc_observation_boundary: 'page_received_first_source_render_report',
+        clock_domain: 'browser_audiocontext', clock_origin: this.contextOrigin,
+        render_clock_ms: m.render_clock_ms, render_frame: m.render_frame,
+        render_sample_rate_hz: m.render_sample_rate_hz,
+        report_received_mono_ms: Number(reportReceivedRawMonoMs.toFixed(3)),
+        browser_first_audio_receive_to_first_render_report_receipt_ms: Number.isFinite(r.firstAudioRawMonoMs)
+          ? Number((reportReceivedRawMonoMs - r.firstAudioRawMonoMs).toFixed(3)) : null,
+        report_received_clock_domain: 'browser_perf_now', report_received_clock_origin: this.performanceOrigin,
+        sample_start: m.start, sample_end: m.end, consumed_samples: m.end - m.start,
+        source_sample: m.source_sample, boundary: 'first_source_sample_assigned_before_source_position_advance'});
+      return;
+    }
     if (!r || r.final || m.op !== 'range' || m.start !== r.start ||
         !Number.isSafeInteger(m.end) || m.end < r.consumedEnd || m.end > r.queuedEnd ||
         !['rendering', 'complete', 'stopped', 'discarded', 'gap', 'deadline', 'disconnected'].includes(m.status)) return;

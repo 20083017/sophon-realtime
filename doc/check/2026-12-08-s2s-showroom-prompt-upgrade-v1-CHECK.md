@@ -1,15 +1,15 @@
-# Sophon–Mario S2S showroom prompt upgrade — CHECK v1
+# Sophon–Mario S2S showroom prompt upgrade — CHECK v2
 
-- Plan: [v1](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md).
+- Plan: [v2; canonical filename retained](../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md).
 - State: AWAITING_USER_CONFIRMATION.
 - Owner: parent acting as `sophon-plan`; canonical handoff.
-- Current phase/step: Plan — present findings, proposed prompt design and phased acceptance.
+- Current phase/step: Plan — HTML review edition and current-situation reconciliation, still unapproved.
 - Approval evidence: NONE. Actual user requested an assessment/plan, not implementation, model sessions, upload or activation.
 - Proposed next action: user review of v1; recommend P1–P3 offline spec/candidate/readiness work as the first approval unit. P4/P5 are not included automatically.
 
 ## Scope and attribution
 
-- Only new plan/CHECK and an additional CURRENT pointer are task-owned. No fixture, prompt, product source, runtime configuration or existing plan was changed.
+- Task-owned scope: this prompt plan/CHECK, its additional CURRENT pointer and the new HTML review edition. Other plans, fixtures, product source and runtime configuration remain outside this documentation task.
 - Pre-existing workspace modifications include product/browser/source and several independent plan/check files. Preserve them; this task neither owns nor validates them.
 - Profiles: Live gateway / Tag prompt composition. S2S means speech-to-speech, not selection of the S2 application route.
 - Parent read showroom/evidence fixtures, probe composition/focused assertions, browser prompt entry, Live/Realtime/native prompt layers, Tag package and Live startup sources.
@@ -44,3 +44,13 @@
 - P3 offline readiness: NOT STARTED / unapproved.
 - P4 integrated S1 wording: NOT STARTED / optional later unit.
 - P5 matched audio/model quality: NOT STARTED / no operational/session authorization. Offline checks cannot replace it.
+
+## HTML review edition and v2 reconciliation — 2026-12-08
+
+- Actual user requested a current conclusion/system-prompt optimization plan and asked where the HTML is. This authorizes the documentation deliverable, NOT prompt implementation or model operations.
+- Created [HTML plan v2](../protocol/Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html); the prior response had produced Markdown only. HTML is a review representation of this same plan, not a second ledger.
+- Read the independent approved/in-progress orchestration v2 plan/CHECK. Its direct-readonly, optional-switch and async-ASR target supersedes this unapproved proposal’s earlier mandatory-switch assumptions for future S1B wording. Reconciled those assumptions and applicable scenarios directly; source-baseline findings remain historical, not claims of new runtime behavior.
+- Prompt plan is now v2, AWAITING_USER_CONFIRMATION; original ID/filenames retained. P1–P3 remain unapproved; P4 must coordinate with the active runtime owner and P5 requires a separate finite resource grant. No other plan or implementation scope was taken over.
+- Static HTML/content/link/record check (`py -3.14 -I -`, Windows-control / Windows CPython 3.14.7): initial exit 1 from an incorrect eight-section expectation in the one-off checker. Corrected the checker to the actual seven named sections; no HTML or acceptance assertion was removed. Rerun exit 0: balanced HTML, seven exact unique section IDs, 21 existing local links/anchors, UTF-8/viewport, candidate/status content, v2 canonical references, absent approval and preserved independent pointer.
+- CURRENT update/inverse byte comparison: exit 0; only this prompt pointer/version/link changed, unrelated current content preserved byte-for-byte at write time.
+- No visual browser review, product tests, inference, upload, service operation or runtime activation was run for this documentation deliverable. HTML is self-contained with no scripts or external resources.

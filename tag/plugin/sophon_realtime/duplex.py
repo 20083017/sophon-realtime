@@ -275,6 +275,17 @@ class SophonBuffer(PcmAppendBuffer):
     frame_t: float = 0.0
     pre: bytearray = field(default_factory=bytearray)       # 0.6 s before speech onset (restores the start of the utterance)
     rem: np.ndarray = field(default_factory=lambda: np.zeros(0, np.float32))
+    # Opt-in latch set only by the ordered session.metadata handler, never by a
+    # request planner. Audio ownership follows voiced source, not idle silence.
+    input_correlation: bool = False
+    input_item_id: str | None = None
+    input_retired: set = field(default_factory=set)
+    rem_input_item_id: str | None = None
+    rem_input_owners: list = field(default_factory=list)       # at most 319 per-sample origins
+    pre_input_owners: list = field(default_factory=list)       # (voiced, owner), one per 20 ms preroll frame
+    utt_input_item_id: str | None = None
+    utt_input_seen: bool = False                             # None after voiced input means mixed/unbound
+    prev_user_input_item_id: str | None = None
     noise: float = 0.003
     pc_last: float = 0.0
     pc_hit: bool = False
@@ -325,6 +336,41 @@ class SophonBuffer(PcmAppendBuffer):
     owner_release: object = None                             # injected by the plugin: release a speculative reply (returns False if it already finished generating and can't be released)
     owner_drop: object = None
 
+    @staticmethod
+    def _valid_input_item_id(value):
+        return (type(value) is str and 1 <= len(value) <= 128 and value.isascii()
+                and all(c.isalnum() or c in "_-" for c in value))
+
+    def latch_input_item_id(self, input_item_id: str | None) -> None:
+        """Ordered metadata ingress before associated audio; None clears, never opts out.
+
+        At most 256 identities per buffer, including the active owner. This is
+        not an evicting cache: None can always clear at capacity, but no old
+        identity may become reusable after its tombstone disappears.
+        """
+        if input_item_id is not None and not self._valid_input_item_id(input_item_id):
+            raise DuplexRuntimeConfigError("Sophon input correlation: invalid input_item_id")
+        with self.lock:
+            if input_item_id != self.input_item_id:
+                if input_item_id in self.input_retired:
+                    raise DuplexRuntimeConfigError("Sophon input correlation: retired input_item_id")
+                if input_item_id is not None and len(self.input_retired) + int(self.input_item_id is not None) >= 256:
+                    raise DuplexRuntimeConfigError("Sophon input correlation: identity capacity")
+                if self.input_item_id is not None: self.input_retired.add(self.input_item_id)
+                self.input_item_id = input_item_id
+            self.input_correlation = True
+
+    def _input_voiced(self, owner):
+        """Caller holds lock. Mixed or unknown voiced input stays unbound."""
+        if not self.utt_input_seen:
+            self.utt_input_item_id = owner; self.utt_input_seen = True
+        elif self.utt_input_item_id != owner:
+            self.utt_input_item_id = None
+
+    def _input_snapshot(self, origin):
+        owner = origin.get("input_item_id") if origin.get("input_correlation") is True else None
+        return {"input_correlation": True, "input_item_id": owner if self._valid_input_item_id(owner) else None}
+
     @property
     def pending_byte_count(self): return len(self.utt)
 
@@ -335,6 +381,7 @@ class SophonBuffer(PcmAppendBuffer):
         self.reservations.clear(); self.check_inflight = False; self.decision = None
 
     def _reset_turn(self):
+        self.utt_input_item_id = None; self.utt_input_seen = False
         self.pc_hit = False; self.seg_rms = []; self.tool_followup = False; self.client_followup = None; self.max_pf = 0.0; self.last_pb = 0.0; self.spec_id = None; self.gen += 1; self.utt.clear(); self.speech_ms = 0.0; self.silence_ms = 0.0; self.next_check = 0; self.voiced_ms = 0.0
         self.pending_reply = False; self.check_inflight = False; self.decision = None; self.decision_ready = False; self.resume_pending = False
 
@@ -411,6 +458,9 @@ class SophonBuffer(PcmAppendBuffer):
         if payload is not None and self.speech_control is not None:
             sc = self.speech_control
             payload.setdefault("speech_control", {"generation": sc["generation"], "owner": sc["owner"]})
+        if payload is not None and self.input_correlation:
+            # Synthetic say/bind/speech-control output has no verified input.
+            payload.setdefault("input_correlation", True); payload.setdefault("input_item_id", None)
         r = _Res(self, op, payload); r.t0 = time.monotonic(); self.reservations.append(r)
         if payload is not None: self.inflight_t = r.t0
         return r
@@ -426,8 +476,18 @@ class SophonBuffer(PcmAppendBuffer):
         # silence timing uses a 20 ms energy VAD (adaptive noise floor, same rule as the testbench gateway); the framework's is_speech has a silence_duration tail and Silero probabilities also linger ~0.5 s
         x = np.frombuffer(raw, dtype="<f4")
         with self.lock:
-            if self.rem.size: x = np.concatenate([self.rem, x])
+            owner = self.input_item_id if self.input_correlation else None
+            remainder = self.rem
+            prefix_owners = (list(self.rem_input_owners) if len(self.rem_input_owners) == remainder.size
+                             else [None] * remainder.size)
+            incoming_samples = x.size
+            if remainder.size:
+                x = np.concatenate([remainder, x])
             n = x.size // 320; self.rem = x[n * 320:].copy()
+            self.rem_input_owners = ([owner] * self.rem.size if n else
+                                     prefix_owners + [owner] * incoming_samples)
+            remaining = set(self.rem_input_owners)
+            self.rem_input_item_id = next(iter(remaining)) if len(remaining) == 1 else None
             for i in range(n):
                 f = x[i * 320:(i + 1) * 320]; r = float(np.sqrt(np.mean(f * f))); fb = f.tobytes()
                 if VAD_MINSTAT:                                       # noise floor = min frame RMS over the last 2 s, tracked on every frame (speech has gaps; steady background noise does not)
@@ -435,9 +495,21 @@ class SophonBuffer(PcmAppendBuffer):
                     nm = min(self._rms_hist)
                     self.noise = nm if nm < self.noise else 0.97 * self.noise + 0.03 * nm
                 thr = max(0.012, self.noise * 3.5)
+                frame_owner = owner
+                if i == 0 and remainder.size:
+                    # Preserve each pending sample's origin: aggregate RMS can
+                    # hide A's voice when later quiet B fragments dilute it.
+                    # Quiet prefix samples contribute no voiced owner, just as
+                    # quiet preroll does. This is independent of chunk splits.
+                    voiced_owners = {prefix_owners[j] for j in range(remainder.size)
+                                     if abs(float(f[j])) > thr}
+                    if np.any(np.abs(f[remainder.size:]) > thr): voiced_owners.add(owner)
+                    frame_owner = next(iter(voiced_owners)) if len(voiced_owners) == 1 else None
                 if self.speech_ms == 0:
                     self.pre.extend(fb)
                     if len(self.pre) > int(0.6 * SR) * 4: del self.pre[: len(self.pre) - int(0.6 * SR) * 4]
+                    self.pre_input_owners.append((r > thr, frame_owner))
+                    self.pre_input_owners = self.pre_input_owners[-30:]
                     if r > thr:
                         self.voiced_ms += 20
                         if self.voiced_ms >= 100:
@@ -464,9 +536,13 @@ class SophonBuffer(PcmAppendBuffer):
                                         self._diag.event("history_cut", "decision", "estimated", native_request=rid_a, position_source="estimated", position_ms=max(0, played * 1000), audio_ms=gen_a * 1000, playback="unknown")
                             if self.prev_user is not None and time.monotonic() - self.t_reply < MERGE_WINDOW:
                                 # user resumed shortly after we replied: most likely we cut in too early -- abort that reply and merge the previous speech into this turn (same as the testbench gateway)
+                                self._input_voiced(self.prev_user_input_item_id)
                                 self.utt.extend(np.asarray(self.prev_user, np.float32).tobytes()); self.merge_pending = True; self.mute_rid = self.prev_rid
                                 self._diag.event("turn_merge", "decision", "merge", reason="merge", native_request=self.prev_rid, elapsed_ms=(time.monotonic() - self.t_reply) * 1000)
                             self.prev_user = None
+                            for voiced, pre_owner in self.pre_input_owners:
+                                if voiced: self._input_voiced(pre_owner)
+                            self.pre_input_owners.clear()
                             self.utt.extend(self.pre); self.pre.clear(); self.speech_ms = self.voiced_ms; self.silence_ms = 0.0; self.next_check = 0
                     else:
                         self.voiced_ms = 0; self.noise = 0.98 * self.noise + 0.02 * min(r, 0.05)
@@ -474,6 +550,7 @@ class SophonBuffer(PcmAppendBuffer):
                     self.utt.extend(fb)
                     if PERIODIC_S > 0: self.seg_rms.append(r)
                     if r > thr:
+                        self._input_voiced(frame_owner)
                         if self.silence_ms > 0:
                             self.gen += 1; self.check_inflight = False; self.pending_reply = False
                             if self.spec_id is not None: self.owner_drop(self.spec_id); self.spec_id = None
@@ -505,6 +582,12 @@ class SophonBuffer(PcmAppendBuffer):
                 self.tool_followup = False; self.prev_user = None; self.t_reply = time.monotonic()
                 p = {"audio": base64.b64encode(np.zeros(SR // 10, np.float32).tobytes()).decode(), "format": "pcm_f32le", "sample_rate_hz": SR,
                      "is_speech": True, "sophon_kind": "reply", "sophon_buf": id(self), "lang": self.lang, "tool_followup": True}
+                if self.input_correlation:
+                    origin = (self.client_followup or {}).get("step")
+                    if origin is None and self.history:
+                        chain = self.history[-1].get("chain", ())
+                        if chain: origin = chain[-1]
+                    p.update(self._input_snapshot(origin or {}))
                 self._diag.event("tool_followup", "output", "emitted", operation="followup")
                 return self._res(operation_id, p)
             if self.retry is not None:
@@ -608,11 +691,14 @@ class SophonBuffer(PcmAppendBuffer):
 
     def _accept_reply(self, audio_bytes):
         """A reply is committed to be spoken: start a new turn and keep the user speech for premature-reply recovery."""
+        self.prev_user_input_item_id = self.utt_input_item_id if self.utt_input_seen else None
         self._reset_turn(); self.prev_user = np.frombuffer(audio_bytes, dtype="<f4").copy(); self.t_reply = time.monotonic(); self.cut = None
 
     def _payload(self, kind, thr=None, same_turn=False):
         p = {"audio": base64.b64encode(bytes(self.utt)).decode(), "format": "pcm_f32le", "sample_rate_hz": SR, "is_speech": True,
              "sophon_kind": kind, "sophon_buf": id(self), "lang": self.lang}
+        if self.input_correlation:
+            p.update(input_correlation=True, input_item_id=self.utt_input_item_id if self.utt_input_seen else None)
         if thr is not None: p["thr"] = thr
         if VISION and kind == "reply" and self.frame and time.monotonic() - self.frame_t < FRAME_TTL:
             p["image"] = self.frame                            # camera is on: attach the current frame to this reply
@@ -1204,6 +1290,13 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                                  final=final, sampling_params=sampling_params)
         info = self._reqs.get(request_id)
         if info is not None:
+            if buf is not None and buf.input_correlation:
+                info.update(buf._input_snapshot(payload))
+                # Resume uses earlier user audio; follow-up uses the original
+                # receipt step. Neither may acquire the current latch's identity.
+                origin = info.get("resume_entry") or info.get("step")
+                if origin is not None and buf._input_snapshot(origin) != buf._input_snapshot(payload):
+                    info["input_item_id"] = None
             info["_diag"] = Context(logger, "tag_request", native_session=getattr(fence, "session_id", None),
                                     epoch=getattr(fence, "epoch", None), turn=getattr(fence, "turn_id", None),
                                     planned_request=request_id, mapping="exact")
@@ -1246,6 +1339,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                 mute = buf.mute_rid; buf.mute_rid = None
             if mute is not None:      # premature-reply recovery: void the previous reply (no history; its user speech is already merged into this turn's buffer)
                 if mute in self._reqs:
+                    if buf.input_correlation: self._reqs[mute]["input_superseded"] = True
                     if not self._reqs[mute].get("calls"):
                         if self._reqs[mute].get("_log") is not None: self._reqs[mute]["_log"].finish("interrupted")
                         self._reqs.pop(mute, None)
@@ -1253,6 +1347,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                     buf.history.pop(); buf.last_said = buf.history[-1]["a_text"] if buf.history else ""
             for rid0, info0 in list(self._reqs.items()):   # a previous reply still pending = interrupted: record the text spoken so far in history (unreleased speculative replies are simply dropped)
                 if info0.get("kind") == "reply" and info0.get("buf") is buf:
+                    if buf.input_correlation: info0["input_superseded"] = True
                     if getattr(buf, "speech_control", None) is not None:
                         with buf.lock:
                             info0["speech_fenced"] = True; info0.get("held", []).clear()
@@ -1491,6 +1586,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         if info.get("_log") is not None: info["_log"].finish("completed" if completed else "interrupted")
         if completed and not info.get("announced"): self._announce(info)
         calls = (info.get("calls") or []) if info.get("announced") else (_tools.parse_tool_calls(info.get("raw", "")) if completed else [])
+        if info.get("input_suppressed") or info.get("input_superseded"): calls = []
         if _tools.has_tool(info.get("raw", "")):
             _request_diag(info).event("tool_parse", "terminal", "completed" if completed else "interrupted", native_request=rid, count=len(calls))
         if info.get("step") is not None:                         # tool follow-up: fill the chain step instead of adding a history entry
@@ -1512,6 +1608,7 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                 _request_diag(info).event("say_verification", "decision", "incomplete", text_chars=len(spoken), count=len(full), playback="unknown")
         entry = {"user": info["user"], "a_text": info["a_text"] + ("" if completed else "……（被用户打断）"),
                  "a_audio": a if completed and a is not None and a.size > SR // 10 else None}
+        if buf.input_correlation: entry.update(buf._input_snapshot(info))
         cut = buf.cut
         if not completed and cut is not None and cut.get("rid") == rid:
             entry["a_text"] = cut["said"] + "……（被用户打断）"      # keep only what was actually spoken
@@ -1594,7 +1691,9 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
         results = [_tools.run_mock(c["name"], c["arguments"], buf.tool_mocks) for c in calls]
         buf._diag.event("tool_result", "receipt", "received", count=len(results))
         with buf.lock:
-            chain.append({"results": results}); buf.tool_followup = True
+            step = {"results": results}
+            if buf.input_correlation: step.update(buf._input_snapshot(entry))
+            chain.append(step); buf.tool_followup = True
 
     def _announce(self, info, *, _locked=False):
         """Publish once when both thinker completion and trusted release are ready.
@@ -1609,6 +1708,14 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             self._spec_lock.acquire()
         try:
             info["thinker_done"] = True
+            correlated = buf is not None and buf.input_correlation
+            if correlated and (info.get("input_correlation") is not True
+                    or not buf._valid_input_item_id(info.get("input_item_id"))
+                    or info["input_item_id"] != buf.input_item_id
+                    or info["input_item_id"] in buf.input_retired
+                    or info.get("input_superseded") or info.get("input_suppressed")):
+                info["input_suppressed"] = True
+                return
             sc = getattr(buf, "speech_control", None)
             if sc is not None and (info.get("speech_fenced") or info.get("speech_generation") != sc["generation"]
                     or sc["owner"] is not None and time.monotonic() < sc["expires"]):
@@ -1627,7 +1734,9 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
             info.setdefault("call_gen", buf.gen)             # native owner generation at publication, never a new wire field
             for c in calls:
                 _request_diag(info).event("tool_call", "output", "published", call_id=c["id"], generation=info["call_gen"])
-                self.bridge.push(buf.bridge_key, {"type": "tool_call", "call_id": c["id"], "name": c["name"], "arguments": c["arguments"], "t": time.time()})
+                event = {"type": "tool_call", "call_id": c["id"], "name": c["name"], "arguments": c["arguments"], "t": time.time()}
+                if correlated: event["input_item_id"] = info["input_item_id"]
+                self.bridge.push(buf.bridge_key, event)
         finally:
             if not _locked:
                 self._spec_lock.release()
@@ -1684,11 +1793,17 @@ class SophonRealtimeDuplexPlugin(DuplexModelPlugin):
                 buf._diag.once("tool_result", reason="duplicate", call_id=call_id)
                 return state["accepted"]
             current = (buf.history[-1] is entry and state["gen"] == buf.gen and buf.speech_ms == 0)
+            if buf.input_correlation:
+                current = (current and entry.get("input_correlation") is True
+                           and buf._valid_input_item_id(entry.get("input_item_id"))
+                           and entry["input_item_id"] == buf.input_item_id
+                           and entry["input_item_id"] not in buf.input_retired)
             state["output"] = output; state["accepted"] = current
             if not current:
                 buf._diag.once("tool_result", reason="stale", call_id=call_id, generation=state["gen"])
                 return False
             step = {"results": [output]}
+            if buf.input_correlation: step.update(buf._input_snapshot(entry))
             entry.setdefault("chain", []).append(step)
             if speak:
                 buf.client_followup = {"entry": entry, "step": step, "gen": state["gen"], "key": key, "call_id": call_id}
@@ -1723,6 +1838,75 @@ class _SophonSessionState(DefaultDuplexModelSessionState):
 
     @context_locked.setter
     def context_locked(self, value): pass
+
+
+async def _input_metadata_update(control, payload, *, realtime_event_id):
+    """Handle ONLY the ordered Tag input marker, without rebuilding native config.
+
+    vLLM-Omni 0.30's ordinary update has no state-aware pre-audio hook and
+    rebuilds runtime settings. Its generic metadata echo is not a latch receipt.
+    This path uses the same actor/append-tail barrier and emits the request ID
+    only after the exact buffer accepts the marker. No prompt/tools/context or
+    config generation is replaced. Other metadata and legacy updates are owned
+    by the original handler.
+    """
+    metadata = payload.get("metadata") if isinstance(payload, dict) else None
+    if not isinstance(metadata, dict) or "input_item_id" not in metadata:
+        return False
+    state = getattr(control._ctx, "model_state", None)
+    buf = getattr(state, "audio_buffer", None)
+    if not isinstance(buf, SophonBuffer):
+        return False
+    session = control._ctx.session
+    previous = session.config.extra_body.get("realtime_metadata")
+    previous = previous if isinstance(previous, dict) else {}
+    owner = metadata["input_item_id"]
+    if (set(payload) != {"metadata"} or not buf._valid_input_item_id(realtime_event_id)
+            or owner is not None and not buf._valid_input_item_id(owner)
+            or any(k != "input_item_id" and (k not in previous or v != previous[k])
+                   for k, v in metadata.items())):
+        control._out.emit_error("invalid_input_binding", "Metadata-only input binding rejected.",
+                                event_id=realtime_event_id)
+        return True
+    if not await control._wait_for_append_tail():
+        control._out.emit_error("input_binding_aborted", "Preceding append failed; input not bound.",
+                                event_id=realtime_event_id)
+        return True
+    try:
+        buf.latch_input_item_id(owner)
+    except DuplexRuntimeConfigError:
+        control._out.emit_error("invalid_input_binding", "Input binding rejected.",
+                                event_id=realtime_event_id)
+        return True
+    merged = dict(previous, input_item_id=owner)
+    session.config.extra_body["realtime_metadata"] = merged
+    public = dict(session.as_public_dict())
+    public["metadata"] = dict(merged)
+    control._out.emit({"type": "session.updated", "event_id": realtime_event_id, "session": public})
+    return True
+
+
+def _input_metadata_patch(control_module=None) -> None:
+    """Scoped 0.30 control adapter; no framework files or wire schemas change."""
+    if control_module is None:
+        from vllm_omni.engine.duplex.session import control as control_module
+    for cls in list(vars(control_module).values()):
+        if not isinstance(cls, type) or "on_session_update" not in vars(cls):
+            continue
+        original = cls.on_session_update
+        if getattr(original, "_sophon_input_metadata", False):
+            continue
+
+        async def on_session_update(self, payload, *, realtime_event_id, _original=original):
+            if await _input_metadata_update(self, payload, realtime_event_id=realtime_event_id):
+                return
+            return await _original(self, payload, realtime_event_id=realtime_event_id)
+
+        on_session_update._sophon_input_metadata = True
+        cls.on_session_update = on_session_update
+
+
+_input_metadata_patch()
 
 
 def _same_voice_patch() -> None:

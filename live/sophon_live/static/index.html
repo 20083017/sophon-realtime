@@ -122,6 +122,7 @@ function routeChanged() {
 }
 $("#route").onchange = routeChanged; routeChanged();
 const browserClockOrigin = 'page_' + crypto.randomUUID();
+window.__sophonLatencyEvents = [];
 let ws = null, ctx = null, stream = null, node = null, src = null, running = false;
 let current = null;
 const live = l => current === l && !l.closed;
@@ -234,7 +235,8 @@ async function start() {
   catch (_) { setSt('启动失败：无效的 UI mode', 'err'); return; }
   const l = {ctx: new AudioContext(), route: $("#route").value, ws: null, stream: null, closed: false,
     timers: new Set(), abort: new AbortController(), player: null, requestedUiMode,
-    uiMode: requestedUiMode || 'debug', uiAsrEnabled: requestedUiMode !== 'release', uiModeAcknowledged: false};
+    uiMode: requestedUiMode || 'debug', uiAsrEnabled: requestedUiMode !== 'release', uiModeAcknowledged: false,
+    contextOrigin: 'audiocontext_' + crypto.randomUUID()};
   current = l; ctx = l.ctx; curUser = curAsst = null; $("#route").disabled = true;
   if (l.route !== 's2') resetS1Observations(l);
   showUiMode(l);
@@ -259,6 +261,8 @@ async function start() {
         bubble('deleg', 'Development override: zero reported sessions; server admission remains authoritative.');
     } finally { clearTimeout(capTimer); }
   }
+  // Only the injected controlled fixture borrows this context; page remains its owner.
+  window.__s1Fixture?.bindContext(l.ctx, l.contextOrigin);
   const media = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
   if (!live(l)) { media.getTracks().forEach(t => t.stop()); return; }
   l.stream = stream = media;
@@ -290,7 +294,10 @@ async function start() {
       $("#latm").textContent = p.status;
       if (l.route !== 's2') s1Step(l, 'render', '收到本地渲染报告 [' + p.start_sample + ', ' + p.end_sample + ') · 源采样率 ' + (record?.rate ?? 'unknown') + ' Hz（非设备播放）');
     }
-  }, text => { if (live(l)) $("#evidence").textContent = text; });
+  }, text => { if (live(l)) $("#evidence").textContent = text; }, {
+    contextOrigin: l.contextOrigin, performanceOrigin: browserClockOrigin,
+    onLatency: event => { if (live(l)) SophonPlayback.recordLatency(event); }
+  });
   if (l.route !== 's2') l.s1 = new SophonS1Playback(l.player, ev => send(ev,l), text => { if (live(l)) $("#evidence").textContent = text; });
   l.src = src = l.ctx.createMediaStreamSource(media);
   l.node = node = new AudioWorkletNode(l.ctx, "cap"); l.src.connect(l.node);
@@ -340,6 +347,8 @@ function onEvent(ev, l = current) {
     acknowledgeUiMode(l, ev.session, t !== 'session.created');
   // ASR remains on the wire for business/diagnostic consumers. No UI work in release.
   if (!l.uiAsrEnabled && inputAsrEvents.has(t)) return;
+  // Keep the release INPUT-ASR fast bypass untouched; sample audio before presentation work.
+  const receivedMonoMs = t === 'response.output_audio.delta' ? performance.now() : null;
   if (!['session.playback.ack', 'session.playback.control_acknowledged'].includes(t)) log("in", ev);
   if (l.route !== 's2') {
     observeS1(l, ev);
@@ -349,7 +358,7 @@ function onEvent(ev, l = current) {
       $("#evidence").textContent = 'S1 client-local render only · native turn/speculative release/physical playback unbound';
       return;
     }
-    if (l.s1.event(ev) && t !== 'response.done') return;
+    if (l.s1.event(ev, receivedMonoMs) && t !== 'response.done') return;
     if (t === 'conversation.item.input_audio_transcription.completed') {
       l.userItems ||= new Set();
       if (!l.userItems.has(ev.item_id)) { l.userItems.add(ev.item_id); bubble('user',ev.transcript || ''); curAsst=null; }
@@ -441,6 +450,7 @@ async function stop(fromClose, l = current) {
   if (!fromClose && l.route === 's2' && l.ws?.readyState === 1) l.ws.send(JSON.stringify({type: 'session.close'}));
   if (l.ws) { l.ws.onopen = l.ws.onmessage = l.ws.onclose = l.ws.onerror = null; l.ws.close(); }
   if (l.node) { l.node.port.onmessage = null; l.node.disconnect(); }
+  if (window.__s1Fixture?.ctx === l.ctx) window.__s1Fixture.cancel();
   l.src?.disconnect(); l.stream?.getTracks().forEach(t => t.stop());
   ws = ctx = stream = node = src = null;
   $("#go").textContent = "开始对话"; $("#go").className = "primary"; $("#mic").style.width = "0"; $("#route").disabled = false; routeChanged();

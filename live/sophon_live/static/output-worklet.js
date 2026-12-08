@@ -12,6 +12,7 @@ class SophonOutput extends AudioWorkletProcessor {
     if (m.op === 'open') {
       if (this.owner || this.retired.has(m.id) || this.retired.size >= 256) return;
       this.owner = {id: m.id, rate: m.rate, start: m.start, end: m.start,
+        contextOrigin: m.context_origin, firstRendered: false,
         queuedEnd: m.start, phase: 0, queue: [], offset: 0, done: false, frames: 0,
         started: false, firstChunkFrame: null, lastAmplitude: 0,
         reserveSamples: Math.ceil(m.rate / 10), waitFrames: Math.ceil(sampleRate / 10),
@@ -67,6 +68,16 @@ class SophonOutput extends AudioWorkletProcessor {
       // fractional final interval to the last sample, never inventing a sample.
       if (r.phase && next === undefined && !r.done) { r.lastAmplitude = 0; continue; }
       out[i] = a + ((next ?? a) - a) * r.phase / sampleRate;
+      // This exact assignment is source rendering, including real zero PCM.
+      // Prefill, starvation and the synthetic flush fade never reach here.
+      if (!r.firstRendered) {
+        r.firstRendered = true;
+        this.port.postMessage({op: 'first_source_render', id: r.id,
+          context_origin: r.contextOrigin, render_frame: currentFrame + i,
+          render_sample_rate_hz: sampleRate,
+          render_clock_ms: Number(((currentFrame + i) * 1000 / sampleRate).toFixed(3)),
+          start: r.start, end: r.end, source_sample: r.end});
+      }
       r.lastAmplitude = out[i]; r.phase += r.rate;
       while (r.phase >= sampleRate && r.queue.length) {
         r.phase -= sampleRate; r.offset++; r.end++;

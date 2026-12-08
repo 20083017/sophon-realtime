@@ -23,6 +23,7 @@ from .gateway import API_KEYS, static_response
 from .ui_mode import MODES, presentation, select_mode, validate_mode
 from .mario_closed_worker import strict_json
 from .s1_core import S1Error, bounded_number
+from .s1_policy import DIRECT_POLICY, DIRECT_RESULT_SCHEMA, is_direct_contract
 from .s1_failures import FailureCategory as Failure
 from .s1_diagnostics import ApplicationDiagnostics, DiagnosticsError, result_fields, validate_target
 
@@ -64,8 +65,11 @@ class ApplicationConfig:
     artifact_root: str = ''
     diagnostics_file: str = ''
     ui_mode: str = 'debug'
+    s1b_direct_readonly: bool = True
 
     def __post_init__(self):
+        if type(self.s1b_direct_readonly) is not bool:
+            raise ApplicationError('s1b-policy-rejected')
         try: validate_mode(self.ui_mode)
         except ValueError: raise ApplicationError('ui-mode-rejected') from None
         if type(self.diagnostics_file) is not str:
@@ -198,8 +202,13 @@ class S1ApplicationSession:
         self.tool_queue = asyncio.Queue(maxsize=8)
         self.tasks = []
         self.current_input = None
+        self._direct_readonly = False
+        self._direct_policy_acknowledged = False
+        self._started_inputs = set()
+        self._execution_task = None
         self.input_epoch = 0
         self.transcripts = {}
+        self._asr_observed = set()
         self.claims = {}
         self.submitted = set()
         self.pending_results = {}
@@ -255,8 +264,12 @@ class S1ApplicationSession:
             if self._policy_json is None: raise ApplicationError('application-session-unavailable')
             try: mode = select_mode(session, self.ui_mode, initial=not self._ui_mode_selected)
             except ValueError as error: raise ApplicationError(error.args[0]) from None
-            owned = {k:v for k,v in session.items() if k not in ('ui_mode','ui_asr_enabled')}
+            owned = {k:v for k,v in session.items() if k not in ('ui_mode','ui_asr_enabled','tool_execution_policy')}
             owned.update(json.loads(self._policy_json))
+            if self._direct_readonly:
+                audio = dict(owned.get('audio') or {})
+                audio['input'] = dict(audio.get('input') or {}, transcription={'model': 'asr'})
+                owned['audio'] = audio
             self.ui_mode = mode
             self._ui_mode_selected = True
             future = asyncio.get_running_loop().create_future()
@@ -315,6 +328,7 @@ class S1ApplicationSession:
                           'response.cancel','conversation.item.truncate'):
                 if not self.ready.is_set(): raise ApplicationError('session-not-ready')
                 if kind in ('response.cancel','conversation.item.truncate'):
+                    if self._direct_readonly: self.current_input = None
                     self.input_epoch += 1
                     self.fence_results()
                 await self.send_upstream(json.dumps(event))
@@ -330,16 +344,29 @@ class S1ApplicationSession:
             self.session = self.session_factory(self.route,sid)
             # Freeze once at session creation, including nested tool schemas.
             # Repeated browser config cannot refresh policy from mutable state.
-            self._policy_json = json.dumps(dict(instructions=self.session.instructions,
-                tools=self.session.tools, tool_choice='auto'))
+            policy = getattr(self.session, 'tool_execution_policy', None)
+            self._direct_readonly = self.route == 's1_b' and policy == DIRECT_POLICY
+            if policy is not None and (not self._direct_readonly or not is_direct_contract(self.session.tools)):
+                raise ApplicationError('application-policy-rejected')
+            owned = dict(instructions=self.session.instructions, tools=self.session.tools, tool_choice='auto')
+            if self._direct_readonly:
+                owned['tool_execution_policy'] = DIRECT_POLICY
+            self._policy_json = json.dumps(owned)
             if self.diagnostics is None and self.diagnostics_factory is not None:
                 self.diagnostics = self.diagnostics_factory()
-            if self.diagnostics is not None: self.diagnostics.bind(sid)
+            if self.diagnostics is not None:
+                if self._direct_readonly: self.diagnostics.bind(sid, tool_execution_policy=policy)
+                else: self.diagnostics.bind(sid)
             self.ready.set()
         elif kind == 'session.updated':
+            accepted = (not self._direct_readonly or
+                (event.get('session') or {}).get('tool_execution_policy') == DIRECT_POLICY)
+            if self._direct_readonly:
+                self._direct_policy_acknowledged = accepted
+                if not accepted: self.fence_results()
             if self.pending_update is not None and not self.pending_update.done():
-                self.observe_update(True)
-                self.pending_update.set_result(True)
+                self.observe_update(accepted)
+                self.pending_update.set_result(accepted)
         elif kind == 'error':
             error = event.get('error')
             code = error.get('code') if type(error) is dict else None
@@ -357,21 +384,42 @@ class S1ApplicationSession:
             await self.error('native-request-rejected')
             return
         elif kind == 'input_audio_buffer.speech_started':
+            if self._direct_readonly:
+                item = event.get('item_id')
+                if not identity(item) or item in self._started_inputs:
+                    raise ApplicationError('input-owner-rejected')
+                if len(self._started_inputs) >= 256: raise ApplicationError('input-capacity-reached')
+                self._started_inputs.add(item)
+                self.current_input = item
             self.input_epoch += 1
             self.fence_results()
         elif kind == 'input_audio_buffer.committed':
             item = event.get('item_id')
             if not identity(item): raise ApplicationError('input-identity-rejected')
+            if self._direct_readonly and item != self.current_input:
+                raise ApplicationError('input-owner-rejected')
             if item != self.current_input: self.fence_results()
             self.current_input = item
         elif kind == 'conversation.item.input_audio_transcription.completed':
             item, text = event.get('item_id'),event.get('transcript')
-            if identity(item) and isinstance(text,str) and 0 < len(text) <= 16384:
+            if self._direct_readonly:
+                # Observation only. Late/missing/conflicting ASR never revokes a
+                # completed read-only result or lends evidence to another input.
+                valid = (identity(item) and item in self._started_inputs and isinstance(text, str)
+                         and 0 < len(text) <= 16384 and (item not in self.transcripts or self.transcripts[item] == text))
+                if valid:
+                    if len(self.transcripts) >= 64 and item not in self.transcripts:
+                        self.transcripts.pop(next(iter(self.transcripts)))
+                    self.transcripts[item] = text
+                self.observe_asr(item, valid)
+            elif identity(item) and isinstance(text,str) and 0 < len(text) <= 16384:
                 if len(self.transcripts)>=64 and item not in self.transcripts:
                     raise ApplicationError('input-capacity-reached')
                 if item in self.transcripts and self.transcripts[item]!=text:
                     raise ApplicationError('conflicting-input-transcription')
                 self.transcripts[item]=text
+        elif kind == 'conversation.item.input_audio_transcription.failed' and self._direct_readonly:
+            self.observe_asr(event.get('item_id'), False)
         elif kind == 'conversation.item.created':
             item = event.get('item')
             if isinstance(item,dict) and item.get('type') == 'function_call_output':
@@ -379,12 +427,17 @@ class S1ApplicationSession:
         elif kind == 'response.function_call_arguments.done':
             call, name, arguments = event.get('call_id'),event.get('name'),event.get('arguments')
             if not identity(call) or not isinstance(name,str): raise ApplicationError('call-identity-rejected')
+            owner = event.get('input_item_id')
+            if self._direct_readonly and (not self._direct_policy_acknowledged or not identity(owner) or owner != self.current_input
+                    or owner not in self._started_inputs):
+                raise ApplicationError('tool-input-owner-rejected')
             if call not in self.claims:
                 if len(self.claims)>=256: raise ApplicationError('call-capacity-reached')
                 self.claims[call]=(name,arguments,self.current_input,self.input_epoch)
                 if self.diagnostics is not None: self.diagnostics.unsettled.add(call)
                 self.observe('tool_call_proposed', call, operation_state='proposed')
-            elif self.claims[call][:2] != (name,arguments):
+            elif self.claims[call][:2] != (name,arguments) or (self._direct_readonly and
+                    self.claims[call][2:] != (owner, self.input_epoch)):
                 self.observation_failure('tool_call_conflict', call, operation_state='rejected')
                 raise ApplicationError('conflicting-native-call')
             else:
@@ -396,6 +449,13 @@ class S1ApplicationSession:
         if kind in ('session.created','session.updated','session.started'):
             event = dict(event, session=presentation(event.get('session') or {}, self.ui_mode))
         await self.send_browser(json.dumps(event))
+
+    def observe_asr(self, item, available):
+        if not identity(item) or item not in self._started_inputs or item in self._asr_observed: return
+        self._asr_observed.add(item)
+        if self.diagnostics is not None:
+            self.diagnostics.emit('asr_observation_completed' if available else 'asr_observation_failed',
+                input_id=item, asr_observation='available' if available else 'unavailable')
 
     async def from_upstream(self):
         # Observe upstream iteration independently from browser-send failures.
@@ -415,6 +475,8 @@ class S1ApplicationSession:
     def fence_results(self):
         # This revokes local continuation/observation eligibility, not native GPU
         # work already submitted. A failed/ambiguous write is never reposted.
+        if self._direct_readonly and self._execution_task is not None:
+            self._execution_task.cancel()
         for pending in self.pending_results.values():
             pending.failed = True
             if not pending.future.done(): pending.future.set_result(False)
@@ -489,18 +551,25 @@ class S1ApplicationSession:
                 self.observation_failure('tool_execution_failed', call, operation_state='stale')
                 await self.error('stale-call-not-executed')
                 continue
-            if not item or item not in self.transcripts:
+            if not item or (not self._direct_readonly and item not in self.transcripts):
                 self.observation_failure('tool_execution_failed', call, operation_state='rejected')
                 await self.error('current-input-transcription-unavailable')
                 continue
             if self.session is None: raise ApplicationError('application-session-unavailable')
             fields = None
             try:
-                result = await self.session.execute(call,name,arguments,input_id=item,
-                    original_input=self.transcripts[item])
+                if self._direct_readonly:
+                    self._execution_task = asyncio.create_task(self.session.execute(call,name,arguments,
+                        input_id=item, original_input=None))
+                    try: result = await self._execution_task
+                    finally: self._execution_task = None
+                else:
+                    result = await self.session.execute(call,name,arguments,input_id=item,
+                        original_input=self.transcripts[item])
                 observed_at = self.diagnostics.sample() if self.diagnostics is not None else None
                 fields = result_fields(result)
-                if fields is None: raise ApplicationError('application-result-rejected')
+                if fields is None or self._direct_readonly != (fields.get('tool_execution_policy') == DIRECT_POLICY):
+                    raise ApplicationError('application-result-rejected')
                 if self.diagnostics is not None:
                     self.observe('tool_execution_completed', call, fields=fields, observed_at=observed_at)
                     if result.operation_state != 'completed':
@@ -518,6 +587,11 @@ class S1ApplicationSession:
             except asyncio.CancelledError:
                 # Normal sibling cleanup is not an external cancellation.
                 # Unsettled calls still prevent acceptance on close.
+                if self._direct_readonly and not self.closed and not asyncio.current_task().cancelling():
+                    self.submitted.add(call)
+                    self.observation_failure('tool_execution_failed', call, operation_state='stale', fields=fields)
+                    await self.error('stale-speech-withheld-business-not-rolled-back')
+                    continue
                 if not self.closed:
                     self.observation_failure('tool_execution_failed', call, operation_state='cancelled',
                                              fields=fields, category=Failure.CANCELLED)
@@ -530,6 +604,8 @@ class S1ApplicationSession:
                     await self.error('business-outcome-unknown-no-automatic-retry')
                     continue
                 rejected = dict(schema='sophon.s1.result.v1',status='rejected',error=error.code)
+                if self._direct_readonly:
+                    rejected.update(schema=DIRECT_RESULT_SCHEMA, tool_execution_policy=DIRECT_POLICY)
                 recovery = self.session.rejection_recovery(error.code)
                 if recovery is not None: rejected['recovery'] = recovery
                 output = json.dumps(rejected)
@@ -588,6 +664,10 @@ class S1ApplicationSession:
             for pending in self.pending_results.values():
                 if not pending.future.done(): pending.future.cancel()
             self.pending_results.clear()
+            if self._direct_readonly:
+                while not self.tool_queue.empty():
+                    self.submitted.add(self.tool_queue.get_nowait())
+                    self.tool_queue.task_done()
             if self.session is not None: await self.session.close()
         except BaseException:
             self.failure(Failure.APPLICATION_FAILURE)
@@ -707,7 +787,7 @@ class ApplicationServer:
             else: client=self.planner_factory(binding)
             planner=_BudgetedPlanner(client,self.allowance)
             self.owned_planners.add(planner)
-        return RouteSession(route,sid,planner=planner)
+        return RouteSession(route,sid,planner=planner, s1b_direct_readonly=self.config.s1b_direct_readonly)
 
     async def _from_live_browser(self, browser, upstream):
         # S2 keeps native ownership in the gateway; inject only its initial UI default.

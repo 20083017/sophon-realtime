@@ -284,3 +284,59 @@ class ResultContextTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(records[-1]['diagnostics_error_codes'],['invalid_observation'])
                 self.assertIsNone(records[-1]['context_delivery']); self.assertIsNone(records[-1]['context_revision'])
             finally: await sink.close()
+
+
+class DirectEvidenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_v4_direct_result_receipt_and_optional_failed_asr_without_private_payload(self):
+        from live.tests.test_s1b_direct_readonly import DirectApplicationTests, ARGS
+        from live.sophon_live.s1_application import S1ApplicationSession
+        from live.tests.test_s1_application import Peer
+        from live.sophon_live.s1_policy import DIRECT_POLICY, DIRECT_RESULT_SCHEMA
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); path=root/'direct.jsonl'
+            sink=await ApplicationDiagnostics.open(str(root),str(path))
+            observation=sink.session()
+            route=RouteSession('s1_b','sess_direct',s1b_direct_readonly=True)
+            browser,upstream=Peer(),Peer()
+            session=S1ApplicationSession(browser,upstream,'s1_b',lambda *args:route,diagnostics=observation)
+            try:
+                await session.on_upstream(dict(type='session.created',session={'id':'sess_direct'}))
+                await session.on_upstream(dict(type='session.updated',session={'tool_execution_policy':DIRECT_POLICY}))
+                await session.on_upstream(dict(type='input_audio_buffer.speech_started',item_id='input_one'))
+                session.tasks.append(asyncio.create_task(session.execute_tools()))
+                await session.on_upstream(dict(type='response.function_call_arguments.done',call_id='one',
+                    name='mario_skill',arguments=json.dumps(ARGS),input_item_id='input_one'))
+                await DirectApplicationTests.wait_sent(self,upstream,2)
+                await session.on_upstream(dict(type='conversation.item.created',item=upstream.sent[0]['item']))
+                await session.on_upstream(dict(type='conversation.item.input_audio_transcription.failed',
+                    item_id='input_one',error={'message':'PRIVATE diagnostic payload'}))
+                async with asyncio.timeout(2):
+                    while session.pending_results: await asyncio.sleep(0)
+            finally:
+                await session.close(); await sink.close()
+            records=[json.loads(line) for line in path.read_text().splitlines()]
+            self.assertTrue(records[-1]['diagnostics_complete'])
+            self.assertTrue(all(r['schema']=='sophon.s1.application-observation.v4' for r in records))
+            self.assertTrue(all(r['tool_execution_policy']==DIRECT_POLICY for r in records))
+            accepted=[r for r in records if r['event']=='tool_result_accepted']
+            self.assertEqual(len(accepted),1)
+            self.assertEqual(accepted[0]['context_revision'],1)
+            self.assertEqual(accepted[0]['script_after'],'Script_1')
+            self.assertEqual(accepted[0]['result_schema'],DIRECT_RESULT_SCHEMA)
+            self.assertEqual(accepted[0]['skill_result']['seats'],4)
+            asr=next(r for r in records if r['event']=='asr_observation_failed')
+            self.assertEqual(asr['input_id'],'input_one'); self.assertEqual(asr['asr_observation'],'unavailable')
+            self.assertNotIn('PRIVATE',path.read_text())
+
+    async def test_direct_and_legacy_result_schemas_cannot_exchange_script_policy(self):
+        from dataclasses import replace
+        direct=RouteSession('s1_b','sess_direct',s1b_direct_readonly=True)
+        legacy=RouteSession('s1_b','sess_legacy')
+        self.addAsyncCleanup(direct.close); self.addAsyncCleanup(legacy.close)
+        result=await direct.execute('one','mario_skill',{'skill':'vehicle_query',
+            'params':{'vehicle_id':'DEMO_CAR'}},input_id='input_one')
+        value=json.loads(result.output); value['schema']='sophon.s1.result.v1'; value.pop('tool_execution_policy')
+        self.assertIsNone(result_fields(replace(result,output=json.dumps(value))))
+        old=await legacy.execute('one','switch_script',{'target_script':'Script_4'},input_id='input_one')
+        self.assertEqual(json.loads(old.output)['schema'],'sophon.s1.result.v1')
+        self.assertNotIn('tool_execution_policy',result_fields(old))

@@ -189,3 +189,11 @@ The application executes the guarded read-only query and returns these fixture f
 The test checks that the tool results were accepted, Sophon continued speaking, and the browser rendered the generated audio. **No separate Mario model is called in S1B.**
 
 The earlier live automatic run passed this flow. The new debug/release implementation also passed isolated Chrome tests using controlled responses; a new live run after that change has not yet been reported.
+
+
+
+1、 prompt 工程
+2、 asr 屏蔽
+3、 修复 function-call 链路问题[最初迁移 mario, function-call 会调用多次, 且会 触发卡顿]
+5、 client端 接入[python]
+6、 auto live test s1_b[function-call]

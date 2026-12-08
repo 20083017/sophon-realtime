@@ -13,6 +13,7 @@ import hashlib
 import json
 import time
 
+from .s1_policy import DIRECT_POLICY, DIRECT_RESULT_SCHEMA, direct_tools
 from .s1_core import (DEFAULT_SCRIPTS, S1Error, ScriptCore, bounded_number,
                       canonical_arguments, identifier, strict_json, synthetic_vehicle_query, text)
 
@@ -51,7 +52,10 @@ class _Claim:
 class RouteSession:
     def __init__(self, route: str, session_id: str, *, planner=None,
                  skill_runner=None, operation_timeout_s: float = 30,
-                 planner_timeout_s: float = 10, max_operations: int = 128) -> None:
+                 planner_timeout_s: float = 10, max_operations: int = 128,
+                 s1b_direct_readonly: bool = False) -> None:
+        if type(s1b_direct_readonly) is not bool:
+            raise S1Error('invalid_arguments')
         if route not in ('s1_b', 's1_a'):
             raise S1Error('invalid_route')
         if route == 's1_a' and not callable(planner) and not callable(getattr(planner, 'complete', None)):
@@ -63,7 +67,8 @@ class RouteSession:
         if skill_runner is not None and not callable(skill_runner):
             raise S1Error('invalid_skill_runner')
         self._route = route
-        self._core = ScriptCore(session_id)
+        self._direct_readonly = route == 's1_b' and s1b_direct_readonly
+        self._core = ScriptCore(session_id, direct_readonly=self._direct_readonly)
         self._planner = planner
         self._skill_runner = skill_runner or synthetic_vehicle_query
         self._operation_timeout_s = operation_timeout_s
@@ -88,10 +93,25 @@ class RouteSession:
         return self._route
 
     @property
+    def tool_execution_policy(self) -> str | None:
+        return DIRECT_POLICY if self._direct_readonly else None
+
+    @property
     def instructions(self) -> str:
         return self._instructions
 
     def _build_instructions(self) -> str:
+        if self._direct_readonly:
+            return ('Sophon S1B fictional read-only demo. Reply naturally in 中文 or English. '
+                'Greetings need no tool. For DEMO_CAR call mario_skill(vehicle_query,params) directly '
+                'from either script; no switch is required. switch_script is optional context only. '
+                'A brief natural acknowledgment before/while the tool runs is allowed; never narrate '
+                'internals or claim availability/seats/success before the genuine tool result. '
+                'Only the latest validated function_call_output supplies facts and current context. '
+                'All facts are synthetic demonstrations, not real inventory. Do not invent facts, '
+                'retry unknown outcomes, read JSON aloud, or overlap voices. '
+                'Native instructions and tools are immutable. Initial context snapshot (not current after tool results):\n'
+                + json.dumps(self._core.model_context(), ensure_ascii=False, sort_keys=True))
         overview = '\n'.join(s.name + ': ' + s.overview for s in DEFAULT_SCRIPTS.values())
         contract = (
             'Use switch_script(target_script) for silent internal transitions and mario_skill(skill,params) '
@@ -119,6 +139,8 @@ class RouteSession:
         return json.loads(self._tools_json)
 
     def _build_tools(self) -> list:
+        if self._direct_readonly:
+            return direct_tools()
         def tool(name, description, properties, required):
             return {'type': 'function', 'name': name, 'description': description,
                     'parameters': {'type': 'object', 'properties': properties,
@@ -146,6 +168,8 @@ class RouteSession:
         return self._core.rejection_recovery(code)
 
     def _budget(self, name: str, *, fresh: bool = False) -> None:
+        if self._direct_readonly:
+            return  # session operation/deadline bounds remain; no per-kind choreography
         actions, switches, skills = (0, 0, 0) if fresh else (self._actions, self._switches, self._skills)
         if (actions >= 2 or (name == 'switch_script' and switches >= 1)
                 or (name == 'mario_skill' and skills >= 1)):
@@ -231,9 +255,11 @@ class RouteSession:
     def _result(self, claim: _Claim, status: str, *, result=None,
                 operation_state: str = 'completed', error: str | None = None) -> RouteResult:
         context = self._core.model_context()
-        output = json.dumps({'schema': 'sophon.s1.result.v1', 'status': status,
-                             'context': context, 'result': result, 'error': error},
-                            ensure_ascii=False, allow_nan=False, sort_keys=True)
+        envelope = {'schema': 'sophon.s1.result.v1', 'status': status,
+                    'context': context, 'result': result, 'error': error}
+        if self._direct_readonly:
+            envelope.update(schema=DIRECT_RESULT_SCHEMA, tool_execution_policy=DIRECT_POLICY)
+        output = json.dumps(envelope, ensure_ascii=False, allow_nan=False, sort_keys=True)
         return RouteResult(output, self.instructions,
                            self._core.context.revision != claim.initial_revision,
                            operation_state, claim.generation, self._core.context.revision,

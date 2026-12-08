@@ -70,14 +70,74 @@ must verify requested/effective presentation agreement, not assume it from a URL
 
 Release intentionally has no visible INPUT-ASR captions or per-event ASR
 slot/count/log DOM updates or retained caption history. Assistant text/audio,
-errors, interruption and all backend ASR/readiness/tools remain unchanged.
-Strict qualification **still requires genuine wire ASR**, complete application
-evidence and tool/result/render checks. Missing wire ASR cannot pass by treating
-caption absence as success or inserting fixture text. Release is not redaction:
+errors and interruption remain active; presentation does not select tool policy.
+Backend ASR stays enabled. Historical `s1b-tool-flow` qualification still requires
+genuine wire ASR. The direct scenario below treats ASR as an asynchronous
+observation, separate from real execution/result/render proof; never insert
+fixture text as recognition or treat hidden captions as ASR evidence. Release is not redaction:
 opt-in private sequence files may still retain actual ASR. Old evidence stays
 readable without retroactive UI-mode attestation; malformed/mismatched new mode
 evidence fails. UI selection neither grants a live attempt/window nor resets
 claims, allowances or source/socket/reserve/cleanup guards.
+
+## Optimized direct-tool scenario (v2)
+
+**Native activation remains on hold:** v3 source implements ordered metadata
+latching before associated audio, immutable native request ownership and bridge
+publication. The native metadata-only adapter does not rebuild frozen prompts,
+tools or policy. Live requires the exact request-correlated latch acknowledgement,
+not an old generic metadata echo, and retains all unscoped/stale rejection guards.
+Offline actual-producer memory roundtrips are not loaded native qualification;
+current-source Linux verification, selected-plugin activation and fresh bounded
+live authority remain separate. See the [v3 handoff](../doc/check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md).
+
+Use `--scenario s1b-direct-tool-flow` for the optimized S1B read-only contract.
+It reuses the same three pinned synthetic TTS WAVs, one session/socket, durable
+attempt claim, human reserve, finite budgets, video and cleanup. No new driver,
+model permission or retry comes from choosing a scenario.
+
+The vehicle query uses one direct `mario_skill(vehicle_query, DEMO_CAR)` from
+Script_1, not a compulsory `switch_script` plus second model decision. Optional
+script selection remains server-owned and allowlisted. ASR still runs and feeds
+debug captions when available, but late/failed/missing transcription does not
+block valid closed read-only execution or audio. A gateway-owned input identity,
+not the latest transcript or timing inference, binds the tool to its utterance.
+Other contracts/S1A keep their existing safeguards.
+
+```text
+py -3.14 -B -m live.s1_browser_smoke --receipt <current-private-receipt> --url <selected-url> --output <new-private-output> --ui-mode debug --scenario s1b-direct-tool-flow --record-sequence --record-video
+```
+
+This is a dry run without `--execute`; adding it still requires a fresh explicit
+live authorization. Deliberate release uses `--ui-mode release` with the same
+backend contract. No new live window follows offline optimization automatically.
+
+New sequence v2/application v4 evidence proves one real skill, exact result,
+continuation and matching accepted receipt. Functional outcome, ASR observation,
+latency completeness and latency budget are separate. Historical v1-v3 evidence
+and the original `s1b-tool-flow` scenario retain strict two-tool/ASR ordering.
+
+The injected source borrows the page AudioContext so source endpoint and actual
+first worklet source-frame assignment share one origin. `latency-events.jsonl`
+contains bounded payload-free markers; `latency-collection.json` records collector
+completeness. Offline verification recomputes metrics, not trusting summary claims.
+Browser receipt and render-report receipt use a separate performance clock;
+backend endpoint/write intervals stay in the backend clock. No cross-clock or
+UTC subtraction, native-ID/release fabrication or physical-audibility claim.
+
+Report first acknowledgment/any audio separately from final-after-tool audio.
+The pinned WAV manifest now carries user-approved energy-estimate endpoints:
+turn1=14760, turn2=135840, turn3=78480 exclusive source samples at 24000 Hz.
+Provenance is `user_approved_energy_estimate_v1`, not linguistic ground truth;
+WAV bytes remain unchanged. New direct-source markers consume these annotations;
+old unannotated recordings remain incomplete rather than gaining retroactive
+speech-end evidence. EOF/last-nonzero/onended is never substituted for speech end.
+Provisional diagnostic targets are 800.000 ms to first acknowledgement render and
+1800.000 ms to first useful post-skill render in the verified source/render clock
+origin. They do not gate the offline correlation fix; a measured miss retains it
+and routes to bottleneck diagnosis, without a new attempt allowance. Runtime
+budget output still defaults to unconfigured unless explicitly evaluated; no
+native latency or physical-audibility result follows these offline checks.
 
 ## Commands
 

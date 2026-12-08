@@ -5,32 +5,86 @@
     Promise.resolve(promise).then(v=>{clearTimeout(timer);resolve(v);},
       e=>{clearTimeout(timer);reject(e);});
   });
-  const state = window.__s1Fixture = {ctx:null,dest:null,active:null,closed:false};
+  const state = window.__s1Fixture = {ctx:null,dest:null,active:null,closed:false,serial:0};
+  const token = value => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+  const emit = (event, record, boundary) => {
+    const frame = Math.floor(state.ctx.currentTime * state.ctx.sampleRate);
+    const events = window.__sophonLatencyEvents ||= [];
+    if (events.length >= 1024) events.splice(0, events.length - 1023);
+    events.push(Object.freeze({schema:'sophon.s1.browser-latency.v1',event,
+      ts_utc:new Date().toISOString(),utc_observation_boundary:boundary,boundary,
+      clock_domain:'browser_audiocontext',clock_origin:state.contextOrigin,
+      render_frame:frame,render_sample_rate_hz:state.ctx.sampleRate,
+      render_clock_ms:Number((frame * 1000 / state.ctx.sampleRate).toFixed(3)),
+      response_id:null,turn_id:null,generation_id:null,delivery_id:null,
+      speculative_release:'unknown',trace_complete:false,
+      ...record}));
+  };
+  state.bindContext = (ctx, contextOrigin) => {
+    if (state.closed || state.ctx || !ctx || ctx.state === 'closed' || !token(contextOrigin))
+      throw Error('fixture_context_bound');
+    state.ctx=ctx;state.contextOrigin=contextOrigin;
+    return true; // Borrowed. Only the page may close this context.
+  };
   navigator.mediaDevices.getUserMedia = async constraints => {
-    if (!constraints.audio || constraints.video || state.ctx) throw Error('fixture_media_bound');
-    state.ctx = new AudioContext({sampleRate:24000});
+    if (!constraints.audio || constraints.video || state.closed || !state.ctx || state.dest)
+      throw Error('fixture_media_bound');
     state.dest = state.ctx.createMediaStreamDestination();
     await state.ctx.resume();
     return state.dest.stream;
   };
-  state.play = async raw => {
-    if (state.closed || !state.ctx || state.active) throw Error('fixture_source_bound');
+  state.play = async (raw, metadata = {}) => {
+    if (state.closed || !state.ctx || !state.dest || state.ctx.state === 'closed' || state.active)
+      throw Error('fixture_source_bound');
+    if (typeof raw !== 'string' || raw.length > 682668) throw Error('fixture_size_bound');
     const bytes=Uint8Array.from(atob(raw), c=>c.charCodeAt(0));
-    if (bytes.length>512000 || bytes.length%2) throw Error('fixture_size_bound');
+    if (!bytes.length || bytes.length>512000 || bytes.length%2)
+      throw Error('fixture_size_bound');
     const view=new DataView(bytes.buffer), n=bytes.length/2;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) ||
+        Object.keys(metadata).some(k=>!['scenario_turn','fixture_id','speech_end_sample','annotation_kind'].includes(k)) ||
+        metadata.scenario_turn !== undefined && (!Number.isSafeInteger(metadata.scenario_turn) || metadata.scenario_turn < 1) ||
+        metadata.fixture_id !== undefined && !token(metadata.fixture_id) ||
+        metadata.speech_end_sample !== undefined && metadata.speech_end_sample !== null &&
+          (!Number.isSafeInteger(metadata.speech_end_sample) || metadata.speech_end_sample < 0 || metadata.speech_end_sample > n) ||
+        metadata.annotation_kind !== undefined && metadata.annotation_kind !== null && !token(metadata.annotation_kind) ||
+        (metadata.speech_end_sample != null) !== (metadata.annotation_kind != null))
+      throw Error('fixture_annotation_bound');
     const buffer=state.ctx.createBuffer(1,n,24000), channel=buffer.getChannelData(0);
     for(let i=0;i<n;i++)channel[i]=view.getInt16(i*2,true)/32768;
     const source=state.ctx.createBufferSource(); source.buffer=buffer; source.connect(state.dest);
-    state.active=source; source.onended=()=>{source.disconnect();state.active=null;}; source.start();
+    // Future integer context frame; no second AudioContext and no wall-clock arithmetic.
+    const rate=state.ctx.sampleRate, start=Math.ceil(state.ctx.currentTime*rate)+Math.ceil(rate/20);
+    const record={source_id:'fixture_source_'+(++state.serial),fixture_id:metadata.fixture_id ?? null,
+      scenario_turn:metadata.scenario_turn ?? null,annotation_kind:metadata.annotation_kind ?? null,
+      speech_end_sample:metadata.speech_end_sample ?? null,
+      sample_start:0,sample_end:n,consumed_samples:0,sample_rate_hz:24000,sample_domain:'fixture_source_pcm',
+      scheduled_source_start_frame:start,scheduled_source_end_frame:start+Math.ceil(n*rate/24000),
+      annotated_speech_end_frame:metadata.speech_end_sample == null ? null : start+Math.ceil(metadata.speech_end_sample*rate/24000),
+      endpoint_frame_mapping:'first_context_frame_at_or_after_source_endpoint',completion_eligible:true};
+    state.active={source,record};
+    source.onended=()=>{
+      if(state.active?.source!==source)return;
+      source.disconnect();state.active=null;
+      emit('fixture_source_completed',{...record,consumed_samples:n},'page_observed_source_onended');
+    };
+    try { source.start(start/rate); }
+    catch (e) { source.onended=null;source.disconnect();state.active=null;throw e; }
+    emit('fixture_source_scheduled',record,'page_scheduled_future_source');
+    return true;
+  };
+  state.cancel = () => {
+    const active=state.active;
+    if(!active)return false;
+    // Invalidate before stop: onended also fires on cancellation, not completion.
+    state.active=null;active.source.onended=null;active.source.stop();active.source.disconnect();
+    emit('fixture_source_cancelled',{...active.record,completion_eligible:false},'page_cancelled_source');
     return true;
   };
   state.close = async () => {
-    state.closed=true;
-    if(state.active){state.active.stop();state.active.disconnect();state.active=null;}
+    state.closed=true;state.cancel();
     state.dest?.stream.getTracks().forEach(t=>t.stop());
-    if(state.ctx && state.ctx.state!=='closed')await state.ctx.close();
-    return (!state.ctx || state.ctx.state==='closed') && !state.active
-      && (!state.dest || state.dest.stream.getTracks().every(t=>t.readyState==='ended'));
+    return !state.active && (!state.dest || state.dest.stream.getTracks().every(t=>t.readyState==='ended'));
   };
   const video=window.__s1Video={frames:0,bytes:0,chunks:[],failed:false,rec:null,urls:[],closed:false};
   video.start=async()=>{
