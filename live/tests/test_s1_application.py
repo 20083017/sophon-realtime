@@ -67,9 +67,11 @@ class ConfigTests(unittest.TestCase):
 
 
 class SessionTests(unittest.IsolatedAsyncioTestCase):
+    ui_mode = 'debug'
+
     async def asyncSetUp(self):
         self.browser,self.upstream,self.route=Peer(),Peer(),FakeRoute()
-        self.s=S1ApplicationSession(self.browser,self.upstream,'s1_b',lambda *a:self.route)
+        self.s=S1ApplicationSession(self.browser,self.upstream,'s1_b',lambda *a:self.route, ui_mode=self.ui_mode)
         await self.s.on_upstream(dict(type='session.created',session=dict(id='sess_test')))
         await self.s.on_upstream(dict(type='input_audio_buffer.committed',item_id='input_one'))
         await self.s.on_upstream(dict(type='conversation.item.input_audio_transcription.completed',
@@ -201,7 +203,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
-    async def exercise(self,route,diagnostics=False):
+    async def exercise(self,route,diagnostics=False,ui_mode='debug'):
         from unittest.mock import patch
         import websockets
         from live.sophon_live import s1_application as module
@@ -251,7 +253,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                 port=native.sockets[0].getsockname()[1]
                 with tempfile.TemporaryDirectory() as directory:
                     root=Path(directory).resolve()
-                    settings=dict(upstream_url=f'ws://127.0.0.1:{port}/v1/realtime',allowed_origins=('http://localhost:18781',))
+                    settings=dict(upstream_url=f'ws://127.0.0.1:{port}/v1/realtime',allowed_origins=('http://localhost:18781',), ui_mode=ui_mode)
                     if route=='s1_a':
                         settings.update(mario_request_limit=3,mario_grant_id='synthetic-loopback-only',
                             planner_binding_file=str(root/'unused.json'),mario_ledger_file=str(root/'ledger.json'),artifact_root=str(root))
@@ -271,6 +273,9 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                                     async for raw in browser:
                                         ev=json.loads(raw)
                                         self.assertNotEqual(ev['type'],'error',ev)
+                                        if ev['type'] in ('session.created','session.updated'):
+                                            self.assertEqual(ev['session']['ui_mode'],ui_mode)
+                                            self.assertIs(ev['session']['ui_asr_enabled'],ui_mode=='debug')
                                         if ev['type']=='response.done': break
                     finally:
                         if app.diagnostics is not None: await app.diagnostics.close()
@@ -298,6 +303,12 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sessions[0].snapshot()['current_script'],'Script_4')
         self.assertEqual(sessions[0].snapshot()['revision'],2)
         self.assertEqual(sum(e['type']=='response.create' for e in native_inputs),1 if route=='s1_a' else 2)
+
+    async def test_release_route_b_preserves_tools_results_and_diagnostics(self):
+        await self.exercise('s1_b',diagnostics=True,ui_mode='release')
+
+    async def test_release_route_a_preserves_tools_results_and_diagnostics(self):
+        await self.exercise('s1_a',diagnostics=True,ui_mode='release')
 
     async def test_actual_route_b_through_real_loopback_relay(self):
         await self.exercise('s1_b')
@@ -460,6 +471,125 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
     async def settle(self):
         async with asyncio.timeout(2): await self.settled.wait()
 
+    async def test_script_guard_wire_recovery_then_real_switch_and_skill(self):
+        before = self.route.snapshot()
+        policy, tools = self.route.instructions, self.route.tools
+        await self.proposal('bad_skill', 'mario_skill', {'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
+        await self.wait_sent(2)
+        rejected = json.loads(self.upstream.sent[0]['item']['output'])
+        self.assertEqual(rejected, {'schema':'sophon.s1.result.v1', 'status':'rejected',
+            'error':'unauthorized_skill', 'recovery':{'current_script':'Script_1','required_script':'Script_4',
+                'next_action':{'name':'switch_script','arguments':{'target_script':'Script_4'}}}})
+        self.assertEqual(self.route.snapshot(), before)
+        immediate = [r for r in await self.records() if r['event']=='session_failure']
+        self.assertEqual([r['failure_category'] for r in immediate], ['script_guard_rejected'])
+        await self.receipt(); await self.settle(); self.settled.clear()
+        next_action = rejected['recovery']['next_action']
+        await self.proposal('switch', next_action['name'], next_action['arguments'])
+        await self.wait_sent(4); await self.receipt(); await self.settle(); self.settled.clear()
+        await self.proposal('skill','mario_skill',{'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}})
+        await self.wait_sent(6); await self.receipt(); await self.settle()
+        self.assertEqual(self.route.snapshot()['skills'], 1)
+        self.assertEqual(self.route.snapshot()['operations'], 2)
+        self.assertEqual(self.route.instructions, policy); self.assertEqual(self.route.tools, tools)
+        self.assertEqual([e['type'] for e in self.upstream.sent], ['conversation.item.create','response.create']*3)
+        records = await self.finish()
+        self.assertEqual(records[-1]['failure_category'], 'script_guard_rejected')
+        self.assertFalse(records[-1]['diagnostics_complete'])
+
+    async def test_gateway_readiness_failure_is_immediate_and_redacted(self):
+        for code in ('asr_readiness_timeout','input_endpoint_timeout'):
+            await self.s.on_upstream({'type':'error','error':{'code':code,'message':'PRIVATE transcript url'}})
+        records = await self.records()
+        self.assertEqual([r['failure_category'] for r in records if r['event']=='session_failure'], ['asr_readiness_timeout'])
+        self.assertNotIn('PRIVATE', self.path.read_text())
+        records = await self.finish()
+        self.assertEqual(records[-1]['failure_category'], 'asr_readiness_timeout')
+
+    async def test_normal_browser_eof_remains_complete(self):
+        self.worker.cancel(); await asyncio.gather(self.worker, return_exceptions=True)
+        self.browser.q.put_nowait(None)
+        await asyncio.wait_for(self.s.run(), 2)
+        records = await self.records()
+        self.assertTrue(records[-1]['diagnostics_complete'])
+        self.assertIsNone(records[-1]['failure_category'])
+
+    async def test_upstream_clean_eof_is_immediate_failure_not_normal_browser_stop(self):
+        self.worker.cancel(); await asyncio.gather(self.worker, return_exceptions=True)
+        self.upstream.q.put_nowait(None)
+        await asyncio.wait_for(self.s.run(), 2)
+        records = await self.records()
+        self.assertEqual([r['failure_category'] for r in records if r['event']=='session_failure'], ['upstream_closed'])
+        self.assertEqual(records[-1]['failure_category'], 'upstream_closed')
+        self.assertFalse(records[-1]['diagnostics_complete'])
+
+    async def test_session_deadline_has_specific_failure_category(self):
+        self.worker.cancel(); await asyncio.gather(self.worker, return_exceptions=True)
+        self.s.timeout_s = .02
+        with self.assertRaises(TimeoutError): await self.s.run()
+        records = await self.records()
+        self.assertEqual(records[-1]['failure_category'], 'session_timeout')
+
+    async def test_client_abnormal_receive_is_not_upstream_failure(self):
+        import websockets
+        async def broken():
+            raise websockets.ConnectionClosed(None, None)
+            yield
+        class BrokenPeer(Peer):
+            def __aiter__(self): return broken()
+        self.s.browser = BrokenPeer()
+        self.worker.cancel(); await asyncio.gather(self.worker, return_exceptions=True)
+        with self.assertRaises(websockets.ConnectionClosed): await self.s.run()
+        records = await self.records()
+        self.assertEqual(records[-1]['failure_category'], 'client_disconnected')
+        self.assertEqual(sum(r['event']=='session_failure' for r in records), 1)
+
+    async def test_upstream_abnormal_receive_preserves_error_and_upstream_owner(self):
+        import websockets
+        async def broken():
+            raise websockets.ConnectionClosed(None, None)
+            yield
+        class BrokenPeer(Peer):
+            def __aiter__(self): return broken()
+        self.s.upstream = BrokenPeer()
+        self.worker.cancel(); await asyncio.gather(self.worker, return_exceptions=True)
+        with self.assertRaises(websockets.ConnectionClosed): await self.s.run()
+        records = await self.records()
+        self.assertEqual(records[-1]['failure_category'], 'upstream_closed')
+        self.assertEqual(sum(r['event']=='session_failure' for r in records), 1)
+
+    async def test_browser_send_disconnect_is_not_mislabelled_upstream_eof(self):
+        import websockets
+        from unittest.mock import patch
+        with patch.object(self.browser, 'send', side_effect=websockets.ConnectionClosed(None, None)):
+            with self.assertRaises(websockets.ConnectionClosed):
+                await self.s.on_upstream({'type':'response.done'})
+        records = await self.finish()
+        self.assertEqual(records[-1]['failure_category'], 'client_disconnected')
+
+    async def test_upstream_send_disconnect_is_owned_by_upstream(self):
+        import websockets
+        from unittest.mock import patch
+        with patch.object(self.upstream, 'send', side_effect=websockets.ConnectionClosed(None, None)):
+            with self.assertRaises(websockets.ConnectionClosed): await self.s.update({})
+        records = await self.finish()
+        self.assertEqual(records[-1]['failure_category'], 'upstream_closed')
+        self.assertEqual(sum(r['event']=='session_failure' for r in records), 1)
+
+    async def test_unknown_upstream_error_maps_to_fixed_rejection_category(self):
+        self.browser.sent.clear()  # prior transcript forwarding is not error disclosure
+        await self.s.on_upstream({'type':'error', 'error':{'code':{'PRIVATE':'url'},'message':'PRIVATE'}})
+        records = await self.finish()
+        self.assertEqual(records[-1]['failure_category'], 'upstream_rejected')
+        self.assertNotIn('PRIVATE', self.path.read_text())
+        self.assertNotIn('PRIVATE', json.dumps(self.browser.sent))
+
+    async def test_endpoint_timeout_is_distinct_from_post_endpoint_readiness(self):
+        await self.s.on_upstream({'type':'error','error':{'code':'input_endpoint_timeout'}})
+        records = await self.finish()
+        self.assertEqual(records[0]['failure_category'], 'input_endpoint_timeout')
+        self.assertEqual(records[-1]['failure_category'], 'input_endpoint_timeout')
+
     async def test_missing_receipt_times_out_unsettled_no_repost(self):
         self.s.result_receipt_timeout_s=.02
         await self.proposal(); await self.wait_sent(2)
@@ -471,7 +601,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
         self.assertEqual([e['type'] for e in self.upstream.sent],['conversation.item.create','response.create'])
 
-    async def test_result_receipt_and_awaited_boundaries_exact_v2_privacy(self):
+    async def test_result_receipt_and_awaited_boundaries_exact_v3_privacy(self):
         config=asyncio.create_task(self.s.update({'audio':{}})); self.s.tasks.append(config)
         await self.wait_sent(1); self.assertEqual(await self.records(),[])
         await self.ack(); await config
@@ -500,12 +630,12 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         allowed={'schema','event','event_seq','ts_utc','mono_ms','clock_domain','clock_origin',
             'identity_scope','session_id','input_id','call_id','tool_name','operation_state','script_after',
             'result_status','skill_result','update_kind','turn_id','generation_id','delivery_id',
-            'speculative_release','trace_complete','context_delivery','context_revision'}
+            'speculative_release','trace_complete','context_delivery','context_revision','failure_category'}
         for record in records[:-1]: self.assertEqual(set(record),allowed)
         self.assertEqual(set(records[-1]),allowed|{'diagnostics_complete','diagnostics_dropped',
             'diagnostics_errors','diagnostics_error_codes','unsettled_calls'})
         for record in records:
-            self.assertEqual(record['schema'],'sophon.s1.application-observation.v2')
+            self.assertEqual(record['schema'],'sophon.s1.application-observation.v3')
             if record['event'] in ('session_configuration_completed','application_session_closed','tool_call_proposed'):
                 self.assertIsNone(record['context_delivery']); self.assertIsNone(record['context_revision'])
             else:
@@ -702,6 +832,8 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError): await running
         records=await self.records()
         self.assertFalse(records[-1]['diagnostics_complete'])
+        self.assertEqual(records[-1]['failure_category'], 'cancelled')
+        self.assertEqual(sum(r['event']=='session_failure' for r in records),1)
         self.assertEqual(sum(r['event']=='application_session_closed' for r in records),1)
         self.assertTrue(all(t.done() for t in self.s.tasks)); self.assertTrue(self.upstream.closed)
         self.assertEqual(self.s.pending_results,{})
@@ -775,6 +907,79 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DiagnosticServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_exhausted_reservation_keeps_closed_budget_category_without_post(self):
+        from live.sophon_live.s1_application import _BudgetedPlanner
+        from live.sophon_live.s1_core import S1Error
+        class Allowance:
+            remaining=1
+            async def reserve(self): raise ApplicationError('mario-interactive-allowance-exhausted')
+        class Client:
+            opened=False
+            async def open(self): self.opened=True
+            async def complete(self, *args): raise AssertionError('exhausted allowance cannot POST')
+        client=Client(); planner=_BudgetedPlanner(client, Allowance())
+        with self.assertRaises(S1Error) as caught: await planner('SYNTHETIC')
+        self.assertEqual(caught.exception.code, 'planner_budget')
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertTrue(client.opened); self.assertEqual(planner.used, 0)
+        self.assertEqual(S1ApplicationSession.result_failure(caught.exception.code).value, 'allowance_exhausted')
+
+    async def test_admission_denials_have_fixed_metadata_without_observer_quota(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from live.sophon_live import s1_application as module
+        from live.sophon_live.s1_diagnostics import ApplicationDiagnostics
+        class Connection:
+            def respond(self, status, message):
+                return SimpleNamespace(status_code=status, body=message, headers={})
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); path=root/'evidence.jsonl'
+            app=ApplicationServer(ApplicationConfig(upstream_url='ws://127.0.0.1:8780/v1/realtime',
+                allowed_origins=('http://localhost:18781',)), session_factory=lambda *a:None)
+            app.diagnostics=await ApplicationDiagnostics.open(str(root),str(path))
+            try:
+                with patch.object(module, 'API_KEYS', set()):
+                    for route in ('s1_a','s1_b'):
+                        if route=='s1_b': app.accepted_sessions=app.config.session_limit
+                        request=SimpleNamespace(path='/v1/realtime?route='+route, headers={'Upgrade':'websocket'})
+                        response=app.process_request(Connection(), request)
+                        self.assertEqual(response.status_code, 403)
+                        self.assertEqual(response.headers['X-Sophon-Failure-Category'], 'allowance_exhausted')
+                self.assertEqual(app.diagnostics.sessions, 0)
+                self.assertEqual(path.read_bytes(), b'')
+            finally: await app.diagnostics.close()
+
+    async def test_upstream_handshake_denial_never_fabricates_session_or_consumes_observer(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from websockets.datastructures import Headers
+        from websockets.exceptions import InvalidStatus
+        from websockets.http11 import Response
+        from live.sophon_live import s1_application as module
+        from live.sophon_live.s1_diagnostics import ApplicationDiagnostics
+        class Denied:
+            async def __aenter__(self):
+                raise InvalidStatus(Response(403, 'Forbidden', Headers(), b'PRIVATE upstream denial'))
+            async def __aexit__(self, *args): pass
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); path=root/'evidence.jsonl'
+            app=ApplicationServer(ApplicationConfig(upstream_url='ws://127.0.0.1:8780/v1/realtime',
+                allowed_origins=('http://localhost:18781',)))
+            app.diagnostics=await ApplicationDiagnostics.open(str(root),str(path))
+            browser=Peer(); browser.request=SimpleNamespace(path='/v1/realtime?route=s1_b', headers={})
+            try:
+                with patch.object(module.websockets, 'connect', return_value=Denied()):
+                    await app.handler(browser)
+                self.assertEqual(app.diagnostics.sessions, 0)
+                self.assertEqual(path.read_bytes(), b'')
+                self.assertEqual(browser.sent[-1]['error']['failure_category'], 'upstream_rejected')
+                self.assertNotIn('PRIVATE', json.dumps(browser.sent))
+                self.assertTrue(browser.closed)
+                self.assertEqual(app.active, 0)
+                self.assertEqual(app.accepted_sessions, 1)  # existing admission counter unchanged
+            finally: await app.diagnostics.close()
+
     async def test_denied_exclusive_open_precedes_ledger_or_listener_side_effects(self):
         from unittest.mock import patch
         from live.sophon_live import s1_application as module
@@ -809,3 +1014,175 @@ class DiagnosticServiceTests(unittest.IsolatedAsyncioTestCase):
                 app=ApplicationServer(cfg); await app.run()
                 self.assertTrue(app.diagnostics.task.done()); self.assertTrue(app.diagnostics.stream.closed)
                 self.assertEqual((root/'diagnostics.jsonl').read_bytes(),b'')
+
+
+class PresentationConfigTests(unittest.TestCase):
+    config = ConfigTests.config
+
+    def test_ui_mode_config_defaults_and_strict_rejection_before_ledger(self):
+        from unittest.mock import patch
+        from live.sophon_live import s1_application as module
+        self.assertEqual(self.config().ui_mode, 'debug')
+        for mode in ('debug', 'release'):
+            self.assertEqual(self.config(ui_mode=mode).ui_mode, mode)
+        for mode in (None, '', 'Release', 0, False, [], {}):
+            with self.subTest(mode=mode), patch.object(module, 'PlannerAllowance') as ledger:
+                with self.assertRaisesRegex(ApplicationError, '^ui-mode-rejected$'):
+                    ApplicationServer(self.config(ui_mode=mode))
+                ledger.assert_not_called()
+
+    def test_config_file_and_cli_mode_override(self):
+        from unittest.mock import patch
+        from live.sophon_live import s1_application as module
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory).resolve()/'application.json'
+            path.write_text(json.dumps(dict(upstream_url='ws://127.0.0.1:8780/v1/realtime',
+                allowed_origins=['http://localhost:18781'], ui_mode='release')))
+            self.assertEqual(ApplicationConfig.from_file(path).ui_mode, 'release')
+            for flags, expected in (([], 'release'), (['--mode', 'debug'], 'debug'), (['--mode', 'release'], 'release')):
+                with patch.object(module, 'ApplicationServer') as server:
+                    server.return_value.run.return_value = asyncio.sleep(0)
+                    module.main(['--config', str(path), *flags])
+                    self.assertEqual(server.call_args.args[0].ui_mode, expected)
+            import contextlib
+            import io
+            for value in ('', 'Release', 'invalid'):
+                with patch.object(module, 'ApplicationServer') as server, \
+                        contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                    module.main(['--config', str(path), '--mode', value])
+                self.assertEqual(error.exception.code, 2)
+                server.assert_not_called()
+
+
+class PresentationSessionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_default_override_copy_strip_and_mid_session_rejection(self):
+        for default, requested, expected in (('debug', {}, 'debug'), ('release', {}, 'release'),
+                ('release', {'ui_mode': 'debug'}, 'debug'), ('debug', {'ui_mode': 'release'}, 'release')):
+            browser, upstream, route = Peer(), Peer(), FakeRoute()
+            s = S1ApplicationSession(browser, upstream, 's1_b', lambda *a: route, ui_mode=default)
+            original = dict(type='session.created', session=dict(id='sess_mode', ui_mode='debug', ui_asr_enabled=True))
+            try:
+                await s.on_upstream(original)
+                self.assertEqual(original['session']['ui_mode'], 'debug')
+                self.assertEqual(browser.sent[-1]['session']['ui_mode'], default)
+                async def update(config):
+                    browser.q.put_nowait(dict(type='session.update', session=config)); browser.q.put_nowait(None)
+                    task = asyncio.create_task(s.from_browser()); s.tasks.append(task)
+                    async with asyncio.timeout(1):
+                        await upstream.changed.wait()
+                    upstream.changed.clear()
+                    ack = dict(type='session.updated', session=dict(id='sess_mode', ui_mode='debug', ui_asr_enabled=True))
+                    await s.on_upstream(ack)
+                    self.assertEqual(ack['session']['ui_mode'], 'debug')
+                    await asyncio.wait_for(task, 1)
+                await update(dict(audio={'input': {'transcription': {'enabled': True}}},
+                    ui_asr_enabled=False, **requested))
+                public = browser.sent[-1]['session']
+                self.assertEqual(public['ui_mode'], expected)
+                self.assertIs(public['ui_asr_enabled'], expected == 'debug')
+                native = upstream.sent[-1]['session']
+                self.assertNotIn('ui_mode', native); self.assertNotIn('ui_asr_enabled', native)
+                self.assertEqual(native['audio']['input']['transcription'], {'enabled': True})
+                self.assertEqual(native['instructions'], route.instructions)
+                self.assertEqual(native['tools'], route.tools)
+                await update({'ui_mode': expected})
+                count = len(upstream.sent)
+                for value in ('release' if expected == 'debug' else 'debug', None, '', False):
+                    browser.q.put_nowait(dict(type='session.update', session={'ui_mode': value, 'audio': {}}))
+                    with self.assertRaises(ApplicationError): await s.from_browser()
+                    self.assertEqual(len(upstream.sent), count)
+                    self.assertEqual(s.ui_mode, expected)
+                self.assertEqual(public['ui_mode'], expected)
+            finally: await asyncio.wait_for(s.close(), 2)
+
+    async def test_invalid_initial_mode_precedes_readiness_wait_or_native_update(self):
+        browser, upstream = Peer(), Peer()
+        s = S1ApplicationSession(browser, upstream, 's1_b', lambda *a: self.fail('unexpected session creation'))
+        try:
+            for mode in (None, '', 'Release', 0, False, [], {}):
+                browser.q.put_nowait(dict(type='session.update', session={'ui_mode': mode, 'audio': {}}))
+                with self.assertRaisesRegex(ApplicationError, '^ui-mode-rejected$'):
+                    await asyncio.wait_for(s.from_browser(), .5)
+                self.assertEqual(upstream.sent, [])
+                self.assertFalse(s.ready.is_set())
+        finally: await s.close()
+
+
+class ReleaseSessionTests(SessionTests):
+    ui_mode = 'release'
+
+
+class PresentationLiveProxyTests(unittest.IsolatedAsyncioTestCase):
+    def application(self, default):
+        return ApplicationServer(ApplicationConfig(upstream_url='ws://127.0.0.1:8780/v1/realtime',
+            allowed_origins=('http://localhost:18781',), ui_mode=default))
+
+    async def test_initial_start_injects_default_or_preserves_explicit_valid_choice(self):
+        for default, supplied, expected in (('debug', {}, 'debug'), ('release', {}, 'release'),
+                ('release', {'ui_mode': 'debug'}, 'debug'), ('debug', {'ui_mode': 'release'}, 'release')):
+            app = self.application(default)
+            browser, upstream = Peer(), Peer()
+            config = dict(audio={'format': {'type': 'audio/pcm', 'rate': 24000}},
+                query_evidence='query_evidence_v1', **supplied)
+            browser.q.put_nowait(dict(type='session.start', session=config))
+            browser.q.put_nowait(dict(type='session.input_audio.append', audio='ACAAIA=='))
+            browser.q.put_nowait(None)
+            await app._from_live_browser(browser, upstream)
+            native = upstream.sent[0]['session']
+            self.assertEqual(native['ui_mode'], expected)
+            self.assertEqual({k:v for k,v in native.items() if k != 'ui_mode'},
+                             {k:v for k,v in config.items() if k != 'ui_mode'})
+            self.assertEqual(upstream.sent[1], dict(type='session.input_audio.append', audio='ACAAIA=='))
+            self.assertEqual(app.config.ui_mode, default)
+
+    async def test_invalid_initial_and_conflicting_repeat_have_no_forward_effect(self):
+        app = self.application('release')
+        for value in (None, '', 'Release', 0, False, [], {}):
+            browser, upstream = Peer(), Peer()
+            browser.q.put_nowait(dict(type='session.start', session={'ui_mode': value}))
+            with self.assertRaisesRegex(ApplicationError, '^ui-mode-rejected$'):
+                await app._from_live_browser(browser, upstream)
+            self.assertEqual(upstream.sent, [])
+        browser, upstream = Peer(), Peer()
+        for kind in ('session.start','session.update'):
+            browser.q.put_nowait(dict(type=kind, session={'ui_mode': 'debug'}))
+        browser.q.put_nowait(dict(type='session.start', session={'ui_mode': 'release'}))
+        with self.assertRaisesRegex(ApplicationError, '^ui-mode-change-rejected$'):
+            await app._from_live_browser(browser, upstream)
+        self.assertEqual(len(upstream.sent), 2)
+        self.assertTrue(all(e['session']['ui_mode'] == 'debug' for e in upstream.sent))
+
+    async def test_actual_s2_loopback_injects_and_passes_gateway_ack_and_asr_unchanged(self):
+        import websockets
+        from unittest.mock import patch
+        from live.sophon_live import s1_application as module
+        for override in (None, 'debug'):
+            received = []; sent = []
+            async def native(ws):
+                start = json.loads(await ws.recv()); received.append(start)
+                mode = start['session']['ui_mode']
+                events = [dict(type='session.started', session=dict(id='sess_s2_mode',
+                    ui_mode=mode, ui_asr_enabled=mode == 'debug', query_evidence='query_evidence_v1')),
+                    dict(type='session.input_transcript.delta', delta='SYNTHETIC original query',
+                         query_evidence={'fixture': 'unchanged-evidence'})]
+                for event in events:
+                    sent.append(event); await ws.send(json.dumps(event))
+                await ws.wait_closed()
+            app = self.application('release')
+            with patch.object(module, 'API_KEYS', set()):
+                async with websockets.serve(native, '127.0.0.1', 0) as endpoint:
+                    port = endpoint.sockets[0].getsockname()[1]
+                    from dataclasses import replace
+                    app.config = replace(app.config, upstream_url=f'ws://127.0.0.1:{port}/v1/realtime')
+                    async with websockets.serve(app.handler, '127.0.0.1', 0, process_request=app.process_request) as relay:
+                        relay_port = relay.sockets[0].getsockname()[1]
+                        async with websockets.connect(f'ws://127.0.0.1:{relay_port}/v1/live/sessions',
+                                origin='http://localhost:18781', proxy=None) as browser:
+                            session = {'query_evidence': 'query_evidence_v1'}
+                            if override is not None: session['ui_mode'] = override
+                            await browser.send(json.dumps(dict(type='session.start', session=session)))
+                            async with asyncio.timeout(3):
+                                actual = [json.loads(await browser.recv()) for _ in range(2)]
+                            self.assertEqual(actual, sent)
+            self.assertEqual(received[0]['session']['ui_mode'], override or 'release')
+            self.assertEqual(app.active, 0)

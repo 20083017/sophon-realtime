@@ -30,7 +30,8 @@ def event(sequence, kind, **data):
 
 def ready(sequence):
     event(sequence, 'session.created', session={'id':'sess_fixture'})
-    event(sequence, 'session.updated', session={'id':'sess_fixture'})
+    mode = getattr(getattr(sequence, 'inputs', None), 'ui_mode', 'debug')
+    event(sequence, 'session.updated', session={'id':'sess_fixture', 'ui_mode':mode, 'ui_asr_enabled':mode=='debug'})
 
 
 def input_event(sequence, turn):
@@ -142,6 +143,88 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
         self.assertTrue((self.output/'conversation.md').is_file())
 
+    def test_valid_empty_and_tool_speech_interims_do_not_replace_final_reply(self):
+        sequence = scenario.Sequence(True)
+        ready(sequence)
+        audios = scenario.load_scenario(tool.ROOT)
+        sequence.begin(audios[0]); input_event(sequence, 1)
+        self.assertTrue(sequence.drained(reply(sequence, 1)))
+        sequence.begin(audios[1]); input_event(sequence, 2)
+        def audio(rid, value):
+            event(sequence, 'response.output_audio.delta', response_id=rid,
+                  item_id='item_' + rid, delta='AQACAA==')
+            event(sequence, 'response.output_audio_transcript.done', response_id=rid, transcript=value)
+        audio('resp_empty', '')
+        event(sequence, 'response.done', response={'id':'resp_empty','status':'completed'})
+        self.assertFalse(sequence.drained(dict(has_session=True)))
+        event(sequence, 'response.function_call_arguments.done', call_id='call_tool0',
+              response_id='resp_tool0', name='switch_script',
+              arguments=json.dumps({'target_script':'Script_4'}))
+        event(sequence, 'response.done', response={'id':'resp_tool0','status':'completed'})
+        audio('resp_wait', '请稍等。')
+        event(sequence, 'response.done', response={'id':'resp_wait','status':'completed'})
+        self.assertFalse(sequence.drained(dict(has_session=True)))
+        event(sequence, 'response.output_audio.delta', response_id='resp_tool_speech',
+              item_id='item_tool_speech', delta='AQACAA==')
+        event(sequence, 'response.function_call_arguments.done', call_id='call_tool1',
+              response_id='resp_tool_speech', name='mario_skill',
+              arguments=json.dumps({'skill':'vehicle_query','params':{'vehicle_id':'DEMO_CAR'}}))
+        event(sequence, 'response.output_audio_transcript.done', response_id='resp_tool_speech', transcript='正在查询。')
+        event(sequence, 'response.done', response={'id':'resp_tool_speech','status':'completed'})
+        self.assertFalse(sequence.drained(dict(has_session=True)))
+        self.assertTrue(sequence.drained(reply(sequence, 2)))
+        sequence.begin(audios[2]); input_event(sequence, 3)
+        self.assertTrue(sequence.drained(reply(sequence, 3)))
+        self.write_evidence(sequence)
+        self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 0)
+        self.assertEqual(len([r for r in sequence.records if r['event']=='assistant_transcript' and r['scenario_turn']==2]), 3)
+
+    def test_conversation_reply_can_precede_auxiliary_asr_but_drain_waits(self):
+        sequence = scenario.Sequence(True)
+        ready(sequence)
+        for turn, audio in enumerate(scenario.load_scenario(tool.ROOT), 1):
+            sequence.begin(audio)
+            if turn == 2:
+                input_event(sequence, turn); proposals(sequence)
+            snapshot = reply(sequence, turn)
+            if turn != 2:
+                self.assertFalse(sequence.drained(snapshot))
+                input_event(sequence, turn)
+            self.assertTrue(sequence.drained(snapshot))
+        self.write_evidence(sequence)
+        self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 0)
+
+    def test_asr_must_follow_input_precede_drain_and_ground_tool_proposals(self):
+        sequence = self.complete_sequence()
+        self.write_evidence(sequence)
+        original = deepcopy(sequence.records)
+        for turn, other in ((1, 'input_sent'), (1, 'reply_render_drained'), (2, 'tool_proposal')):
+            with self.subTest(turn=turn, boundary=other):
+                rows = deepcopy(original)
+                a = next(i for i, r in enumerate(rows) if r['scenario_turn']==turn and r['event']=='input_transcription')
+                b = next(i for i, r in enumerate(rows) if r['scenario_turn']==turn and r['event']==other)
+                rows[a], rows[b] = rows[b], rows[a]
+                for n, row in enumerate(rows):
+                    row['seq'] = n + 1
+                    row['mono_ms'] = original[n]['mono_ms']
+                (self.output/'sequence.jsonl').write_text(''.join(json.dumps(r)+chr(10) for r in rows), encoding='utf-8')
+                self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 5)
+
+    def test_multiple_post_tool_final_candidates_still_fail(self):
+        sequence = scenario.Sequence()
+        ready(sequence)
+        audios = scenario.load_scenario(tool.ROOT)
+        sequence.begin(audios[0]); input_event(sequence, 1)
+        self.assertTrue(sequence.drained(reply(sequence, 1)))
+        sequence.begin(audios[1]); input_event(sequence, 2); proposals(sequence)
+        snapshot = reply(sequence, 2)
+        event(sequence, 'response.output_audio.delta', response_id='resp_extra', item_id='item_extra', delta='AQACAA==')
+        event(sequence, 'response.output_audio_transcript.done', response_id='resp_extra', transcript='额外回复。')
+        event(sequence, 'response.done', response={'id':'resp_extra','status':'completed'})
+        with self.assertRaises(tool.SmokeError) as caught:
+            sequence.drained(snapshot)
+        self.assertEqual(caught.exception.code, 'scenario_multiple_final_replies')
+
     def test_tool_only_done_never_advances_and_source_gate(self):
         sequence=scenario.Sequence()
         with self.assertRaises(tool.SmokeError):sequence.begin(tool.load_fixture())
@@ -194,6 +277,35 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
         self.app.unlink()
         self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+
+    def test_v3_failure_field_is_required_and_legacy_versions_stay_strict(self):
+        sequence = self.complete_sequence()
+        baseline_rows = self.write_evidence(sequence)
+        rows = deepcopy(baseline_rows)
+        for row in rows:
+            row.update(schema='sophon.s1.application-observation.v3', failure_category=None)
+        self.save_rows(rows)
+        self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 0)
+        for mode in ('missing', 'known_failure', 'unknown_failure', 'mixed', 'v2_extra_field'):
+            with self.subTest(mode=mode):
+                bad = deepcopy(rows)
+                if mode == 'missing': bad[0].pop('failure_category')
+                elif mode == 'known_failure': bad[-1]['failure_category'] = 'upstream_closed'
+                elif mode == 'unknown_failure': bad[-1]['failure_category'] = 'private-untrusted-detail'
+                elif mode == 'mixed': bad[0]['schema'] = scenario.APPLICATION_SCHEMA
+                else:
+                    for row in bad: row['schema'] = scenario.APPLICATION_SCHEMA
+                self.save_rows(bad)
+                self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 5)
+        self.save_rows(baseline_rows)
+        self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 0)
+
+    def test_dev_allowance_override_cannot_qualify_reserved_live_recording(self):
+        self.write_evidence(self.complete_sequence())
+        summary = json.loads((self.output / 'summary.json').read_text())
+        summary['dev_ignore_session_allowance'] = True
+        (self.output / 'summary.json').write_text(json.dumps(summary), encoding='utf-8')
+        self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 5)
 
     def test_v2_result_receipt_partial_order_and_revision_boundaries(self):
         rows=self.write_evidence(self.complete_sequence())
@@ -310,6 +422,26 @@ class ScenarioTests(unittest.TestCase):
         self.save_rows(rows)
         self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
 
+    def test_release_presentation_keeps_strict_wire_asr_and_mode_evidence(self):
+        sequence = self.complete_sequence()
+        self.write_evidence(sequence)
+        path = self.output/'summary.json'
+        summary = json.loads(path.read_text())
+        summary.update(ui_mode='release', ui_mode_verified=True,
+            ui_presentation=dict(ui_mode='release',ui_asr_enabled=False,ui_mode_acknowledged=True,input_caption_count=0,asr_status_hidden=True),
+            observations=dict(ui_mode='release',ui_asr_enabled=False))
+        path.write_text(json.dumps(summary),encoding='utf-8')
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],0)
+        for key, value in (('ui_mode','debug'),('ui_mode_verified',False),('ui_presentation',None)):
+            wrong = dict(summary, **{key:value})
+            path.write_text(json.dumps(wrong),encoding='utf-8')
+            self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+        path.write_text(json.dumps(summary),encoding='utf-8')
+        rows = [r for r in sequence.records if r['event']!='input_transcription']
+        for n,row in enumerate(rows,1):row['seq']=n
+        (self.output/'sequence.jsonl').write_text(''.join(json.dumps(r)+chr(10) for r in rows),encoding='utf-8')
+        self.assertEqual(scenario.verify_recording(self.output,self.app)[1],5)
+
     def test_collected_sequence_corruption_never_verifies(self):
         sequence=self.complete_sequence();self.write_evidence(sequence)
         original=deepcopy(sequence.records)
@@ -396,6 +528,13 @@ class ScenarioTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('S1_BROWSER_OFFLINE_CHROME')=='1','isolated installed Chrome opt-in')
     def test_actual_chrome_three_turns_page_video_audio_and_sequence(self):
+        self.assert_actual_chrome_three_turns('debug')
+
+    @unittest.skipUnless(os.environ.get('S1_BROWSER_OFFLINE_CHROME') == '1', 'optional isolated Chrome fixture')
+    def test_actual_chrome_release_three_turns_no_input_captions(self):
+        self.assert_actual_chrome_three_turns('release')
+
+    def assert_actual_chrome_three_turns(self, ui_mode):
         audios=scenario.load_scenario(tool.ROOT)
         state=dict(sockets=0,turns=[],samples=[],errors=[])
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -403,8 +542,8 @@ class ScenarioTests(unittest.TestCase):
             def do_GET(self):
                 if self.path=='/v1/realtime?route=s1_b':return self.websocket()
                 if self.path=='/s1-capabilities':body=json.dumps(cap()).encode();mime='application/json'
-                elif self.path in tool.ASSETS:
-                    body=(tool.ROOT/'sophon_live/static'/tool.ASSETS[self.path]).read_bytes()
+                elif tool.asset_name(self.path):
+                    body=(tool.ROOT/'sophon_live/static'/tool.asset_name(self.path)).read_bytes()
                     mime='text/html' if self.path.startswith('/index') else 'text/javascript'
                 else:self.send_response(404);self.end_headers();return
                 self.send_response(200);self.send_header('Content-Type',mime)
@@ -450,8 +589,8 @@ class ScenarioTests(unittest.TestCase):
                         mask=self.rfile.read(4);raw=self.rfile.read(size)
                         ev=json.loads(bytes(v^mask[i%4] for i,v in enumerate(raw)))
                         if ev['type']=='session.update':
-                            self.send_event(dict(type='session.created',session={'id':'sess_fixture'}))
-                            self.send_event(dict(type='session.updated',session={'id':'sess_fixture'}))
+                            self.send_event(dict(type='session.created',session={'id':'sess_fixture','ui_mode':'release' if ui_mode=='debug' else 'debug','ui_asr_enabled':ui_mode!='debug'}))
+                            self.send_event(dict(type='session.updated',session={'id':'sess_fixture','ui_mode':ev['session']['ui_mode'],'ui_asr_enabled':ev['session']['ui_mode']=='debug'}))
                         elif ev['type']=='input_audio_buffer.append' and turn<=3:
                             samples,active,_=tool.pcm_summary(ev['audio'])
                             if active>8 and not started:
@@ -471,7 +610,7 @@ class ScenarioTests(unittest.TestCase):
         self.raw=readiness(self.origin);self.save_receipt()
         try:
             inputs=tool.load_inputs(self.args('--execute','--scenario',scenario.SCENARIO,
-                '--record-sequence','--record-video','--observe-s','35','--timeout-s','60'))
+                '--record-sequence','--record-video','--observe-s','35','--timeout-s','60','--ui-mode',ui_mode))
             owner=self
             class ProbeBrowser(tool.Browser):
                 def prepare(self):
@@ -518,6 +657,9 @@ class ScenarioTests(unittest.TestCase):
             self.assertTrue(result['cleanup']['media_closed'])
             self.assertTrue(result['human_reserve_available_after'])
             self.assertEqual((self.output/'session.webm').read_bytes()[:4],b'\x1aE\xdf\xa3')
+            self.assertTrue(result['ui_mode_verified'])
+            self.assertEqual(result['ui_mode'], ui_mode)
+            self.assertEqual(result['ui_presentation']['input_caption_count'], 0 if ui_mode=='release' else 3)
             rows=scenario.read_jsonl(self.output/'sequence.jsonl',scenario.SEQUENCE_SCHEMA,'seq')
             self.assertEqual([r['fixture_text'] for r in rows if r['event']=='input_sent'],list(scenario.TEXTS))
             self.assertEqual([r['scenario_turn'] for r in rows if r['event']=='reply_render_drained'],[1,2,3])
@@ -551,7 +693,10 @@ class ScenarioTransport:
         ready(self)
     def snapshot(self):
         return dict(self.local,socket_attempts=1,running=True,context_running=True,
-                    mic_live=True,source_active=False)
+                    mic_live=True,source_active=False,ui_mode=self.inputs.ui_mode,
+                    ui_asr_enabled=self.inputs.ui_mode=='debug',ui_mode_acknowledged=True,
+                    input_caption_count=(self.observations.sequence.turn if self.inputs.ui_mode=='debug' else 0),
+                    asr_status_hidden=self.inputs.ui_mode=='release')
     def play(self,audio):
         turn=self.observations.sequence.turn
         self.frame('sent',dict(type='input_audio_buffer.append',audio='fixture_not_persisted'))

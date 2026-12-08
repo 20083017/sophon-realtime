@@ -31,6 +31,17 @@ Children run only assigned checks, without delegation or canonical-record edits.
 Inspect imports/fixtures first. No source edits, ASR/model loading, live endpoint
 probing, native WebSocket, service operation or Mario model call is authorized.
 
+## UI presentation selection
+
+Ordinary tests explicitly use `debug` presentation, not an inherited server
+release default; manual test links use `?route=s1_b&mode=debug` and recorder
+commands use `--ui-mode debug`. Deliberate isolated Chrome `release` cases must
+explicitly select release and prove INPUT-ASR DOM/history suppression while
+keeping assistant text/audio, interruption and genuine wire-ASR evidence.
+These are controlled fixtures, not a live release/demo window. UI mode is
+separate from this skill's focused/browser/all selection and does not change
+allowances, claims, the development override or source/socket guards.
+
 ## Existing checks
 
 Run from the repository root. Resolve the exact product executable from the
@@ -41,7 +52,7 @@ keep the external Linux venv read-only. Missing prerequisites are reported, not
 silently installed. Bound each subprocess and preserve its real exit status.
 
 ```text
-<product-python> -B -m unittest live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_vad_segmentation live.tests.test_realtime_terminal_status -v
+<product-python> -B -m unittest live.tests.test_ui_mode live.tests.test_s1_core live.tests.test_s1_routes live.tests.test_s1_application live.tests.test_s1_diagnostics live.tests.test_s1_adapter_acceptance live.tests.test_realtime_query_readiness live.tests.test_realtime_vad_segmentation live.tests.test_realtime_terminal_status -v
 ```
 
 Shared route/application tests include mocked A/B boundaries, not planner-model
@@ -73,8 +84,12 @@ history/pause cases, without constructing ASR or a model.
 For the browser CLI use registered `windows-control`, separately:
 
 ```text
-py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_browser_scenario -v
+py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_browser_scenario live.tests.test_live_startup_mode -v
 ```
+
+The startup-mode suite copies the launcher into owned temporary storage and
+mocks health/stop/spawn utilities; it never launches a gateway. Route its temp
+files/logs outside the checkout; Bash is required for those cases.
 
 Set `S1_BROWSER_OFFLINE_CHROME=1` only in this subprocess's environment for
 `browser`/`all`; remove an inherited value for `focused`. Reuse

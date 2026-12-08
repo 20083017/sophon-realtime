@@ -183,6 +183,13 @@ class ScriptCore:
         spec = DEFAULT_SCRIPTS[self._context.current_script]
         return {**self.snapshot(), 'script': asdict(spec)}
 
+    def rejection_recovery(self, code: str) -> dict | None:
+        """Detached guidance from closed state only; never applies an action."""
+        if code != 'unauthorized_skill' or self._context.current_script != 'Script_1':
+            return None
+        return {'current_script': self._context.current_script, 'required_script': 'Script_4',
+                'next_action': {'name': 'switch_script', 'arguments': {'target_script': 'Script_4'}}}
+
     def validate_action(self, name: str, args: dict) -> Action:
         if type(args) is not dict:
             raise S1Error('invalid_arguments')

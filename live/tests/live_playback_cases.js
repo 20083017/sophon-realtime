@@ -582,5 +582,43 @@ await section('s1', async () => {
   }
 });
 
+
+await section('ui_mode', async () => {
+  const selector = document.querySelector('#route'), originalFetch = window.fetch;
+  try {
+    window.fetch = async () => ({ok:true,json:async()=>({routes:{s1_b:true,s1_a:false}})});
+    for (const route of ['s1_b','s2']) for (const mode of ['debug','release']) {
+      await end(); selector.value=route; selector.onchange?.();
+      await start(); const s=__sockets.at(-1); s.open();
+      const session={id:'sess_mode_'+route+'_'+mode,ui_mode:mode,ui_asr_enabled:mode==='debug'};
+      if(route!=='s2')s.receive({type:'session.created',session});
+      s.receive({type:route==='s2'?'session.started':'session.updated',session});
+      const l=current;
+      check(l.uiMode===mode && l.uiAsrEnabled===(mode==='debug'),route+' effective '+mode+' is acknowledged');
+      const before={chat:$('#chat').innerHTML,transcript:$('#s1-transcript').textContent,cnt:$('#cnt').textContent,log:$('#log').innerHTML};
+      let mutations=0;
+      const observer=new MutationObserver(list=>{mutations+=list.length;});
+      for(const id of ['#chat','#s1-transcript','#cnt','#log'])observer.observe($(id),{childList:true,subtree:true,characterData:true});
+      for(let i=0;i<12;i++)s.receive(route==='s2'
+        ?{type:'session.input_transcript.delta',delta:'mode input'}
+        :{type:'conversation.item.input_audio_transcription.completed',item_id:'item_mode_'+i,transcript:'mode input'});
+      await microtasks();observer.disconnect();
+      if(mode==='release') {
+        check(mutations===0,route+' release ASR causes zero caption/count/log mutations');
+        check($('#chat').innerHTML===before.chat && $('#s1-transcript').textContent===before.transcript && $('#cnt').textContent===before.cnt && $('#log').innerHTML===before.log,route+' release ignores ASR presentation');
+        check(!l.userItems && !$('#chat .user'),route+' release retains no ASR dedupe/caption history');
+      } else check(mutations>0 && !!$('#chat .user'),route+' debug retains ASR rendering');
+      s.receive(route==='s2'?{type:'session.output_transcript.delta',delta:'assistant visible'}:{type:'response.output_text.delta',response_id:'resp_mode',delta:'assistant visible'});
+      check($('#chat').textContent.includes('assistant visible'),route+' '+mode+' preserves assistant text');
+      await end();
+    }
+    check(readUiMode('?route=s1_b')===null && readUiMode('?mode=debug')==='debug' && readUiMode('?mode=release')==='release','URL mode parser supports omission and both overrides');
+    for(const query of ['?mode=','?mode=other','?mode=release&mode=debug']) {
+      let rejected=false;try{readUiMode(query);}catch(_){rejected=true;}
+      check(rejected,'invalid/duplicate URL modes reject');
+    }
+  } finally {await end();window.fetch=originalFetch;selector.value='s2';selector.onchange?.();}
+});
+
 return results;
 })()

@@ -40,6 +40,7 @@ small code{background:#0d1117;padding:1px 4px;border-radius:4px}
 <header>
   <h1>Sophon Live 测试台</h1><span class="tag">OpenAI GPT-Live 协议兼容</span>
   <span id="st"><span class="dot"></span>未连接</span>
+  <span id="ui-mode" class="hint">debug · 显示输入转写</span>
   <span class="ep">接口：<code id="epurl"></code></span>
 </header>
 <div class="row"><button id="audioStop">Stop output</button><button id="audioDiscard">Discard output</button><button id="replay">Replay closed delivery</button><span id="evidence">Playback capability not negotiated</span></div>
@@ -124,8 +125,40 @@ const browserClockOrigin = 'page_' + crypto.randomUUID();
 let ws = null, ctx = null, stream = null, node = null, src = null, running = false;
 let current = null;
 const live = l => current === l && !l.closed;
+
+const inputAsrEvents = new Set(['conversation.item.input_audio_transcription.completed',
+  'conversation.item.input_audio_transcription.failed','conversation.item.input_audio_transcription.delta',
+  'session.input_transcript.delta','session.input_transcript.completed']);
+function readUiMode(search) {
+  const values = new URLSearchParams(search).getAll('mode');
+  if (!values.length) return null;
+  if (values.length !== 1 || !['debug','release'].includes(values[0])) throw Error('Invalid UI mode');
+  return values[0];
+}
+function showUiMode(l) {
+  if (!live(l)) return;
+  $('#ui-mode').textContent = l.uiMode + (l.uiAsrEnabled ? ' · 显示输入转写' : ' · 输入转写显示已关闭（后端 ASR 保持启用）');
+  $('#s1-transcript').closest('li').hidden = !l.uiAsrEnabled;
+  if (!l.uiAsrEnabled) {
+    $('#s1-transcript').textContent = 'release · 输入转写显示已关闭';
+    for (const bubble of document.querySelectorAll('#chat .user')) bubble.remove();
+    curUser = null;
+  }
+}
+function acknowledgeUiMode(l, session, final) {
+  const mode = session?.ui_mode, enabled = session?.ui_asr_enabled;
+  if (mode === undefined && enabled === undefined) return; // Legacy peer: debug-compatible, not mode-attested.
+  if (!['debug','release'].includes(mode) || enabled !== (mode === 'debug')) throw Error('Invalid UI mode acknowledgement');
+  if (final && l.requestedUiMode && mode !== l.requestedUiMode) throw Error('UI mode override not acknowledged');
+  const effective = !final && l.requestedUiMode ? l.requestedUiMode : mode;
+  if (l.uiModeAcknowledged && effective !== l.uiMode) throw Error('UI mode changed during session');
+  l.uiMode = effective; l.uiAsrEnabled = effective === 'debug';
+  if (final) l.uiModeAcknowledged = true;
+  showUiMode(l);
+}
+
 function s1Step(l, key, text) {
-  if (!live(l) || l.route === 's2' || !Object.hasOwn(l.observations, key)) return;
+  if (!live(l) || l.route === 's2' || key === 'transcript' && !l.uiAsrEnabled || !Object.hasOwn(l.observations, key)) return;
   if (l.observations[key] === text) return;
   l.observations[key] = text;
   $("#s1-" + key).textContent = text;
@@ -196,10 +229,15 @@ function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s
 function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 
 async function start() {
+  let requestedUiMode;
+  try { requestedUiMode = readUiMode(location.search); }
+  catch (_) { setSt('启动失败：无效的 UI mode', 'err'); return; }
   const l = {ctx: new AudioContext(), route: $("#route").value, ws: null, stream: null, closed: false,
-    timers: new Set(), abort: new AbortController(), player: null};
-  current = l; ctx = l.ctx; $("#route").disabled = true;
+    timers: new Set(), abort: new AbortController(), player: null, requestedUiMode,
+    uiMode: requestedUiMode || 'debug', uiAsrEnabled: requestedUiMode !== 'release', uiModeAcknowledged: false};
+  current = l; ctx = l.ctx; curUser = curAsst = null; $("#route").disabled = true;
   if (l.route !== 's2') resetS1Observations(l);
+  showUiMode(l);
   try {
   if (l.route !== 's2') {
     if (!window.isSecureContext) throw Error('请使用 Windows localhost 或 HTTPS，不能直接打开 file:// 页面');
@@ -208,7 +246,17 @@ async function start() {
       const response = await fetch(new URL('s1-capabilities', location.href), {signal:l.abort.signal});
       if (!response.ok) throw Error('当前服务未启用 S1 脚本应用');
       const data = await response.json();
-      if (data.routes?.[l.route] !== true) throw Error(l.route + ' 当前未获准运行；未自动切换到其他路径');
+      // Explicit harness opt-in skips only the local exhausted-capacity check.
+      // The server still owns admission; no capability or session count is changed.
+      const devAllowanceOverride = window.__sophonDevSessionAllowanceOverride === true
+        && ['localhost', '127.0.0.1'].includes(location.hostname) && l.route === 's1_b'
+        && data.schema === 'sophon.s1-application.capabilities.v1'
+        && data.sessions_remaining === 0 && typeof data.routes?.s1_b === 'boolean'
+        && data.routes?.s1_a === false;
+      if (data.routes?.[l.route] !== true && !devAllowanceOverride)
+        throw Error(l.route + ' 当前未获准运行；未自动切换到其他路径');
+      if (devAllowanceOverride)
+        bubble('deleg', 'Development override: zero reported sessions; server admission remains authoritative.');
     } finally { clearTimeout(capTimer); }
   }
   const media = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
@@ -267,12 +315,12 @@ async function start() {
     if (!live(l)) return;
     setSt("连接中…");
     if (l.route !== 's2') {
-      send({type:'session.update',session:{output_modalities:['audio'],
+      send({type:'session.update',session:{...(l.requestedUiMode ? {ui_mode:l.requestedUiMode} : {}),output_modalities:['audio'],
         audio:{input:{format:{type:'audio/pcm',rate:16000},transcription:{enabled:true}},
           output:{format:{type:'audio/pcm',rate:24000}}}}},l);
       return;
     }
-    const session = {model: "gpt-live-1", playback_evidence: SophonPlayback.version,
+    const session = {...(l.requestedUiMode ? {ui_mode:l.requestedUiMode} : {}), model: "gpt-live-1", playback_evidence: SophonPlayback.version,
       audio: {format: {type: "audio/pcm", rate: 16000}, output: {voice: "marin"}}, store: false, instructions: $("#ins").value};
     if ($("#dlg").value === "client") session.delegation = {type: "client"};
     send({type: "session.start", session}, l);
@@ -287,8 +335,12 @@ async function start() {
 }
 function onEvent(ev, l = current) {
   if (!l || !live(l)) return;
-  if (!['session.playback.ack', 'session.playback.control_acknowledged'].includes(ev.type)) log("in", ev);
   const t = ev.type;
+  if (['session.created','session.updated','session.started'].includes(t))
+    acknowledgeUiMode(l, ev.session, t !== 'session.created');
+  // ASR remains on the wire for business/diagnostic consumers. No UI work in release.
+  if (!l.uiAsrEnabled && inputAsrEvents.has(t)) return;
+  if (!['session.playback.ack', 'session.playback.control_acknowledged'].includes(t)) log("in", ev);
   if (l.route !== 's2') {
     observeS1(l, ev);
     if (t === 'session.created') { l.s1.created(ev.session); return; }
@@ -317,7 +369,10 @@ function onEvent(ev, l = current) {
     running = true; l.player.started(ev.session);
     setSt("对话中 · " + ev.session.id.slice(0, 14), "on");
     if (l.player.negotiated) $("#evidence").textContent = 'Client render evidence only · not device playback or native history/KV';
-  } else if (t.startsWith('session.output_audio.') || ['session.playback.ack', 'session.playback.control_acknowledged'].includes(t)) l.player.event(ev);
+  } else if (t.startsWith('session.output_audio.') || ['session.playback.ack', 'session.playback.control_acknowledged'].includes(t)) {
+    if (!l.uiAsrEnabled && t === 'session.output_audio.started') curAsst = null;
+    l.player.event(ev);
+  }
   else if (t === "session.input_transcript.delta") {
     if (!curUser || curAsst) { curUser = bubble("user", ""); curAsst = null; }
     curUser.textContent += ev.delta; waitingReply = true;

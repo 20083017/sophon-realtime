@@ -28,6 +28,7 @@ from websockets.datastructures import Headers
 
 from .adapters import VllmOmniAdapter
 from .realtime import RealtimeSession
+from .ui_mode import MODES, mode_object, presentation, select_mode, validate_mode
 from .playback import PlaybackEvidence, PlaybackError, VERSION as PLAYBACK_VERSION
 from .logging_utils import Context, Output, configure, emit
 
@@ -160,6 +161,8 @@ class LiveSession:
         self.instructions = ""
         self.started = False
         self.closed = False
+        self.ui_mode = validate_mode(getattr(args, "mode", "debug"))
+        self._started_session = None
         self.engine: VllmOmniAdapter | None = None
         self.timeline_ms = 0
         self.play: deque = deque()                     # (np.int16 samples at client rate, rid)
@@ -295,6 +298,14 @@ class LiveSession:
     # ------------------------------------------------------------- session start
     async def on_start(self, ev: dict) -> bool:
         sess = ev.get("session") or {}
+        if not isinstance(sess, dict):
+            await self.error("invalid_value", "Session object required.")
+            return False
+        try:
+            mode = select_mode(sess, self.ui_mode, initial=not self.started)
+        except ValueError as error:
+            await self.error("invalid_value", error.args[0])
+            return False
         requested = sess.get("query_evidence")
         if (requested is not None and requested != QUERY_VERSION
                 or requested is not None and getattr(self.args, "mario_enabled", False)):
@@ -359,7 +370,9 @@ class LiveSession:
             started_event["session"]["query_evidence"] = self.query_evidence
         if self.playback_evidence:
             started_event["session"]["playback_evidence"] = self.playback_evidence
-        await self.send(started_event)
+        self.ui_mode = mode
+        self._started_session = presentation(started_event["session"], mode)
+        await self.send(dict(started_event, session=self._started_session))
         self._diag.event("session_open", "terminal", "confirmed", rate=rate, has_instructions=bool(self.instructions), has_history=bool(hist), has_tools=bool(tools), mapping="exact" if getattr(self.engine, "_native_session_id", None) else "unbound")
         self.tasks = [asyncio.create_task(self._pump()), asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
         return True
@@ -377,6 +390,18 @@ class LiveSession:
             else:
                 await self.error("invalid_request_error", "first event must be session.start")
             return
+        if t in ("session.start", "session.update"):
+            sess = ev.get("session")
+            if isinstance(sess, dict) and "ui_mode" in sess:
+                try:
+                    select_mode(sess, self.ui_mode, initial=False)
+                except ValueError as error:
+                    await self.error("invalid_value", error.args[0])
+                    return
+                if set(sess) == {"ui_mode"}:
+                    # Idempotent presentation acknowledgement, not a native restart/update.
+                    await self.send({"type": "session.started", "session": dict(self._started_session)})
+                    return
         if t in ("session.playback.report", "session.playback.control_ack", "session.playback.stop", "session.playback.discard", "session.playback.replay"):
             if self.playback is None:
                 await self.error("invalid_request_error", "Playback evidence not negotiated.")
@@ -1244,8 +1269,12 @@ def main() -> None:
     ap.add_argument("--bridge", default="http://127.0.0.1:8700")
     ap.add_argument("--asr", default=os.environ.get("SOPHON_LIVE_ASR", "Qwen/Qwen3-ASR-0.6B-hf"))
     ap.add_argument("--path", default="/v1/live/sessions")
+    ap.add_argument("--mode", choices=MODES, action="append", help="browser presentation only (default debug); ASR remains enabled")
     ap.add_argument("--observation-config", help="Private task-owned metadata journal config (default OFF)")
     args = ap.parse_args()
+    if args.mode is not None and len(args.mode) != 1:
+        ap.error("--mode must be supplied at most once")
+    args.mode = args.mode[0] if args.mode else "debug"
     from contextlib import ExitStack
     with ExitStack() as stack:
         args.live_observation = None
@@ -1319,8 +1348,8 @@ def _main(args):
                     if isinstance(raw, bytes):
                         continue
                     try:
-                        ev = json.loads(raw)
-                    except json.JSONDecodeError:
+                        ev = json.loads(raw, object_pairs_hook=mode_object)
+                    except ValueError:
                         await s.error("Event is not valid JSON.", "invalid_json"); continue
                     await s.on_event(ev)
                     if s.closed:
@@ -1336,8 +1365,8 @@ def _main(args):
                 if isinstance(raw, bytes):
                     continue
                 try:
-                    ev = json.loads(raw)
-                except json.JSONDecodeError:
+                    ev = json.loads(raw, object_pairs_hook=mode_object)
+                except ValueError:
                     await s.error("invalid_json", "Event is not valid JSON."); continue
                 await s.on_event(ev)
                 if s.closed:

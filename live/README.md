@@ -19,12 +19,50 @@ Live mode is not a separate install: it is a small gateway that runs next to a T
 cd sophon-realtime/tag && GPU=0 PORT=8000 bash start.sh
 
 # 2. start Live mode next to it
-cd ../live && BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
+cd ../live && SOPHON_LIVE_MODE=debug BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
 ```
 
-GPT-Live clients connect to `ws://HOST:8780/v1/live/sessions`; `http://HOST:8780/` is a browser test page (microphone, delegation cards, a demo backend and the protocol event log). Stop with `LIVE_PORT=8780 bash stop_live.sh`.
+GPT-Live clients connect to `ws://HOST:8780/v1/live/sessions`; `http://HOST:8780/?mode=debug` is the explicit-debug browser test page (microphone, delegation cards, a demo backend and the protocol event log). Stop with `LIVE_PORT=8780 bash stop_live.sh`.
 
 The gateway loads a small ASR model for the user transcript (`Qwen/Qwen3-ASR-0.6B-hf`, about 2 GB of GPU memory). In mainland China, download it from ModelScope first: `modelscope download --model Qwen/Qwen3-ASR-0.6B-hf --local_dir ./asr`, then `SOPHON_LIVE_ASR=./asr bash start_live.sh`.
+
+### Debug/release frontend presentation
+
+`SOPHON_LIVE_MODE=debug|release` selects the gateway's default frontend
+presentation; omission means `debug`. The launcher passes it as gateway
+`--mode debug|release`. An explicitly empty or unsupported value exits 2 on
+stderr **before** creating logs, probing health, stopping or spawning anything.
+Valid modes retain the launcher's existing startup/stop behavior; this is not a
+service-ownership change or authority to run it against an existing deployment.
+For an explicitly authorized release launch, use the same selected backend and
+other environment values with `SOPHON_LIVE_MODE=release` instead of `debug`:
+
+```bash
+# From live/, only under actual service-start authority; not an offline check.
+SOPHON_LIVE_MODE=release BUILD=tag PORT=8000 LIVE_PORT=8780 bash start_live.sh
+```
+
+The S1 application's optional private JSON `ui_mode` also defaults to `debug`;
+its `--mode debug|release` CLI override wins over that configuration. A page URL
+`?route=s1_b&mode=debug` or `?route=s1_b&mode=release` overrides the configured
+presentation for that connection; without a URL override, configuration then
+`debug` supplies the default. Invalid, empty or repeated explicit selections
+reject. This is presentation, not S1/S2 route selection or a log-level switch.
+The page sends the override in initial `session.update` (S1) or `session.start`
+(S2) metadata, **not** the WebSocket query. Handshakes acknowledge
+`session.ui_mode` and boolean `session.ui_asr_enabled`.
+
+Release disables frontend **INPUT-ASR** caption/diagnostic/log DOM handlers
+before inspecting or retaining transcript text; captions are intentionally
+marked disabled. Assistant text/audio, backend ASR, readiness, barge-in and tools
+remain enabled. Wire ASR remains available to the application and strict
+recording verifier. Release is **not redaction**: opt-in private sequence files
+can retain actual ASR. Ordinary tests/manual tests explicitly select `debug`;
+release/demo runs explicitly select `release` (recorder `--ui-mode release`).
+See [S1_BROWSER_TEST.md](S1_BROWSER_TEST.md) for mode-qualified recorder commands,
+source/socket guards and genuine wire-ASR evidence requirements. Selecting a
+mode or uploading source does not activate code, grant a live window, reset a
+claim or couple to `--dev-ignore-session-allowance`.
 
 ### Energy-VAD endpoint and ASR lifetime
 
@@ -1708,7 +1746,8 @@ instructions or forge function-call outputs.
 
 Configuration is strict JSON outside the checkout, using ApplicationConfig's
 fields: `upstream_url`, `allowed_origins`, optional loopback `host`/`port`,
-`session_timeout_s`, `session_limit`, `service_lifetime_s`, and optional
+`session_timeout_s`, `session_limit`, `service_lifetime_s`, optional `ui_mode`
+(`debug` by default, CLI `--mode` override), and optional
 `planner_binding_file`, `mario_request_limit`, `mario_grant_id`,
 `mario_ledger_file`, `artifact_root`. Supply actual selected values privately;
 there is no checked-in connection configuration. Default manual limits are one
@@ -1733,15 +1772,44 @@ This is not the exhausted historical two-attempt qualification ledger. No
 assistant or human allowance is renewed just by selecting the route. No model
 metadata request, redirection, automatic retry, model discovery or fallback.
 
-For a script transition the application waits for `session.updated` before
-posting its result under the original call ID and requesting one continuation.
-The tool return is not a spoken terminal. Known rejection returns a correlated
-error; outcome-unknown/stale results are withheld, not interpreted as success or
-rollback. Queued calls from a superseded input/epoch are retired before execution;
-already-started effects are not inferred cancelled or rolled back. Raw native
-errors are replaced with a fixed application diagnostic, not forwarded to the
-browser with payloads or private connection details. Result submission is not
-proof of native attachment or answer quality.
+Native instructions and tool schemas remain immutable on both S1 routes.
+Only initial/browser configuration waits for `session.updated`; tool results do
+not send a mid-result `session.update` or await a configuration ACK. Each exact
+`function_call_output` carries the authoritative result/context before one
+standard continuation, and its matching created-item receipt proves only gateway
+acceptance. Outcome-unknown/stale results are withheld, not interpreted as success
+or rollback. Queued superseded calls are retired before execution; already-started
+effects are not inferred cancelled or rolled back.
+
+A `mario_skill` proposal rejected with `unauthorized_skill` in Script_1 keeps
+`sophon.s1.result.v1`, `status=rejected` and the original error string. Its
+additive `recovery` is a detached trusted-state snapshot: `current_script=Script_1`,
+`required_script=Script_4`, and `next_action={"name":"switch_script","arguments":
+{"target_script":"Script_4"}}`. This is guidance only, never an automatic switch
+or an additional allowed transition. Successful result envelopes are unchanged.
+
+The gateway starts its 2500.000ms original-input ASR/readiness wait only after that
+input's endpoint. Readiness includes successful transcript publication when
+configured. A natural restart retains prior read-only ASR but fences the old
+proposal; no newer transcript is borrowed. The existing 15-second total proposal
+work cap also bounds a stuck endpoint. Deadline notices are fixed, best-effort
+writes with at most one additional second for cleanup, never a new work budget.
+
+Opt-in `diagnostics_file` under private `artifact_root` now produces
+`sophon.s1.application-observation.v3`, not a reinterpretation of historical
+v1/v2. Every envelope adds nullable `failure_category`. `session_failure` is emitted
+once at first recognition, with that non-null bounded category and otherwise
+null operation/result/context fields; `application_session_closed` retains it.
+Other events have a null category. Categories are centrally defined in
+`sophon_live/s1_failures.py`; raw errors, URLs, transcripts and native identities
+are not inferred or copied. Existing process-monotonic milliseconds/UTC clock
+metadata, explicitly unknown native IDs and incomplete-trace markers remain.
+A clean browser stop can remain diagnostically complete; premature upstream EOF,
+abnormal client disconnect, deadline, rejection and cancellation cannot. HTTP
+admission denials allocate no diagnostic session/native ID; local allowance
+denials expose only fixed `X-Sophon-Failure-Category` metadata. Disabled diagnostics
+still acquire no writer. Exact receipts, writer limits and reserved terminals are
+unchanged. Source/offline evidence is not runtime activation or answer quality.
 
 ### Windows Chrome manual testing
 
@@ -1750,7 +1818,8 @@ execution and models remain on Linux. Use the current private deployment handoff
 for the selected, explicitly authorized localhost-only SSH forward or owned
 HTTPS/WSS reverse proxy; do not assume either is running. The application,
 gateway and model endpoints remain server-local. Open the selected browser
-origin's `/index.html?route=s1_b`; preserve same-origin static assets,
+origin's `/index.html?route=s1_b&mode=debug` for ordinary manual testing;
+explicit release/demo uses `/index.html?route=s1_b&mode=release`. Preserve same-origin static assets,
 `/s1-capabilities` and WebSocket Upgrade routing for `/v1/realtime`. Select an
 actually available loopback application port rather than assuming its default
 is free. Configure the exact browser origin in `allowed_origins`. An ingress
@@ -1786,7 +1855,9 @@ latest session, input, transcription, tool-proposal, reply, audio-transport,
 local-render and error observation in eight fixed slots. Input/call/response IDs
 are copied only from bounded valid event IDs; payload text and arguments are not
 copied into this view. An empty transcript is not labelled usable query evidence.
-S1 mode hides the unrelated S2 weather/device instructions.
+In release, the INPUT-ASR slot/captions are intentionally disabled, not evidence
+of missing backend ASR; all non-ASR observations remain. Ordinary diagnostic
+checks use explicit debug. S1 mode hides the unrelated S2 weather/device instructions.
 
 These slots are not a correlated business timeline: different rows can belong
 to different inputs/responses, and an absent event does not prove nothing

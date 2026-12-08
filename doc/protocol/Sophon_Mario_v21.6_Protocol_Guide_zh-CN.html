@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Sophon × Mario v21.6 中文协议指南，包含 S1、S2 与 BackOffice 对照，改口、插话、音频取消、重播与协议验收。">
+<title>Sophon × Mario 中文协议指南 · v21.6</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f6f2; --paper: #fff; --ink: #172c29; --text: #324b46;
+    --muted: #4c645d; --line: #cbd9d1; --green: #126252; --deep: #102f2b;
+    --mint: #e7f3ec; --blue: #e8f0f9; --amber: #fff3dc; --violet: #efeafb;
+    --sans: system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+    --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box }
+  html { scroll-padding-top: 24px }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.72 var(--sans) }
+  a { color: var(--green); text-underline-offset: .18em }
+  a:hover { color: #174f77 }
+  :focus-visible { outline: 3px solid #a96310; outline-offset: 4px }
+  .skip { position: absolute; top: 10px; left: 10px; padding: 6px 12px; background: white; z-index: 2; transform: translateY(-180%) }
+  .skip:focus { transform: none }
+  .layout { max-width: 1500px; margin: auto; display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: clamp(28px, 4.8vw, 72px); padding: 0 clamp(22px, 4vw, 62px) 58px }
+  aside { position: sticky; top: 22px; align-self: start; max-height: calc(100vh - 44px); overflow: auto; padding: 26px 5px 16px 0 }
+  .brand { color: var(--deep); font-weight: 750; letter-spacing: .03em; font-size: 1.02rem }
+  .nav-kicker { color: var(--muted); font-size: .83rem; margin: 22px 0 8px }
+  nav ol { list-style: none; padding: 0; margin: 0 }
+  nav a { display: block; color: var(--text); text-decoration: none; padding: 7px 10px; border-left: 2px solid var(--line); font-size: .91rem }
+  nav a:hover, nav a[aria-current="location"] { border-color: var(--green); background: var(--mint); color: #0b5142 }
+  main { min-width: 0 }
+  .hero { position: relative; isolation: isolate; overflow: hidden; margin: 27px 0 0; border-radius: 19px; padding: clamp(26px, 5.2vw, 65px); background: linear-gradient(140deg, #102f2b 0%, #153b33 65%, #235743 100%); color: #f2fbf6 }
+  .hero::before { position: absolute; z-index: -1; inset: 0; content: ''; background-image: linear-gradient(#b0e1c619 1px, transparent 1px), linear-gradient(90deg, #b0e1c619 1px, transparent 1px); background-size: 28px 28px; mask-image: linear-gradient(110deg, transparent 42%, black) }
+  .hero .scope { color: #b7e1cb; font-size: .86rem; font-weight: 700; letter-spacing: .07em; margin: 0 0 .9rem }
+  h1 { margin: 0 0 .85rem; line-height: 1.14; font-size: clamp(2.05rem, 4.5vw, 4rem); font-weight: 780; letter-spacing: -.042em; text-wrap: balance }
+  .hero .lead { color: #e0f3e8; margin: 0; font-size: clamp(1rem, 1.55vw, 1.22rem); max-width: 43em }
+  .intro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 17px 0 14px }
+  .intro a { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: white; text-decoration: none }
+  .intro a:hover { background: var(--mint) }
+  .intro strong { display: block; margin-bottom: 3px }
+  .intro span { display: block; color: var(--text); font-size: .87rem }
+  .mobile-nav { display: none }
+  section { padding: 32px 0; border-bottom: 1px solid var(--line) }
+  h2 { margin: 0 0 .85rem; color: var(--deep); font-size: clamp(1.45rem, 2.85vw, 2.1rem); line-height: 1.28; letter-spacing: -.03em; text-wrap: balance }
+  h3 { margin: 1.55rem 0 .6rem; color: var(--deep); font-size: 1.16rem; line-height: 1.36 }
+  p { margin: .68rem 0; max-width: 78ch }
+  li + li { margin-top: .34em }
+  code { padding: .07em .24em; border-radius: 3px; font: .9em/1.45 var(--mono); background: #eaf0eb; overflow-wrap: anywhere }
+  pre { margin: .55rem 0 0; overflow: auto; padding: 15px 16px; background: #15312f; color: #edf8f1; border-radius: 7px }
+  pre code { padding: 0; background: transparent; white-space: pre; overflow-wrap: normal; font-size: .81rem }
+  .code-pair, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin: 14px 0 }
+  .code-pair > div, .pair > div { min-width: 0 }
+  .card { padding: 12px 16px 14px; background: white; border: 1px solid var(--line); border-radius: 9px }
+  .card h3 { margin-top: .2em }
+  .note { padding: 12px 16px; background: var(--mint); border-left: 4px solid #378268; border-radius: 4px 8px 8px 4px; margin: 15px 0 }
+  .note.warning { background: var(--amber); border-left-color: #aa6d14 }
+  .note p { margin: 0 }
+  small, .sub { color: var(--muted); font-size: .89rem }
+  .table-scroll, .scroll { overflow: auto; max-width: 100% }
+  .table-scroll { margin: 13px 0; background: white; border: 1px solid var(--line); border-radius: 8px }
+  table { width: 100%; border-collapse: collapse; font-size: .91rem; line-height: 1.52 }
+  th, td { padding: 10px 12px; border-bottom: 1px solid #dce5df; text-align: left; vertical-align: top }
+  thead th { background: #e9f2eb; color: var(--deep) }
+  tbody th { width: 24%; color: var(--deep); font-weight: 690 }
+  tbody tr:nth-child(even) { background: #f8faf7 }
+  tbody tr:last-child > * { border-bottom: 0 }
+  figure { margin: 16px 0; background: white; border: 1px solid var(--line); border-radius: 11px; overflow: hidden }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 14px; border-top: 1px solid var(--line); background: #f1f6f0; color: #305448; font-size: .88rem }
+  figcaption strong { color: var(--deep) }
+  button { padding: 6px 11px; border: 1px solid #9bb7a8; border-radius: 6px; color: #155542; background: white; font: 650 .84rem/1.4 var(--sans); cursor: pointer; white-space: nowrap }
+  button:hover { background: var(--mint) }
+  button[hidden] { display: none }
+  .map { min-width: 775px; padding: 17px; display: grid; grid-template-columns: 22fr 44fr 34fr; gap: 12px }
+  .boundary { padding: 13px; border: 1.5px dashed #7d9c8e; border-radius: 9px; background: #f8faf7; display: grid; gap: 9px; align-content: start }
+  .boundary h3 { margin: 0; font-size: .99rem }
+  .block { padding: 8px 10px; border: 1px solid #bfd4c6; border-radius: 7px; background: var(--mint); font-size: .86rem; line-height: 1.52 }
+  .block strong, .block span { display: block }
+  .block.soft-blue { background: var(--blue); border-color: #bdcfe2 }
+  .block.soft-amber { background: var(--amber); border-color: #e4cfae }
+  .block.soft-violet { background: var(--violet); border-color: #d3c7e9 }
+  .block span { color: var(--text); margin-top: 2px }
+  .join { color: var(--green); font-size: .81rem; font-weight: 650; text-align: center }
+  .native-parts { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px }
+  .map-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 16px; padding: 0 3px; color: var(--muted); font-size: .83rem }
+  .seq { min-width: 860px; padding: 14px; --grid: 8% repeat(4, 23%) }
+  .seq-head, .seq-row { display: grid; grid-template-columns: var(--grid); align-items: stretch }
+  .seq-head { background: var(--deep); color: white; border-radius: 7px 7px 0 0; font-size: .86rem; font-weight: 690 }
+  .seq-head > div { padding: 9px 6px; text-align: center }
+  .seq-row { min-height: 53px; position: relative; grid-template-rows: 1fr; border-bottom: 1px solid #dce5df; background-image: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #eaf0eb calc(25% - 1px) 25%); background-size: 92% 100%; background-position: right; background-repeat: no-repeat }
+  .seq-row:nth-child(odd) { background-color: #f8faf8 }
+  .step { grid-column: 1; grid-row: 1; color: var(--text); font: .78rem/1.5 var(--mono); padding-top: 17px; text-align: center }
+  .event { grid-row: 1; align-self: center; padding: 4px 9px; margin: 5px 10px; border-radius: 5px; background: var(--mint); text-align: center; font-size: .82rem; font-weight: 640; line-height: 1.44 }
+  .event code { background: transparent; padding: 0 }
+  .event small { display: block; color: #3b554e; font-weight: 480; font-size: .76rem }
+  .e12 { grid-column: 2 / 4 } .e23 { grid-column: 3 / 5 } .e3 { grid-column: 4 }
+  .audio-event { background: var(--blue) } .model-event { background: var(--violet) } .business-event { background: var(--amber) }
+  .timeline { min-width: 705px; padding: 17px 15px 14px }
+  .ticks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; border-top: 3px solid #79a895 }
+  .ticks li { margin: 0; padding: 12px 5px 2px; text-align: center; position: relative }
+  .ticks li::before { content: ''; position: absolute; top: -7px; left: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #1c725e }
+  .ticks strong, .ticks span { display: block }
+  .ticks strong { font: 700 .96rem/1.7 var(--mono) }
+  .ticks span { font-size: .82rem; color: var(--text) }
+  .timeline p { max-width: none; margin: 7px 0 0; color: var(--text); font-size: .87rem }
+  .check { padding-left: 1.35rem }
+  .check li::marker { color: var(--green); font-weight: 700 }
+  .source-list { padding-left: 1.2rem; font-size: .9rem }
+  .final { margin-top: 15px; font-size: .86rem }
+  dialog { border: 1px solid #8bab9a; border-radius: 12px; max-width: 96vw; width: 1320px; max-height: 93vh; padding: 0; background: white; color: var(--ink); box-shadow: 0 20px 65px #102f2b43 }
+  dialog::backdrop { background: #122e2baf }
+  .viewer-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 15px; border-bottom: 1px solid var(--line) }
+  .viewer-body { max-height: 80vh; overflow: auto }
+  .viewer-body .map, .viewer-body .seq { min-width: 1020px }
+  @media (max-width: 1020px) {
+    .layout { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding-inline: 20px }
+    nav a { font-size: .85rem }
+  }
+  @media (max-width: 780px) {
+    .layout { display: block; padding-inline: 16px }
+    aside { display: none }
+    .mobile-nav { display: block; margin: 16px 0 0 }
+    .mobile-nav summary { cursor: pointer; color: var(--green); font-weight: 700 }
+    .mobile-nav nav { margin-top: 8px }
+    .hero { margin-top: 16px }
+    .intro { grid-template-columns: 1fr; gap: 7px }
+    .intro a { padding: 8px 12px }
+    .intro strong { display: inline-block; margin: 0 8px 0 0 }
+    .intro span { display: inline }
+    .table-scroll table { min-width: 585px }
+    section { padding: 24px 0 }
+  }
+  @media (max-width: 580px) { .code-pair, .pair { grid-template-columns: 1fr } }
+  @media print {
+    @page { size: A4; margin: 12mm }
+    * { print-color-adjust: exact }
+    body { background: white; font-size: 10pt }
+    .layout { display: block; max-width: none; padding: 0 }
+    aside, .mobile-nav, button, dialog, .skip { display: none !important }
+    .hero { margin: 0; padding: 18px; border-radius: 0 }
+    h1 { font-size: 26pt }
+    h2 { font-size: 17pt }
+    h2, h3 { break-after: avoid }
+    section { padding: 13px 0 }
+    figure, pre, tr { break-inside: avoid }
+    .intro { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+    .table-scroll, .scroll, pre { overflow: visible }
+    .table-scroll table, .map, .seq, .timeline { min-width: 0 }
+    table { font-size: 8pt }
+    th, td { padding: 6px }
+    .event small, .event, .block, pre code { font-size: 7.5pt }
+    pre code { white-space: pre-wrap; overflow-wrap: anywhere }
+  }
+  .topo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px }
+  .topo-card { min-width: 0; padding: 12px; border: 1px solid #c5d6ce; border-radius: 8px; background: #f8fbf8 }
+  .topo-card h4 { margin: 0 0 9px; font-size: 1rem; line-height: 1.35 }
+  .topo-node { padding: 7px 9px; border: 1px solid #c1d4c9; border-radius: 6px; background: #e9f3ec; font-size: .87rem; line-height: 1.45; overflow-wrap: anywhere }
+  .topo-node strong, .topo-node span { display: block }
+  .topo-node span { margin-top: 2px; color: #3a554e }
+  .topo-node.engine { background: #edf0fa; border-color: #c9d0e4 }
+  .topo-node.mario { background: #fff4dd; border-color: #e2cdaa }
+  .topo-link { padding: 4px 2px; text-align: center; color: #315d51; font-size: .8rem; line-height: 1.4 }
+  .topo-branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+  .change-label { display: inline-block; border-radius: 4px; padding: 2px 6px; font-size: .81rem; font-weight: 680; color: #214436 }
+  .change-retained { background: #e6f2e9 }
+  .change-updated { background: #e7eef9; color: #2b4363 }
+  .change-mario { background: #fcf0d8; color: #674719 }
+  @media (max-width: 650px) { .topo-pair { grid-template-columns: 1fr } }
+  @media (max-width: 390px) { .topo-branches { grid-template-columns: 1fr } }
+  @media print { .topo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px } .topo-card { padding: 7px } .topo-node { font-size: 8pt } }
+  .nav-group + .nav-group {margin-top:10px}
+  .nav-group p {margin:0 0 2px 8px;font-size:.77rem;color:var(--muted);font-weight:700}
+  .hero .plan-link {color:#e5fff3;display:inline-block;margin-top:8px;text-underline-offset:.22em}
+</style>
+</head>
+
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="layout">
+<aside>
+  <div class="brand">Sophon × Mario</div>
+  <div class="nav-kicker">实时语音协议 · v21.6</div>
+  <nav aria-label="章节目录"><div class="nav-group"><p>开始</p><ol><li><a href="#topology">上下游边界</a></li><li><a href="#routes">端点与握手</a></li><li><a href="#synchronization">异步执行与结果关联</a></li></ol></div><div class="nav-group"><p>调用时序</p><ol><li><a href="#named-function">S1 命名函数</a></li><li><a href="#delegation">S2 客户端委托</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li></ol></div><div class="nav-group"><p>声音与验收</p><ol><li><a href="#turns">音频与话轮</a></li><li><a href="#output-policy">结果回传与播报</a></li><li><a href="#interruption">改口、插话、取消与重播</a></li><li><a href="#acceptance">联调验收与排查</a></li></ol></div><div class="nav-group"><p>参考</p><ol><li><a href="#replay">回放与视频</a></li><li><a href="#upstream-comparison">上游与 v21 拓扑对照</a></li><li><a href="#sources">来源与主计划</a></li></ol></div></nav>
+</aside>
+<main id="main">
+<!-- UPDATED v21.1: 单台 Linux GPU 服务器同机部署；保留历史测试证据。 -->
+<header class="hero">
+  <p class="scope">v21.6 配套协议 · T0–T2 · 2026-12-08</p>
+  <p class="sub"><strong>v21.6 最小修订。</strong> 保留原指南结构，补齐近期工具回填、原输入 ASR 就绪、播放连续性和失败证据。文档版本不改变既有 wire/schema；源码、离线检查、部署激活与 live 验收分别表述。另见<a href="Sophon_Mario_Protocol_and_State_Transitions_v21.6_zh-CN.html">协议与状态迁移</a>。</p>
+  <h1>Sophon × Mario<br>实时语音协议</h1>
+  <p class="lead">按联调顺序查端点、握手、三条调用路线和语音结果。单台 Linux GPU 服务器同机部署（Single Linux GPU Server Co-Located Deployment）：Linux 网关终结 S1/S2，经回环地址连接原生引擎与工具桥；Thin Audio Client 仅连接一个加密外部端口（如 <code>:9001</code>）。</p>
+  <a class="plan-link" href="Sophon_Mario_Integration_Plan_v21.6_T0-T2.html">打开独立 v21.6 主计划 →</a>
+</header>
+<details class="mobile-nav"><summary>章节目录</summary><nav aria-label="移动端章节目录"><div class="nav-group"><p>开始</p><ol><li><a href="#topology">上下游边界</a></li><li><a href="#routes">端点与握手</a></li><li><a href="#synchronization">异步执行与结果关联</a></li></ol></div><div class="nav-group"><p>调用时序</p><ol><li><a href="#named-function">S1 命名函数</a></li><li><a href="#delegation">S2 客户端委托</a></li><li><a href="#backoffice">S1 BackOffice 开启</a></li></ol></div><div class="nav-group"><p>声音与验收</p><ol><li><a href="#turns">音频与话轮</a></li><li><a href="#output-policy">结果回传与播报</a></li><li><a href="#interruption">改口、插话、取消与重播</a></li><li><a href="#acceptance">联调验收与排查</a></li></ol></div><div class="nav-group"><p>参考</p><ol><li><a href="#replay">回放与视频</a></li><li><a href="#upstream-comparison">上游与 v21 拓扑对照</a></li><li><a href="#sources">来源与主计划</a></li></ol></div></nav></details>
+<div class="intro" aria-label="常用入口">
+  <a href="#routes"><strong>核对绑定和握手</strong><span>Linux 公共协议与同机回环原生连接</span></a>
+  <a href="#named-function"><strong>看三条调用路线</strong><span>S1 命名函数、S2 委托、S1 BackOffice</span></a>
+  <a href="#acceptance"><strong>按证据排查</strong><span>从握手、工具调用到事实实播</span></a>
+</div>
+<section id="topology" aria-labelledby="topology-title">
+<h2 id="topology-title">系统与模块边界</h2>
+<!-- UPDATED v21.1: 外部单一加密端口；原生音频和工具／语音控制仅走本机回环。 -->
+<p><strong>目标拓扑。</strong> Thin Audio Client（薄音频客户端）通过单一加密外部端口（如 <code>:9001</code>）连接 Linux Sophon 协议／业务网关。网关、原生 Sophon 引擎和 Mario 适配器部署在同一 Linux GPU 服务器。图中端口为参考而非当前部署绑定；网关通过 <code>127.0.0.1:8000</code> 原生音频 WebSocket 和 <code>127.0.0.1:8700</code> 工具／语音控制桥连接引擎，两个原生端口不对外暴露。客户端负责采音、AEC、播放与已消费样本范围回执；业务执行由 Linux 网关内的业务角色统一接入 Mario。业务状态、幂等恢复和上下文策略见<a href="Sophon_Mario_Integration_Plan_v21.6_T0-T2.html">v21.6 主计划</a>。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="Linux 同机部署拓扑图，可横向滚动">
+    <div class="map">
+      <div class="boundary">
+        <h3>Thin Audio Client</h3>
+        <div class="block soft-blue"><strong>麦克风／测试 PCM</strong><span>一条 S1 或 S2 客户端会话</span></div>
+        <div class="block soft-blue"><strong>播放器</strong><span>播放已放行的音频并记录实播</span></div>
+      </div>
+      <div class="boundary">
+        <h3>Linux 协议／业务网关</h3>
+        <div class="block"><strong>加密 S1/S2 入口与本机原生适配</strong><span>会话、PCM、原话证据、调用关联和音频放行</span></div>
+        <div class="join">⇅ 一次业务执行与核验结果</div>
+        <div class="block soft-amber"><strong>本地 Mario／HTTP mock</strong><span>脚本、会话状态、技能和回执</span></div>
+      </div>
+      <div class="boundary">
+        <h3>同机 Linux GPU 推理部署</h3>
+        <div class="block soft-violet"><strong>原生引擎 WebSocket</strong><span><code>127.0.0.1:8000</code> · 音频、话轮和语音输出</span></div>
+        <div class="block soft-violet"><strong>原生工具／语音控制桥</strong><span><code>127.0.0.1:8700</code> · 调用、终态结果与原生 say</span></div>
+      </div>
+      <div class="map-key"><span>薄客户端 ⇄ Linux 网关 · 加密 S1/S2，单一外部端口如 :9001</span><span>Linux 网关 ⇄ 同机引擎与工具桥 · 127.0.0.1 回环</span></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 1</strong>　v21.6 单台 Linux GPU 同机部署目标。实际回环绑定、构建与 checkpoint 仍须采证；目标不等于运行激活。</span><button type="button" class="zoom" hidden>放大模块图</button></figcaption>
+</figure>
+<div class="note"><p><strong>历史实测。</strong> Windows 应用中继连接的是选定远端的公开 <code>8780</code> 端口，S1 收发了音频但无公开工具事件，S2 在音频前停于证据能力握手。该记录用于诊断中继方案。目标替代链路尚未实测。</p></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="调度职责表"><table>
+<thead><tr><th scope="col">调度环节</th><th scope="col">责任方</th><th scope="col">决定内容</th></tr></thead>
+<tbody>
+<tr><th scope="row">对话与工具选择</th><td>Thinker</td><td>直接回应、对话澄清，或在当前协议暴露的工具中发起业务调用。S1 选命名函数，S2 提出 <code>delegate(task)</code>。</td></tr>
+<tr><th scope="row">协议转发</th><td>Linux 协议／业务网关</td><td>按所选协议发布调用，关联原始输入和公开调用标识。应用验证当前输入与会话绑定后调用 Mario。</td></tr>
+<tr><th scope="row">业务调度</th><td>Mario</td><td>结合原话、脚本和会话版本选择技能，校验授权、工具参数和状态迁移，保留结果与回执。</td></tr>
+<tr><th scope="row">播报策略与放行</th><td>应用决定，网关、引擎和播放器执行</td><td>根据已验证结果选择自然复述、逐字播报或暂缓。音频释放前检查当前轮次、代次与唯一输出所有者。</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="routes" aria-labelledby="routes-title">
+<h2 id="routes-title">端点与路由</h2>
+<div class="note"><p><strong>三种方案，两种公开协议。</strong> 开会话前确定 S1 或 S2，以及网关 BackOffice 的配置。S1 开启 BackOffice 后，外部连接仍使用 Realtime，内部由网关将任务转给配置的后台模型。生产按验收结果为覆盖的工作流选择一个公开入口。</p></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="端点与事件对照"><table>
+<thead><tr><th scope="col">入口</th><th scope="col">协议来源及路径</th><th scope="col">开发用途</th></tr></thead>
+<tbody>
+<tr><th scope="row">Linux 加密监听 <code>/v1/live/sessions</code></th><td><strong>S2 · GPT‑Live 兼容</strong><br><code>session.start</code> 启用客户端委托。Sophon 发布 <code>session.delegation.created</code>，应用回传 <code>session.commentary.append</code>。</td><td>原生委托候选。Thinker 提出业务任务，Mario 解释任务并执行业务。先确认 <code>query_evidence_v1</code> 能力。</td></tr>
+<tr><th scope="row">Linux 加密监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 关闭</strong><br><code>session.update.tools</code> 注册命名函数。应用接收 <code>response.function_call_arguments.done</code>，通过 <code>conversation.item.create</code> 返回 <code>function_call_output</code>，再发 <code>response.create</code> 继续生成。</td><td>命名函数候选。此前的连接和音频证据来自公开中继测试，替代拓扑单独验收。对照测试关闭内置 BackOffice。</td></tr>
+<tr><th scope="row">Linux 加密监听 <code>/v1/realtime</code></th><td><strong>S1 · BackOffice 开启</strong><br>在网关配置后台模型。Thinker 委托后，网关可在内部处理调用和回送结果。</td><td>第三个对照候选。实测有效工具、是否还发客户端命名函数事件、后端规划及结果接入。</td></tr>
+<tr><th scope="row"><code>127.0.0.1:8000/v1/realtime</code></th><td>Linux 原生适配器通过本机 WebSocket 建立引擎会话，收发音频；不对薄客户端开放。</td><td>同机原生音频契约，实际监听与会话绑定仍须验证。</td></tr>
+<tr><th scope="row"><code>127.0.0.1:8700</code> 原生工具／语音控制桥</th><td>仅限同机回环，提供调用事件、终态结果回写与原生 say 控制。Linux 网关适配器直接调用，不要求 S2 暴露公共 say 事件。</td><td>用原生调用标识关联 Linux S1/S2 事件并验证结果附着；保留会话绑定与本地访问控制。</td></tr>
+<tr><th scope="row"><code>POST http://127.0.0.1:8000/v1/chat/completions</code></th><td>参考部署中的模型 HTTP 入口。调试可提交固定音频或消息请求。</td><td>离线回放与训练样本对照，适用范围见后文。</td></tr>
+</tbody></table></div>
+<div class="note warning" id="native-binding"><p><strong>目标绑定与实测分开。</strong> 对外仅一个加密端口（如 <code>:9001</code>）；同机原生连接使用 <code>127.0.0.1:8000</code> / <code>:8700</code>。核对实际监听、会话绑定、本地访问控制和 engine／plugin 构建、checkpoint。使用 <code>taskset</code> 做 Linux CPU 核心绑核并实测争用；网关与引擎统一用内核 <code>CLOCK_MONOTONIC</code> 记录区间及启动／时钟来源。薄客户端仍是独立时钟域，不把其时间戳直接减服务器时间。保留客户端 AEC 和网关为 WAN 抖动补零／注入静音；旧公开端点只作历史参考。</p></div>
+<p><strong>协议与业务路径分别选定。</strong> Path A 逐字播报 Mario 已核验的文本，作为 T0 正确性对照和回退。Path B 是 S2 上的 Sophon 原生委托。Path C 允许受业务回接保护的闲聊。可选 Path D 在允许清单内执行已解析的只读查询，可省略 Mario 规划模型，继续复用状态校验和技能执行器。S1 命名函数也可以执行普通业务并让 Sophon 自然复述。T1 用同一语音后端对照三个方案，同时以 Path A 作为逐字播报对照。业务路径确定后仍单独选择输出策略。</p>
+<p class="sub">兼容事件沿用各自公开协议。<code>task</code> 是 Sophon 在 S2 委托中的扩展。<code>query_evidence_v1</code> 是 v21 集成要求验证的证据能力。操作键、原生附着观测和播放区间回执属于项目集成约定，实际传输字段需经版本协商。</p>
+</section>
+
+<section id="synchronization" aria-labelledby="synchronization-title">
+<h2 id="synchronization-title">异步执行与结果关联</h2>
+<p>音频会话持续收发，已准入的工具任务可以在后台运行。S1、S2 与 BackOffice 开启方案各有回包路径。Linux 网关在同一个已提交输入下维护调用关联，并在播放前复查业务版本和语音所有权。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="从调用到播报的身份与观察点"><table>
+<thead><tr><th scope="col">观察点</th><th scope="col">记录</th><th scope="col">能证明什么</th></tr></thead><tbody>
+<tr><th scope="row">握手和原始输入</th><td>实际监听地址、会话代次、已提交输入、最终转写及输入范围。S2 另核实 <code>query_evidence_v1</code>。</td><td>Linux 网关可以识别、绑定本次输入。业务执行还需授权及当前版本校验。</td></tr>
+<tr><th scope="row">调用发布与准入</th><td>原生调用标识、S1 的 <code>call_id</code> 或 S2 的 <code>delegation_id</code>、Mario 操作键及状态版本。</td><td>调用和原话对齐。Mario 或受控执行器对已准入的业务执行一次。</td></tr>
+<tr><th scope="row">提交结果与接收</th><td>S1 分别记录结果提交、<code>response.create</code> 和匹配原 <code>call_id</code>／完整 <code>output</code> 的 <code>conversation.item.created</code> 回执；S2 commentary ACK 或 BackOffice 内部桥接另行记录。</td><td>S1 匹配回执证明对应桥接结果被接受，不等于原生 KV／话轮附着、事实音频或设备实播；仅提交成功或 <code>response.created</code> 不算结果接受。</td></tr>
+<tr><th scope="row">附着、事实音频和实播</th><td>原生附着、事实音频、语音输出代次及播放器消耗范围分别记录。</td><td>附着证据、生成语音、render-consumed 与设备输出各自取证；消费范围或本地渲染本身不能证明物理可听。</td></tr>
+</tbody></table></div>
+<div class="note"><p><strong>处理客户改口。</strong> 原调用可以照常收到结果。发现客户已换车型、取消或进入新轮次后，阻止旧结果附着或播报，保留已经发生的业务及回执。短附和经判断仍有效时，可以继续等待结果。</p></div>
+<p class="sub">业务操作键、网络重试和播报控制 ID 分别管理。完整的<a href="Sophon_Mario_Integration_Plan_v21.6_T0-T2.html#idempotency">幂等和恢复策略</a>、<a href="Sophon_Mario_Integration_Plan_v21.6_T0-T2.html#context">上下文预算</a>见主计划。</p>
+
+<h3 id="native-request-pattern">Native／规划器分层请求模式与缓存前缀</h3>
+<p><strong>共同模式，不共用调用栈。</strong> S1A、S2 delegation 和 BackOffice 都应让 native 语音模型使用稳定的语音／路由 policy 与固定工具 schema；业务动态状态由规划器／执行器持有，作为经过验证的数据进入对应请求的尾部，而不是不断改写 native system 前缀。下述是缓存友好的请求组织目标，不代表运行构建已启用或命中缓存，也不新增公开协议字段。</p>
+<div class="code-pair">
+  <div><strong>Native 语音模型 · 路由与自然续答</strong><pre><code>固定前缀 P_voice + 固定路由工具 T_voice
++ 已提交且仍有效的对话历史 H
++ 本轮用户输入／已有的外层工具调用
++ 与外层调用匹配的已验证结果 R
+→ 本轮自然回复或下一个路由决定</code></pre></div>
+  <div><strong>Mario／BackOffice · 业务规划</strong><pre><code>固定前缀 P_planner + 当前契约的业务工具 T_business
++ 原始输入证据／已验证的规划历史
++ 本步脚本状态 C、任务、预算与技能结果
+→ 规划意图／内部工具调用／核验后的最终结果</code></pre></div>
+</div>
+<p class="sub">上述顺序是逻辑分层，不指定 tokenizer 最终 token 顺序或新增 wire 报文。native 工具结果续答沿用原输入／调用历史，不伪造新的用户音频。规划请求的动态状态放在数据消息／当前步骤，不把客户文本或工具结果提升为 system policy；后台请求单独组织上下文，不受 native 音频会话同一把 context lock 控制，但仍受其自身契约与授权约束。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="不同调用栈的固定前缀与动态尾部"><table>
+<thead><tr><th scope="col">路径与决策者</th><th scope="col">Native 固定部分</th><th scope="col">动态结果进入哪一层</th><th scope="col">关联与继续方式</th></tr></thead><tbody>
+<tr><th scope="row">S1B · Sophon 选择业务动作</th><td>语音规则、工具使用规则；固定 <code>switch_script</code>／<code>mario_skill</code> schema。</td><td>执行器输出完整当前脚本 context、revision 和核验事实，作为 native 工具结果尾部；不重写初始 policy。</td><td>原 <code>call_id</code> 的 <code>function_call_output</code>，再发 <code>response.create</code>。</td></tr>
+<tr><th scope="row">S1A · Mario 规划</th><td>语音／业务路由规则；固定 <code>mario_request(task)</code> schema。</td><td>Mario 使用当前完整业务状态；现有 S1 v2 仍把完整 context 放在外层结果 envelope 中，但 native 不据此接管业务规划。不是每个 Mario 内部步骤都单独唤醒 native。</td><td>内部 SWITCH／SKILL／FINAL 留在 Mario 规划循环；最终回原 <code>mario_request</code> 的 <code>call_id</code>，按 S1 续答。</td></tr>
+<tr><th scope="row">S2 · 客户端委托</th><td>初始 <code>session.start</code> 确定语音／委托规则和 native <code>delegate(task)</code> 工具。</td><td>完整脚本状态归 Mario／执行器；native 接收核验后的业务结果与本次对话必要状态，不照搬 S1B 的全部内部规划上下文。</td><td>沿用原 <code>delegation_id</code> 的 <code>session.commentary.append</code>，网关映射 native <code>call_id</code> 并续答；不补发 S1 的 <code>response.create</code>。</td></tr>
+<tr><th scope="row">BackOffice ON · 后台模型规划</th><td>前台固定语音／路由规则和 <code>delegate</code> schema；业务工具交给后台。</td><td>内部技能结果回 BackOffice 工具历史；核验后的最终委托结果才返回 native 外层调用。后台与 native 不共享同一套 system／tools。</td><td>后台模型工具 ID、公开内部工具调用 ID、native 外层 delegate ID 按实际映射关联，不假设相等。</td></tr>
+</tbody></table></div>
+<div class="note warning"><p><strong>减少前缀扰动，而不是承诺零 cache miss。</strong> 同一模型／模板／policy／schema 版本内保持固定部分的文字、工具顺序和序列化一致；时间、随机 ID、变化的脚本、全量转写或进度不要插到固定前缀前。必要的真实 ID 与结果仍保留在其正确的调用／尾部位置，不能为了缓存复用旧 ID、删除证据或跳过授权。完整结果变长增加 token 成本，不等于此前相同前缀必然失效；裁剪、重排或重写旧历史则可能缩短可复用前缀。插话纠正、过期隔离和真实播放历史优先，不能为了命中缓存保留无效历史。</p><p><strong>实现边界。</strong> 本地 Tag 的 <code>_plan_append()</code>／<code>_hist()</code>／<code>_render()</code> 会从当前配置和历史重新构造 prompt；重新渲染不等于重算全部 KV，也不能证明增量复用。对照时需核对 tokenizer 之后的 token 前缀、多模态音频身份及实际引擎缓存证据；不同模型、会话与 native／规划器之间不承诺共享 KV。现有 <code>pc_hit</code> 是周期话轮检查状态，不能当作 prefix-cache 命中指标。Talker／音频解码缓存与 Thinker 前缀缓存也不能混算。</p></div>
+</section>
+
+<section id="named-function" aria-labelledby="named-function-title">
+<h2 id="named-function-title">S1 命名函数与事实播报时序</h2>
+<p class="sub"><strong>S1B 拒绝后的恢复。</strong> Script_1 中 <code>mario_skill</code> 的 <code>unauthorized_skill</code> 仍返回 <code>sophon.s1.result.v1</code>／<code>status=rejected</code>；可信 detached <code>recovery</code> 给出 <code>current_script=Script_1</code>、<code>required_script=Script_4</code> 及 <code>next_action={name:"switch_script",arguments:{target_script:"Script_4"}}</code>。只有后续真实且通过守卫的 switch 才改变状态；不得自动切换或重试业务。成功 envelope 不变。</p>
+<!-- Tool-call 局部更新：S1A 保持 Mario 规划分工；固定 native policy/tools，以关联结果交付动态状态。 -->
+<p>本节的 <code>mario_request(task)</code> 对应 <strong>S1A</strong>：同一个 32B Tag Thinker 只路由业务任务，独立 Mario 规划器决定业务，受控执行器校验并执行。应用验证原始用户转写与已提交话轮，校验函数和参数后调用 Mario。S1 的原话绑定依据须用实际部署的服务端事件证明。模型给出的函数参数与原始用户转写分别保存。缺少可靠绑定时，应用暂停业务分发。</p>
+<div class="note warning"><p><strong>新 tool-call 契约：固定 policy/tools，状态随结果返回。</strong> 初始 <code>session.update</code> 必须真实成功；S1A/S1B policy/tools 和结果提交由应用拥有，薄客户端只配置允许的音频字段。之后会话内 native instructions 与工具 schema 保持不变。初始脚本只是快照，最新经过验证的工具结果才是当前脚本逻辑、必填字段、事实和 revision 的依据。应用不因脚本切换或技能结果再次改写 native instructions，也不等待或伪造每次结果的 <code>session.updated</code>。S1B 直接暴露 <code>switch_script</code>／<code>mario_skill</code>，同样遵守此状态交付约束；本节不把 S1A 改成 S1B。S1A 的完整结果 envelope 继续保留，放在动态尾部，不复制为新的 system 前缀；缓存与规划分层见<a href="#native-request-pattern">统一请求模式</a>。</p></div>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S1 命名函数时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S1 命名函数时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>session.update</code><small>初始固定 policy/tools，注册 <code>mario_request(task)</code>；确认真实配置成功，启用转写</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>input_audio_buffer.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>采集服务端已完成转写</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 选择命名工具<small>按有效 schema 生成参数</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>response.function_call_arguments.done</code><small>保存原 <code>call_id</code>、<code>name=mario_request</code> 与 <code>arguments.task</code>，校验原话／已提交话轮绑定</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event business-event" role="cell" aria-colspan="4" style="grid-column:2 / 6">应用 → Mario 规划 → 受控执行器 → 核验结果<small>Mario 内部 SWITCH／SKILL／FINAL 留在后台循环；最终按外层 call_id 返回完整 context／核验结果，追加为动态尾部</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">06</div><div class="event e12" role="cell" aria-colspan="2"><code>conversation.item.create</code> → <code>function_call_output</code><small>原 <code>call_id</code>；output 为含完整 context／revision 与核验结果的 JSON 字符串，不先改写 instructions</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">07</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>response.create</code>；应用 ← 匹配的结果接受回执<small>沿用网关原生结果桥；核对 <code>conversation.item.created</code> 的原 call_id 和完整 output，不能用 response.created 代替</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">08</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← Tag 根据核验结果与最新 context 续答生成音频<small>结果回执与续答事件可交错；分别核对结果接受、原生附着、事实音频与设备实播</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 2</strong>　S1 命名函数的业务查询设计时序。<code>EXACT_VERBATIM</code> 选本机原生 <code>response.say</code> 为待验收设计；本图仅画普通事实自然复述。</span><button type="button" class="zoom" hidden>放大 S1 时序图</button></figcaption>
+</figure>
+<div class="code-pair">
+  <div><strong>S1A · 构造原调用的结构化结果报文</strong><pre><code>const resultEnvelope = {
+  schema: "sophon.s1.result.v1", status: "final",
+  context: validatedContext,
+  result: validatedFinalResult, error: null
+};
+JSON.stringify({
+  type: "conversation.item.create",
+  item: {type: "function_call_output",
+    call_id: originalCallId,
+    output: JSON.stringify(resultEnvelope)}
+});</code></pre><p class="sub">仅示例报文构造。<code>originalCallId</code> 来自原调用；<code>validatedContext</code> 是执行器验证的完整 context 对象，含当前脚本 logic、必填字段、字段值和 revision，不是脚本名或增量补丁。<code>validatedFinalResult</code> 含核验后的 <code>response</code>，以及存在时的 <code>skill_result</code>。内部对象与外层报文分别序列化，保持公开 <code>output</code> 为字符串。</p></div>
+  <div><strong>S1 · 按普通事实输出策略继续</strong><pre><code>{"type": "response.create"}</code></pre><p class="sub">先完成上述结果写入，再按自然复述策略发送一次此请求；匹配结果回执异步核对，可在续答提交前后到达，不先等回执才发续答。网关沿用原生桥回写对应结果，不把此事件直接当作 native <code>response.create</code> 转发，也不把 <code>response.created</code> 当作结果已被接受。原生桥成功须核对实际 <code>HTTP 200</code> 与 <code>{"ok":true}</code>，应用匹配对应结果项的原 call_id／output；拒绝、未知或缺失回执不算成功，也不自动重执行业务。S1 与 S2 的 <code>EXACT_VERBATIM</code> 仍选 Linux 网关调用本机原生 <code>response.say</code> 的设计方向；独立 <code>audio_generation</code>、竞争音频抑制及历史同步须另行逐路验收，不由本页声明已实现。</p></div>
+</div>
+</section>
+
+<section id="delegation" aria-labelledby="delegation-title">
+<h2 id="delegation-title">S2 委托与事实播报时序</h2>
+<p>用 <code>session.start</code> 启用 <code>session.delegation.type="client"</code>，请求 v21 所需的 <code>query_evidence_v1</code>，并设置部署接受的 PCM 格式及采样率。v21 允许 16 kHz 或 24 kHz。应用读取 <code>session.started</code>，确认所需能力后再接收业务委托。Linux 网关只有在具备真实的原话证据来源、完成范围及话轮／原生调用绑定时才宣告此能力。保留原始用户转写和模型任务两份数据，再根据已核验绑定准入业务。</p>
+<div class="note"><p><strong>委托也固定 native 前缀，但不变成直接工具栈。</strong> 初始会话确定语音／路由 policy；完整脚本状态与内部技能轨迹留在 Mario／执行器，native 通过原委托的关联结果取得核验事实和必要对话状态。复用<a href="#native-request-pattern">稳定前缀＋动态结果尾部</a>模式，不用 <code>session.instructions.append</code> 逐步搬运脚本，不向 S2 添加 S1 的 <code>function_call_output</code>／<code>response.create</code>。结果内容采用固定的应用侧组织顺序；不凭本页新增 JSON 字段，实际 commentary 包装仍需验证保真。进度与终态分别处理，不把内部每一步都送回 native。</p></div>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S2 委托时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S2 委托时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12" role="cell" aria-colspan="2"><code>session.start</code> → 网关　｜　应用 ← <code>session.started</code><small>协商客户端委托与输入证据；固定 native 语音／路由 policy</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → <code>session.input_audio.append</code></div><div class="event e3 audio-event" role="cell" aria-colindex="4">← 原生音频<small>网关另取 ASR 证据</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 释放 <code>delegate(task)</code><small>确认来源与话轮提交，记录原生 <code>call_id</code></small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>session.delegation.created</code><small>记录 <code>delegation.id</code>、任务与原始转写证据</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event business-event" role="cell" aria-colspan="4" style="grid-column:2 / 6">应用 → Mario 校验并执行 → 应用收到核验结果<small>Mario 独立使用当前脚本状态；原话、任务和技能参数分别保存，内部技能结果不逐步回 native</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">06</div><div class="event e12" role="cell" aria-colspan="2">应用 → <code>session.commentary.append</code><small>按稳定内容结构返回核验结果与必要对话状态；使用原 <code>delegation_id</code>，不改写 native instructions</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">07</div><div class="event e12" role="cell" aria-colspan="2">应用 ← <code>session.commentary.appended</code><small>网关 ACK</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">08</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 → 原生调用关联与结果附着<small>映射原 native <code>call_id</code>，沿用工具结果历史续答；commentary ACK 不证明原生接受</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">09</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← <code>session.output_audio.delta</code> ← Thinker 续答 · Talker · 原生语音解码器<small>核对首段包含业务事实的音频和设备实际播放</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 3</strong>　Path B 的一次普通事实问答。直接回应从第 03 步进入原生声音支路。要求逐字的结果按<a href="#output-policy">最终输出策略</a>选择播报。</span><button type="button" class="zoom" hidden>放大 S2 时序图</button></figcaption>
+</figure>
+<div class="note warning"><p><strong>ACK、原生附着和播放各自验收。</strong> 源码走查记录显示，网关可以在原生结果附着前发送 commentary ACK。使用原生侧日志、后续事实音频和播放器观测分别确认后三段。输出音频总字节数不足以判定播报是否使用 Mario 结果。</p></div>
+<h3>报文字段摘录</h3>
+<p class="sub">示例仅展示关联所需的字段。开始会话时补齐目标部署接受的 <code>session.audio.format</code> 等字段。仅在选择自然事实播报后，应用使用示例所示的 <code>session.commentary.append</code> 提交核验后的终态文本。</p>
+<div class="code-pair">
+  <div><strong>应用 → 网关 · 开启 S2</strong><pre><code>{
+  "type": "session.start",
+  "session": {
+    "delegation": {"type": "client"},
+    "query_evidence": "query_evidence_v1"
+  }
+}</code></pre></div>
+  <div><strong>应用 → 网关 · 回传终态</strong><pre><code>{
+  "type": "session.commentary.append",
+  "event_id": "fixture_result_01",
+  "delegation_id": "&lt;原 delegation.id&gt;",
+  "content": "虚构样车配置记录显示，后排座椅通风为选装。"
+}</code></pre></div>
+</div>
+<p>当前轮次的 <strong>原始 ASR 转写</strong>、<strong>Thinker 任务提案</strong>和<strong>实际技能参数</strong>分别记录。关联键按职责保存，包括会话 epoch、输入与话轮版本、<code>delegation_id</code>、原生 <code>call_id</code>、Mario 状态版本和操作键。校验状态与权限后才执行技能。</p>
+</section>
+
+<section id="backoffice" aria-labelledby="backoffice-title">
+<h2 id="backoffice-title">S1 开启 BackOffice 的调用时序</h2>
+<p>上游以 <code>SOPHON_LIVE_BACKEND</code> 配置后台模型。若在替代方案中保留此能力，由 Linux 网关集成并实测。S1 客户端继续用 <code>/v1/realtime</code> 传送音频。目标构建要分别确认实际注入的工具、网关是否消费原生调用，以及客户端能观察到哪些事件。内部消费的委托需要用网关、后台模型和原生引擎的关联日志确认。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="S1 BackOffice 时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="S1 BackOffice 开启时序">
+      <div class="seq-head" role="row"><div role="columnheader">步骤</div><div role="columnheader">Linux 业务角色／薄客户端</div><div role="columnheader">Linux 协议网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">BackOffice／Mario 执行器</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12 audio-event" role="cell" aria-colspan="2">应用 → S1 会话与音频<small>记录网关的后台配置与有效工具</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e23 model-event" role="cell" aria-colindex="3" aria-colspan="2">网关 ← Thinker 委托<small>绑定原话、话轮和调用标识</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">网关 → 配置的 BackOffice 模型 → Mario 受控技能执行器<small>后台独立规划前缀＋动态业务数据；Mario 校验状态与授权，内部工具结果回后台循环</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">网关 ← 受控执行结果和回执<small>区分内部工具 ID 与外层 native delegate ID；最终核验结果按外层调用回传，不改写 native policy</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← S1 音频 ← Tag 根据核验后的结果续答<small>分别验证结果附着、事实实播和独占放行</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 4</strong>　BackOffice 开启的候选集成。目标构建的内部事件以跟踪记录为准。</span><button type="button" class="zoom" hidden>放大 BackOffice 时序图</button></figcaption>
+</figure>
+<div class="note warning"><p><strong>每个业务任务只用一个规划者。</strong> 第三方案由 BackOffice 规划，Mario 保留权威状态、授权、脚本校验和技能执行。尚未接上这些控制的 stock BackOffice 只做隔离的只读 mock 诊断。正式验收还需要证明原话绑定及播报放行。</p></div>
+<p><strong>两层工具循环，两套稳定前缀。</strong> native 保持固定语音／delegate 路由前缀；BackOffice 使用独立规划 policy 和业务工具，把本步脚本状态、用户证据、内部工具结果放在其数据／工具消息中。内部技能回包先交给后台模型，最终委托结果才回到外层 native <code>call_id</code>；不能把内部结果接受当作外层接受，也不把后台内部步骤逐个改写进 native system。受控进度仍走既定独立路径，不冒充终态。现有 stock 后台会重组转写和历史 actions，S2 更新也可能包装动态内容，因此本页的<a href="#native-request-pattern">前缀稳定目标</a>仍需按真实渲染请求验证，不能据分层图推断实现已具备 append-only 历史或缓存收益。</p>
+</section>
+
+<section id="turns" aria-labelledby="turns-title">
+<h2 id="turns-title">话轮与语音生成</h2>
+<p class="sub"><strong>原输入就绪，而非提案先到就倒计时。</strong> 原输入 endpoint 到达后，才启动 <code>2500.000ms</code> ASR／转写发布就绪预算；<code>15000.000ms</code> 整体提案上限仍约束卡住的 endpoint，超时通知仅另有至多 <code>1000.000ms</code> 尽力清理。自然重新开口保留有界原 ASR，却继续隔离旧 generation／turn／input 提案；取消／断线仍清理。只使用原输入记录，不借新转写或历史补齐。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="音频与话轮运行状态"><table>
+<thead><tr><th scope="col">状态</th><th scope="col">客户端和 Live 网关</th><th scope="col">原生 Tag</th></tr></thead>
+<tbody>
+<tr><th scope="row">安静／等输入</th><td>持续送来的安静 PCM 会流向网关与引擎。参考实现约每 100 ms 检查一次，超过 300 ms 无客户端音频包后给原生引擎补 100 ms 零值音频。</td><td>补零直达适配器，供引擎累积静音。没有待决话轮或待回传任务时，安静输入保持监听。</td></tr>
+<tr><th scope="row">客户说话／短停顿</th><td>网关 VAD 和 ASR 跟踪输入并产出转写证据。当前 energy VAD 使用 <code>20.000ms</code> 窗口，起点默认 <code>300.000ms</code>，<code>SOPHON_LIVE_VAD_E_STOP_MS</code> 停点默认 <code>900.000ms</code>，不是旧参考的 <code>500.000ms</code>；Silero 的独立配置不变。</td><td>原生话轮检查独立运行。满足参考门槛时可先静默草拟回复，随后根据话轮检查决定是否释放。草拟与话轮确认各自记录。</td></tr>
+<tr><th scope="row">Sophon 回复／等业务结果</th><td>公开音频事件持续流向播放器，应用可异步等待 Mario。网关输出的静音与持续音频都要结合事实和播放记录判断。</td><td>Thinker 使用当前话轮和已附着结果生成回复文本。Talker 生成语音 token，原生语音解码器 生成波形。业务结果和临时进度按各自通道处理。</td></tr>
+</tbody></table></div>
+<h3>参考 Tag 停顿检查</h3>
+<p>计时以引擎收到的静音为基准。上游参考实现可在至少 300 ms 语音和约 50 ms 静音后开始草拟，第一项话轮检查约在 200 ms 静音处。下图是旧指南追踪到的参考配置。部署联调应记录实际参数、分包和调度值。</p>
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="静音检查顺序，可横向滚动">
+    <div class="timeline">
+      <ol class="ticks" aria-label="静音检查时间与 finished 分数门槛">
+        <li><strong>0.20 s</strong><span>≥ 0.95</span></li><li><strong>0.35 s</strong><span>≥ 0.85</span></li><li><strong>0.50 s</strong><span>≥ 0.70</span></li><li><strong>0.80 s</strong><span>≥ 0.50</span></li><li><strong>1.30 s</strong><span>≥ 0.35</span></li><li><strong>2.00 s</strong><span>≥ 0.25 · 可触发兜底</span></li>
+      </ol>
+      <p>门槛用于判断话轮完成。2.0 s 兜底适用于当前仍待决的话轮，释放后清理或推进该话轮。客户持续安静时保持监听。</p>
+    </div>
+  </div>
+  <figcaption><span><strong>图 5</strong>　静音检查顺序。横向间距表示检查顺序，时间以各节点标签为准。</span><button type="button" class="zoom" hidden>放大话轮图</button></figcaption>
+</figure>
+<p class="sub">如果客户端另外实现每 300 ms 发送一帧静音，它属于客户端发包策略。网关补零依据的是客户端音频包间隔。Tag 话轮检查依据原生引擎收到并累计的输入，当前 <code>900.000ms</code> energy 网关停点与旧参考 <code>200.000ms</code> 原生检查点各自独立；前者不能证明后者的运行配置或时机。</p>
+</section>
+
+<section id="output-policy" aria-labelledby="output-policy-title">
+<h2 id="output-policy-title">最终输出策略</h2>
+<p class="sub"><strong>设计与交付边界。</strong> 本节的 native say、历史／KV 校正、<code>600.000ms</code> filler 和回执重播保留为设计／待验收要求，不是近期 S1 修正已经交付的能力。当前 Worklet 已实现有界 <code>100.000ms</code> 启动预留／等待（另至多一个渲染量子）、跨包连续插值，以及立即弃旧队列后至多 <code>5.000ms</code> 合成 fade；正常结束的短回复立即排尾。prefill、饥饿静音、fade 不消耗源样本；渲染不等于设备可听。</p>
+<!-- UPDATED v21.1: S1/S2 EXACT_VERBATIM 共用本机原生 response.say；进度不占终态槽。 -->
+<p>应用根据已配置的场景规则和 Mario 权威结果，在提交可能触发播报的内容之前选定输出方式。网关和原生适配器执行音频放行控制，播放器停止过期代次。所有启用的场景都应验证这个控制点在首段相关音频变得可听之前生效。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="播报结果决策表"><table>
+<thead><tr><th scope="col">输入与结果状态</th><th scope="col">播报方式</th><th scope="col">放行条件</th></tr></thead>
+<tbody>
+<tr><th scope="row">已核验的普通事实</th><td>S1 BackOffice 关闭时使用原 <code>call_id</code> 回传 <code>function_call_output</code>，S2 使用原 <code>delegation_id</code> 回传 <code>session.commentary.append</code>。S1 BackOffice 开启时，验证网关内部回传与原调用的绑定。原生 Thinker 用核验结果自然复述，Talker 和 原生语音解码器 从当前会话回传声音。</td><td>事实与当前输入、车型及会话版本一致，并可观察到原生附着和事实实播。</td></tr>
+<tr><th scope="row">关键价格、预约 ID、日期或承诺 · <code>EXACT_VERBATIM</code></th><td>S1、S2 均由 Linux 网关适配器直接在同会话的本机 <code>127.0.0.1</code> 原生控制路径调用 <code>response.say</code>，使用 Mario 批准的文本和独立 <code>audio_generation</code> ID。绕过 Thinker 自然改写，抑制竞争生成。设计复用本机工具桥传输 say，具体部署能力另验，不虚构 S2 公共事件或向音频 WebSocket 发送未经定义的报文。</td><td>实播内容符合批准文本且只有一个输出所有者。验收 <code>I</code> token 插话停止、已消费样本精确范围及历史／KV 同步；数值、日期和承诺须有权威回执。</td></tr>
+<tr><th scope="row">缺少结果、能力不可用或轮次过期</th><td>暂缓事实播报。在适用时用已验证的中性说明或澄清。可选 Path A 回退在安全会话边界沿用已存业务结果。</td><td>过期或无依据的事实零播报。保留已完成的业务及回执，切换播报方式不重复执行业务。</td></tr>
+</tbody></table></div>
+<p class="sub">客户改口、插话或要求再说一遍时，按<a href="#interruption">改口、音频取消和确认语重播</a>的规则选择输出。</p>
+<div class="note warning"><p><strong>逐字设计方向已选，未等于运行交付。</strong> <code>response.say</code> 是 S1 与 S2 的标准 <code>EXACT_VERBATIM</code> 通道，不再探索另一种 S2 逐字方式。普通事实继续用 S1 <code>function_call_output</code> / S2 <code>session.commentary.append</code> 让 Thinker 自然表达。逐字终态仍关联原调用，但终态记账不得触发第二次普通播报。say 接收或 commentary ACK 均不证明设备实播或历史修正。当前控制契约仍报告历史截断 unsupported、设备播放 unknown；下述消费范围与 KV 同步是待交付的强制验收要求，而非已实现的能力。</p></div>
+<p><strong>待验收的上下文同步约束。</strong> <code>response.say</code> 完成播放或被打断后，Linux 网关必须按薄客户端回报的源音频已消费样本范围，将实际说出的文本幂等回注／校正到 Thinker 对话历史与 KV cache，且在后续推理前完成。可靠对齐文本与音频；不能按墙钟或字符比例猜精确前缀。若原生历史已有 say 条目，去重并移除未播后缀，失效／重建受影响的 KV 后缀。没有消费回执或可靠对齐时标为未验证，不能把整段请求文本当成用户已听到的内容。</p>
+<p><strong>待验收的 600.000ms 进度语音与严格槽位保留。</strong> 以业务派发为 <code>t</code>，Linux 网关启动一次单调时钟定时器。Mario 在 <code>t + 600.000ms</code> 仍非终态且允许播报时，独立调用 <code>response.say</code> 或播放本地缓存音频（如“让我帮您查一下……”），标记 <code>interim_filler</code> 并分配独立 <code>audio_generation</code> ID。到期原子复查状态；Mario 提前返回终态立即取消定时器，终态播报接管前清除 filler，用户插话或改口时立即停播并清队列。严禁将进度文字写入原生 <code>call_id</code> 的 <code>function_call_output</code> 或 S2 背后的主要终态槽；各调用槽只结算该调用已验证的最终输出；S1B 的 <code>switched</code>／<code>noop</code>／<code>skill</code> 和受控 <code>rejected</code> 不是整项业务的成功终态，S1A 的 <code>final</code> 与 S2 的业务终态也不混同。pending、取消请求、未知结果均不伪装成功。filler 的消费文本也按上述规则同步历史，但不占业务结果槽、不充当业务事实。</p>
+</section>
+
+<section id="interruption" aria-labelledby="interruption-title">
+<h2 id="interruption-title">改口、插话、音频取消与确认语重播</h2>
+<p>这四种操作分别影响<strong>当前业务意图、用户此刻的话轮、正在生成或播放的音频，以及一条已经核验的业务确认</strong>。Linux 网关对业务状态、原生调用和语音交付分别记账。S1、S2 与 BackOffice 开启方案共用这套状态判断，各自验证可用的语音控制。</p>
+<p class="sub"><a href="#interruption-semantics">处理规则</a> · <a href="#interruption-protocol">协议复用与扩展</a> · <a href="#interruption-tests">测试与通过条件</a></p>
+
+<h3 id="interruption-semantics">何时保留业务，何时停止音频</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="改口、插话、音频取消与重播的处理规则"><table>
+<thead><tr><th scope="col">客户行为</th><th scope="col">Linux 网关与 Mario 怎么处理</th><th scope="col">语音结果</th></tr></thead>
+<tbody>
+<tr><th scope="row">改口或修正<br>“我问的是远航版”</th><td>用户的修正提交后，推进相关输入或车型版本，将被替换的调用标为过期。尚未执行的旧操作按准入规则撤回。已写入的业务保留权威回执，后续修改在核验原状态和权限后单独处理。T0 每会话只准入一笔业务。</td><td>过期结果应止于附着检查。已经附着的旧结果在放行检查拦截。已进入播放器的旧代次由播放器切断。</td></tr>
+<tr><th scope="row">插话或附和<br>“等一下”／“嗯”</th><td>VAD 或话轮信号先帮助让开语音播放。等原话和上下文明确后，判断这是修正、新请求、取消意图还是附和。单个“嗯”有时也是业务确认，按当前脚本和上下文判断。无关插话或确认有效的附和可保留待决业务。</td><td>用户占用话轮时暂停或延后事实播报。重新获得播报权后，才释放仍有效的结果。</td></tr>
+<tr><th scope="row">取消音频<br>“别说了”或打断正在播的声音</th><td>播放器立即停止该音频代次、清理本地待播队列并记录已播放边界。网关撤销旧输出的播报权，再请求或观测当前构建支持的原生生成终止。业务取消另走 Mario 和服务方，以权威取消回执更新状态。</td><td>旧代次迟到的音频包直接丢弃。收到网关 ACK、原生停止和设备停止是独立的观测。</td></tr>
+<tr><th scope="row">重播确认语<br>“没听清，再说一遍”</th><td>按会话、权限和相关业务操作定位原权威回执，核对当前有效性。给这一次播报分配新的交付身份及音频代次，沿用原业务操作键和回执。若预约已变更或回执不适用于当前请求，先说明当前状态或澄清。</td><td>有 <code>EXACT_VERBATIM</code> 要求时固定走本机原生 <code>response.say</code>。按新的播报记录跟踪实播，业务执行次数保持一。已过期的结果槽留作历史，重播走播报控制路径。</td></tr>
+</tbody></table></div>
+
+<figure>
+  <div class="scroll visual" tabindex="0" role="region" aria-label="改口与迟到结果时序图，可横向滚动">
+    <div class="seq" role="table" aria-label="旧车型结果与新车型结果乱序返回示例">
+      <div class="seq-head" role="row"><div role="columnheader">时间</div><div role="columnheader">客户／播放器</div><div role="columnheader">Linux 网关</div><div role="columnheader">同机原生 Tag</div><div role="columnheader">Mario／业务服务</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">01</div><div class="event e12 audio-event" role="cell" aria-colspan="2">客户 → “星河版后排座椅通风是什么配置？”<small>输入与车型版本 r17 关联</small></div><div class="event business-event" role="cell" aria-colindex="4" aria-colspan="2" style="grid-column:4 / 6">查询 A 开始</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">02</div><div class="event e12" role="cell" aria-colspan="2">客户 → “改成远航版”<small>修正提交为 r18，作废 A 的播报权</small></div><div class="event e3 model-event" role="cell" aria-colindex="4">撤销旧输出<small>迟到片段丢弃</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">03</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">查询 B 经准入后返回“标配” → 绑定 r18 并附着<small>T0 等 A 退出有效准入槽之后再准入 B</small></div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">04</div><div class="event audio-event" role="cell" aria-colspan="3" style="grid-column:2 / 5">播放器 ← 新代次仅播报“远航版是标配”</div></div>
+      <div class="seq-row" role="row"><div class="step" role="cell">05</div><div class="event business-event" role="cell" aria-colindex="3" aria-colspan="3" style="grid-column:3 / 6">A 的旧回包迟到“选装” → 记录接收，阻止附着和播报<small>检查原调用 ID 和状态版本，而不是按完成先后放行</small></div></div>
+    </div>
+  </div>
+  <figcaption><span><strong>图 6</strong>　虚构车型回放。查询 B 先完成，A 的旧回包迟到。若 A 仍占用准入槽，B 保持排队。</span><button type="button" class="zoom" hidden>放大改口时序图</button></figcaption>
+</figure>
+
+<h3 id="interruption-protocol">先复用现有协议，再对缺口做版本化扩展</h3>
+<p>上游 Sophon 已说明 S1 的 barge-in 截断、S2 的服务端打断和 S1 的逐字播报扩展。以下事件是复用候选。把 OpenAI Realtime 的兼容参考和固定 Sophon 构建的实测分开记录，每个控制分别确认网关接收、原生效果和播放器结果。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="现有协议复用与实测边界"><table>
+<thead><tr><th scope="col">需求</th><th scope="col">可复用的上游机制</th><th scope="col">固定构建实测</th></tr></thead>
+<tbody>
+<tr><th scope="row">侦测插话，停止旧音频</th><td>S1 的打断／截断能力。用目标 S1 实际发出的语音开始事件，例如兼容参考中的 <code>input_audio_buffer.speech_started</code>，驱动播放器停播。S2 复用 Live 自带的服务端打断及 <code>session.output_audio.delta</code> 音频流。</td><td>职责编排优先在播放器本地清队列。分别注入迟到音频和打断通知，验证实际停播、旧输出拒绝以及新代次续播。S2 连续输出可能含静音帧，按设备及输出归属取证。</td></tr>
+<tr><th scope="row">结束旧生成并截断历史</th><td>用原生 VAD 打断和可用的响应终止事件。<code>response.cancel</code>、<code>conversation.item.truncate</code> 与 <code>audio_end_ms</code> 属于 Realtime 兼容参考。</td><td>在选定 Sophon S1 / 原生构建上分别实测显式取消、原生停止、历史截断。按源音频的实播位置换算截断时间。S2 按原生桥和实际支持的控制验证。播放器停播无需等待服务端确认。say 完播或打断后，按实际已消费样本同步历史／KV，移除未播后缀再处理追问。</td></tr>
+<tr><th scope="row">结果回到已提交话轮</th><td>S1 仍用原 <code>call_id</code> 的 <code>function_call_output</code>。S2 仍用原 <code>delegation_id</code> 的终态 <code>session.commentary.append</code>。BackOffice 开启时核对内部原生关联。</td><td>需同时通过原话、状态版本、会话和输出所有权检查。原槽接收该次调用的校验结果或受控拒绝，不把 S1B 切脚本／skill 状态映射成整项业务 succeeded；S1A 外层 final 与 S2 业务终态分开。超过 <code>t + 600.000ms</code> 的进度走独立 say／缓存 <code>interim_filler</code> 代次，不用 commentary、<code>function_call_output</code> 或其他主结果槽承载进度。</td></tr>
+<tr><th scope="row">重播确定的批准语句</th><td>S1、S2 均由 Linux 网关调用本机原生 <code>response.say</code>，沿用原回执但分配新的 <code>audio_generation</code> ID。普通事实仍可走自然复述路径。</td><td>逐字检查价格、预约 ID、日期和承诺，验证 <code>I</code> token 打断、消费范围、重播去重及历史／KV 同步。能力不可用时暂缓，不以自然改写代替逐字承诺。</td></tr>
+</tbody></table></div>
+<p class="sub"><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md#protocol-coverage">Sophon Live 协议覆盖与 say 扩展</a> · <a href="https://developers.openai.com/api/docs/guides/realtime-conversations#interruption-and-truncation">OpenAI Realtime WebSocket 打断参考</a> · <a href="https://developers.openai.com/api/docs/guides/live-delegation">GPT‑Live 委托与回传参考</a></p>
+
+<h4>确认缺口后再扩展的接口</h4>
+<p>下表是<strong>候选数据契约</strong>。优先在 Linux 网关内部存储原话、版本、操作键和回执。只有跨边界而现有接口缺少证据的字段，才进入项目扩展。沿用已存在的会话、调用或输出标识。发送扩展前用项目版本／能力协商确认双方支持，旧客户端继续使用已验证的基础行为。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="待验证的最小协议扩展"><table>
+<thead><tr><th scope="col">缺失的证据</th><th scope="col">最小扩展数据</th><th scope="col">启用前的验收</th></tr></thead>
+<tbody>
+<tr><th scope="row">旧结果到了，原生侧无法证明附着到哪一轮</th><td>在确实缺失的桥接边界传递原生调用标识与原输入／已提交话轮关联，提供可对照该调用的附着观察。S2 继续使用项目的 <code>query_evidence_v1</code> 检查原话绑定。</td><td>正确目标附着可追踪，旧轮次、跨会话或映射缺失时停止放行。</td></tr>
+<tr><th scope="row">无法区分旧代次音频或判明实际播出位置</th><td>在 Linux 网关到播放器的边界携带交付身份、输出代次和必要的样本范围。播放器回报源音频坐标中的已消费区间或停止点。</td><td>迟到、乱序和重复范围可识别。若设备位置无法观测，记录实播未知并保留该验收缺口。</td></tr>
+<tr><th scope="row">显式停止命令的 ACK 无法证明生效</th><td>用稳定的控制命令 ID、目标输出代次和明确的处理状态关联。命令接收、引擎生效、播放器停止分别采证。</td><td>相同命令的重传可去重。迟到 ACK 无法恢复旧播报权，重连后可重新核验真实状态。</td></tr>
+</tbody></table></div>
+<div class="note"><p><strong>重播多数可以先在应用层解决。</strong> 读取 Mario 原回执，生成新的受控播报，并复用当前已验收的播放接口。有足够的输出身份与实播观测时，可以沿用现有事件。</p></div>
+
+<h3 id="interruption-tests">设计测试与通过条件</h3>
+<p>先用固定语音、虚构车型事实和 mock 回执做可复现故障注入，再在同一 32B Tag 和 Linux 网关构建上做有播放器的联调。三条路线各记录可用控制与缺失证据。关键时点同时记录原生调用 ID、输入／状态版本、业务操作键、播放代次、网关接收、原生附着和实际播放边界。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="改口、音频取消与重播测试矩阵"><table>
+<thead><tr><th scope="col">用例</th><th scope="col">故障或事件顺序</th><th scope="col">通过条件</th></tr></thead>
+<tbody>
+<tr><th scope="row">改口后结果逆序</th><td>A 查星河版、B 改查远航版。A 作废并退出准入后放行 B，令 B 回包早于 A 迟到回包。</td><td>只允许 B 的事实实播。A 没有新的原生附着或可听旧音频。另测 A 未释放时 B 保持排队。</td></tr>
+<tr><th scope="row">改口与业务提交竞争</th><td>分别在试驾预约提交前、提交后但业务回执响应丢失时改时间。</td><td>未准入的旧写入零执行。已提交的记录保留。按原操作键查询不确定结果。改期在确认原业务和新授权后执行。</td></tr>
+<tr><th scope="row">附和与明确打断</th><td>输入“嗯”和“等一下，换一个版本”，让工具仍处于待决。</td><td>附和时保留仍有效任务，并在合适话轮再播。改口时阻止旧结果。报告错误抑制和旧事实泄漏。</td></tr>
+<tr><th scope="row">附着后、播出前取消</th><td>让模型已经接入结果，用户在旧音频进入播放器前打断。</td><td>原生附着有记录，旧代次实际播出量为零。下一段音频对应新的有效回复。</td></tr>
+<tr><th scope="row">播报中途取消，迟到音频</th><td>正在播报价格或日期时打断，重复和乱序发送旧代次片段。</td><td>原生 <code>response.say</code> 在 <code>I</code> token 插话时干净停止；播放器记录独立 <code>audio_generation</code> ID 与精确已消费样本范围，停止边界后的旧片段不再排播。仅实播文本回注历史／KV，追问不继承未播承诺，业务回执保留。</td></tr>
+<tr><th scope="row">停止 ACK 丢失或迟返</th><td>重传相同停止命令，然后重连。让旧 ACK 在新一代音频开始后到达。</td><td>同一停止控制幂等，旧 ACK 不改变新代次。实际停止和可知实播各有证据，缺证据记为未知。</td></tr>
+<tr><th scope="row">按原回执重播</th><td>同一预约已确认，首次播到一半被打断。客户要求再说一遍，并模拟一次重播请求重复。</td><td>请求级去重只放行一次新播报。关联同一操作键和原回执，产生新交付身份与代次。预约写入总数为一。逐字内容实播符合批准话术。</td></tr>
+<tr><th scope="row">回执失效或精确控制不可用</th><td>预约已经修改，或当前路线缺少经过验收的逐字播报能力。</td><td>使用当前权威状态澄清，或执行已批准的暂缓／安全边界回退。旧承诺零播报，无额外业务写入。</td></tr>
+<tr><th scope="row">进度、终态与重复调用</th><td>先产生进度，再提交核验终态，重复送入已处理的调用或终态。</td><td>延迟超过 <code>600 ms</code> 时仅有独立 <code>interim_filler</code> 代次，原结果槽进度写入数为零。提前／到期竞争返回终态时取消并复查，插话／改口立即清除 filler。随后仅一次核验终态结算与事实回复，普通复述或 EXACT_VERBATIM 各走指定通道。不同参数混用相同操作键时拒绝，跨会话结果不附着。</td></tr>
+</tbody></table></div>
+<p>报告已入队和已实播的音频范围、用户开始打断到设备停止的延迟，以及过期事实播出数、重复业务写入数、误抑制数。调试客户端只有诊断事件时，可以验收事件与关联。实播测试需要带播放器的客户端。涉及原生控制和扩展的通过情况以选定部署回放结果为准。</p>
+</section>
+
+<section id="acceptance" aria-labelledby="acceptance-title">
+<h2 id="acceptance-title">T0 联调、对照与验收</h2>
+<p class="sub"><strong>私有诊断 v3。</strong> <code>sophon.s1.application-observation.v3</code> 每条包含 nullable <code>failure_category</code>，首次识别立即发一次 <code>session_failure</code>，终态保留首故障；干净关闭可完整，失败／丢写／未结算不可通过。历史 v1/v2 按独立严格 schema 校验，不混版。默认关闭的 <code>--dev-ignore-session-allowance</code> 仅跳本地建议性余量／reserve 预检，警告留 stderr，不改服务器准入、计数、lease、claim 或会话授权；dev 记录不能证明保留人工余量的 live 验收。</p>
+<p class="sub"><strong>计时与四跳证据。</strong> 计时记录含人类关联用 <code>ts_utc</code>、具体 <code>clock_domain</code>／origin 与 <code>mono_ms</code> 或 <code>render_clock_ms</code>；数值时间字段以 <code>_ms</code> 结尾、毫秒三位小数，时长从原始单调读数计算，不用 UTC。不同域或不同 origin 禁止相减，除非校准有实例、偏移约定、有效区间与不确定度。源音频坐标为整数 <code>[sample_start,sample_end)</code>、<code>consumed_samples</code> 配 <code>sample_rate_hz</code>，与设备率分开。完整四跳要验证 <code>session_id</code>／<code>turn_id</code>／<code>generation_id</code>／<code>delivery_id</code> 的生产者和别名映射，并分别观察 engine ready（请求状态快照 <code>speculative_release</code>）、adapter receipt/enqueue、gateway serialization/successful send 与 first render。当前私有应用诊断的 native 身份未知、<code>trace_complete=false</code>，不伪造关联，不证明物理播放或端到端延迟改善。</p>
+<!-- UPDATED v21.1: T0 明确验收 say 打断、代次、消费范围、历史和 filler 槽位隔离。 -->
+<p class="sub">下表保留原 v21 历史测试快照，不是最新 S1B 调用计数或当前部署状态。v21.6 的 CODE-CONFIRMED 指近期源码修正；CHECK-CONFIRMED 仅引用 V3/V4 已记录 Windows／Linux CPU 与隔离 Chrome 回归，本次文档任务没有重跑产品测试。后续记录虽见 switch／skill 执行和结果回执，完整 live 资格仍非通过；本页不宣称 R11 验收成功。S1A 自动测试 v5 待批准，不当成已交付。</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="S1 S2 当前验证边界"><table>
+<thead><tr><th scope="col">测试</th><th scope="col">已观察</th><th scope="col">待验收</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows 离线合成测试</th><td>两种适配器都通过合成对端和 HTTP mock 闭环。独立客户端／网关报告记录 76 项聚焦测试通过，其中 S1 31 项、S2 24 项、传输 21 项。</td><td>真实模型发出调用、返回结果接入和设备播放。</td></tr>
+<tr><th scope="row">真实 S1 · BackOffice 关闭</th><td>用户报告可连接本地 32B Tag。早先的实测收发了音频，完成的 <code>mario_request</code> 为零。</td><td>用引擎日志固定实际 checkpoint；验收自然工具调用、一次 Mario 执行和事实播报。</td></tr>
+<tr><th scope="row">S1 · BackOffice 开启</th><td>上游文档说明此配置。目标本地构建尚无实测记录。</td><td>核实有效工具、后台规划与工具调用、原话绑定、结果回传和事实播报。</td></tr>
+<tr><th scope="row">真实 S2</th><td>已建立会话并收到客户端委托模式回显。<code>session.started</code> 未回显 <code>query_evidence_v1</code>，客户端在发送音频前停止。此前 v29 在同一握手点受阻。</td><td>定位实际网关实例与构建，确认能力后验证委托、Mario 回调和播报。当前没有进入模型委托测试。</td></tr>
+</tbody></table></div>
+<p>上述“零调用／未联调”只描述早期快照，不覆盖近期 S1B 进展。真实 Mario harness 与完整 native／live 验收仍单独记录，不能由离线、上传、部分音频或视频推定完成。对外协议别名 <code>gpt-live-1</code> 与实际权重由不同边界提供证据。</p>
+<h3 id="route-comparison">同一 32B Tag 上的协议对照</h3>
+<p class="sub">近期多轮自动检查须关联实际应用执行与原 call_id／完整 output 接受回执、续答、有效最终文本、非零 PCM 与本地渲染；中间／工具／空文本事件可保留，却不能代替最终答复。录像须有完整序列与终态，失败、丢失、额外最终候选或未结算调用不通过；不能靠视频或正确事实反推业务调用成功。</p>
+<p>三组使用相同的音频、车型上下文、网关构建、Tag 插件、32B Tag checkpoint、声音和只读 mock 事实。先核实薄客户端使用 Linux 网关单一加密外部端口（如 <code>:9001</code>）上的 S1/S2，Linux 上游仅使用同机 <code>127.0.0.1:8000</code> / <code>:8700</code>。固定 Mario 规划与执行，再对照 S1 关闭 BackOffice 和 S2 的协议差异。再固定 S1 协议，开启 BackOffice，记录后台 checkpoint、规划次数和额外延迟。每次开新会话，普通复述和逐字控制分开测试。记录尝试数、准入数与阻塞阶段。</p>
+<ol class="check">
+<li><strong>固定目标构建并检查证据。</strong> S1 关闭 BackOffice 时核对原话、已提交话轮和函数调用绑定。S2 核对 <code>session.started</code> 是否确认所需能力。S1 开启 BackOffice 时核对网关向后台传递的原话和调用身份，追踪工具实际由谁执行。T0 同时保留 Path A 的正确性对照与回退。</li>
+<li><strong>输入一条明确的虚构车型问题。</strong> 例如“请查询虚构样车 A 的星河版，后排座椅通风属于标配、选装还是没有？”口头输入保持车型与配置明确。把“选装”这一已知答案留在标明为 mock 的结果里。Linux 网关内的业务角色负责执行和回写，测试客户端记录相关事件。</li>
+<li><strong>记录发布和执行。</strong> 记录 S1 <code>call_id</code> 或 S2 <code>delegation_id</code>、输入证据版本和原生来源。确认自然产生的调用驱动一次 mock 执行。合成事件用于离线测试。</li>
+<li><strong>S1 固定策略与结果状态交付。</strong> 初始配置必须真实成功；在拒绝中途改写 instructions 的受控对端上，验证 S1A／S1B 的 policy/tools 不随业务结果变化，完整脚本状态只通过原调用的结果交付。核对提交、真实匹配回执与续答；缺失／冲突回执、失败初始配置、过期／未知结果不得通过。保留输入校验、授权、去重、代次隔离和不自动重执行业务的边界；本项已有 V3/V4 离线回归记录，但不表示当前部署已激活或完整 live 验收通过。</li>
+<li><strong>分层请求与缓存证据。</strong> 分别固定 native 与规划器的模型／模板／policy／工具版本，比较连续工具续答的实际 token 前缀，确认新输入、脚本状态与关联结果不无故重写早期前缀。覆盖 S1A、S2 和 BackOffice 的内外层回包，以及插话、历史修正和上下文裁剪；不为缓存保留过期状态。实际缓存证据不足时标“未验证”，不把 prompt 字符串相似、重新渲染、配置项启用或 <code>pc_hit</code> 当作命中率；缓存性能验收不能替代业务正确性、真实结果接受或音频验收。本次文档修改不授权模型／性能测试。</li>
+<li><strong>记录结果与声音。</strong> 用原调用或委托 ID 发送终态。分别记录网关确认或对应接收事件、原生附着、正确事实的后续音频和设备实播。缺失记录标为“未验证”。首音与首事实音从最后一段用户语音结束计时，分别报告 p50、p95 和样本数。服务器区间用同一 <code>CLOCK_MONOTONIC</code>；客户端实播需独立时钟／样本证据。<code>t + 600.000ms</code> 只是从派发开始的 filler 触发阈值，不是首事实或端到端实播保证。</li>
+<li><strong>验证标准逐字路径。</strong> S1、S2 的 <code>EXACT_VERBATIM</code> 均经 Linux 网关调用本机原生 <code>response.say</code>。验证 <code>I</code> token 插话时干净停止、分配独立 <code>audio_generation</code> ID，并在 Thin Audio Client 记录精确已消费样本范围。完播与打断分别验证实际已说文本回注 Thinker 历史／KV，后续追问保留已播记忆、不继承未播承诺。</li>
+<li><strong>验证进度槽位隔离。</strong> Mario 超过 <code>t + 600.000ms</code> 未终态时，独立 say／缓存音频的 <code>interim_filler</code> 不占原 <code>call_id</code> 结果槽。注入提前终态、到期竞争、插话和改口，验证取消定时器／清除 filler、终态仅结算一次。分别测 filler 首音与终态首事实，不能把填充语当事实答复。</li>
+<li><strong>验收场景和音频放行。</strong> 重放普通闲聊、业务委托、漏委托、跨会话结果和客户修正。验证无业务闲聊零调用，漏委托零无依据事实播报。分别增加同会话逐字场景，并让普通草拟音频与关键结果竞争。核对设备只播出已批准文本，同时统计漏调用、误调用、Mario 与 BackOffice 的规划次数及后台超时。</li>
+<li><strong>验证不可用和重试。</strong> 当逐字控制不可用时，检查暂缓或安全边界回退。保留已验证业务回执，重复结果或播报切换不重复执行业务。另行验证真实 Mario harness 的脚本、状态、技能和回执。</li>
+</ol>
+<div class="table-scroll" tabindex="0" role="region" aria-label="委托失败定位表"><table>
+<caption>先定位实际失败边界，不把提交／回执／渲染等同于业务或设备成功</caption>
+<thead><tr><th scope="col">最后看到的证据</th><th scope="col">优先定位</th></tr></thead>
+<tbody>
+<tr><th scope="row">S2 能力未回显，尚未发送音频</th><td>查处理会话的实际网关实例、加载构建和请求字段解析。</td></tr>
+<tr><th scope="row">有音频或转写，缺公开调用事件</th><td>核对实际端点和有效工具配置，依次查看 Thinker 提案、原生释放、网关发布。</td></tr>
+<tr><th scope="row">有函数完成或委托事件，mock 未调用</th><td>查客户端事件解析、去重、当前轮次绑定与准入拒绝原因。</td></tr>
+<tr><th scope="row">提案已来，原输入尚未 endpoint／ASR 未发布</th><td>分别检查 <code>input_endpoint_timeout</code> 与 <code>asr_readiness_timeout</code>；就绪预算从原 endpoint 开始。<code>query_unavailable</code> 不授权借新转写或盲重试。</td></tr>
+<tr><th scope="row"><code>unauthorized_skill</code>／未先切 Script_4</th><td>保留拒绝和无副作用；按可信 recovery 提示的 <code>switch_script</code> 另行提案，真实通过后才调用 skill，不能由客户端自动跳守卫。</td></tr>
+<tr><th scope="row">有 output 提交／续答，无匹配接受回执</th><td>核对 <code>conversation.item.created</code> 的原 call_id 和完整 output；HTTP／response.created／录像不代替它。未知、过期或写入不确定不自动重投。</td></tr>
+<tr><th scope="row">准入拒绝、上游关闭、会话截止或异常断线</th><td>查看有界 <code>failure_category</code>／首个 <code>session_failure</code> 与终态完整性。无 native ID 的准入失败保持 unbound；原始异常／转写不写入常规日志，也不把通用 failure 猜成 native 崩溃。</td></tr>
+<tr><th scope="row">S1 脚本执行成功，native instructions 更新被拒，尚未提交结果</th><td>检查是否仍在使用旧的“改写 instructions → 等 ACK → 回结果”关卡。新契约保持会话 policy/tools 固定，以原 call_id 返回完整状态；不能吞掉拒绝、伪造无操作 ACK 或据此重执行业务。源码更新／上传不等于 native 激活；仍需真实结果接受与续答证据。</td></tr>
+<tr><th scope="row">有 commentary ACK，缺原生附着</th><td>查 <code>delegation_id</code> 到 <code>call_id</code> 的关联、原生桥、结果槽和当前输出代次。</td></tr>
+<tr><th scope="row">有附着，缺实际事实播报</th><td>查 Thinker 续答、当前语音所有权、Talker、原生语音解码器、输出释放与播放器。保留首音和首事实实播两个指标。</td></tr>
+</tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="三种方案的建议与采用条件"><table>
+<thead><tr><th scope="col">候选</th><th scope="col">本项目建议</th><th scope="col">采用条件</th></tr></thead>
+<tbody>
+<tr><th scope="row">S1 · BackOffice 关闭</th><td><strong>当前优先。</strong> 已在公开中继中验证音频交换。取得真实原生绑定后，在 Linux 同机拓扑上优先验证一条只读闭环。</td><td>原话与调用绑定，工具只执行一次，核验事实确实由设备播出。</td></tr>
+<tr><th scope="row">S2 · 客户端委托</th><td><strong>长期优先候选。</strong> 原生任务委托贴合 Mario 的脚本和状态分工。</td><td>Linux 网关提供并绑定真实 <code>query_evidence_v1</code>，用同一录音与事实跑通原生委托、回传和播报。</td></tr>
+<tr><th scope="row">S1 · BackOffice 开启</th><td><strong>第三组隔离实验。</strong> 评估由网关后台模型规划能否改善指定工作流。</td><td>量化成功率、首事实播报延迟与额外推理。保持单一业务规划者，且符合 Mario 的状态、授权、执行和播报控制。</td></tr>
+</tbody></table></div>
+<p class="sub">当前建议依据已观察到的联调阶段。三组仍需完成同条件测试，才能报告实测结果。</p>
+<p class="sub">专门验收乱序、插话、停止 ACK 和复用回执重播，见<a href="#interruption-tests">改口、音频取消与重播测试矩阵</a>。</p>
+<h3 id="production-gate">选择一个已验收的生产入口</h3>
+<p>在目标部署完成真实 Mario 执行、核验结果回传、事实播放、打断和重放验证后，再为覆盖的工作流选择一个公开入口。S1 关闭 BackOffice 后，可在原话绑定和完整链路通过时承接初期发布。S2 在能力确认、完整链路和输出策略验收通过且对照结果支持时，优先用于原生委托。S1 开启 BackOffice 只有在收益可量化且通过业务、音频验收后，才纳入相应工作流。关键工作流须通过同会话逐字与独占播放，或采用独立验收的 Path A 安全回退。</p>
+</section>
+
+<section id="replay" aria-labelledby="replay-title">
+<h2 id="replay-title">离线回放与视频</h2>
+<div class="pair">
+  <div class="card"><h3>模型 HTTP 回放</h3><p>参考入口为 <code>POST /v1/chat/completions</code>。用固定音频、原始转写、参考委托、已核验结果与期望发声内容对照错误来源。保存模型、适配器、工具配置和样本标识，供 T1 对照及 T2 训练评估复用。实时会话的附着、打断和设备播放在 S2 实时联调中分别核验。</p></div>
+  <div class="card"><h3>视频和图像证据</h3><p>在通过验证的接入路径上，将选定帧和时间戳绑定当前会话与话轮，送入支持图像的原生模型。图像描述或指代信息可随任务作为补充证据，Mario 根据已确认车型与授权处理业务。启用前实测帧是否到达模型，以及支持范围、同意、失效时间与纠错。</p></div>
+</div>
+<p>车型知识检索放在 Mario 的车辆技能中，按车型、年款、配置、市场与资料版本匹配。T1 对比 stock B 与 A，逐项衡量工具提示、状态视图、上下文和 RAG。T2 只有在残留问题通过已核验输入与结果定位后，才评估 Tag 回复 LoRA，保留话轮、声音和业务执行边界。</p>
+</section>
+
+<section id="upstream-comparison" aria-labelledby="upstream-comparison-title">
+<!-- UPDATED v21.1: 全局拓扑对照与标准逐字通道保持一致。 -->
+<h2 id="upstream-comparison-title">上游原版与 v21 拓扑对照</h2>
+<p>基线采用上游 <code>main</code> 的 32B Tag 和可选 Live 网关。原版网关通常和引擎同机。v21.1 将协议终结、业务分发与原生引擎同置一台 Linux GPU 服务器；Thin Audio Client 只访问一个加密外部端口。</p>
+<figure class="topology-comparison">
+  <div class="topo-pair" role="group" aria-label="上游与 v21 两种拓扑对照">
+    <div class="topo-card">
+      <h4>上游原版 · Tag 与可选 Live 网关</h4>
+      <div class="topo-node"><strong>语音客户端与应用</strong><span>应用可处理命名工具调用或客户端委托。</span></div>
+      <div class="topo-link">⇅ S1 Realtime 或 S2 Live</div>
+      <div class="topo-node"><strong>Live 网关 · GPU 主机</strong><span>参考端口 <code>8780</code>，负责协议、ASR 转写和调用关联。</span></div>
+      <div class="topo-link">⇅ 原生音频 WebSocket 与同机工具桥</div>
+      <div class="topo-node engine"><strong>原生 Tag 引擎与桥 · 同一 GPU 主机</strong><span>参考引擎 <code>:8000/v1/realtime</code>、工具桥 <code>127.0.0.1:8700</code>。Thinker → Tag-TTS Talker → Flow + HiFT。</span></div>
+    </div>
+    <div class="topo-card">
+      <h4>v21.6 目标 · 单台 Linux GPU 同机部署</h4>
+      <div class="topo-node"><strong>Thin Audio Client</strong><span>采音与 AEC，播放已放行音频并回报已消费样本范围。</span></div>
+      <div class="topo-link">⇅ 加密 S1/S2 · 单一外部端口，如 :9001</div>
+      <div class="topo-node"><strong>Linux 网关</strong><span>终结 S1/S2，绑定原话、承接委托并执行播报策略。</span></div>
+      <div class="topo-link">⇩ 同一 Linux GPU 主机 · 回环原生连接与 Mario 分发</div>
+      <div class="topo-branches">
+        <div class="topo-node engine"><strong>同机原生 Tag 引擎</strong><span>音频 <code>127.0.0.1:8000</code>；工具／语音控制桥 <code>127.0.0.1:8700</code>，均不对外暴露。</span></div>
+        <div class="topo-node mario"><strong>本地 Mario／mock</strong><span>脚本、状态、授权、技能执行和回执。</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>上游参考部署与 v21 目标。上游端口用于理解层次，真实联调以选定部署验证后的原生绑定为准。</figcaption>
+</figure>
+<p>上游客户端也可以直接连原生音频入口，或经 HTTP 对单段音频做回放。下表标明 v21 的设计职责。Linux 同机回环绑定、<code>taskset</code> 核心分配、<code>CLOCK_MONOTONIC</code> 来源和实际部署能力各自保留验收证据。</p>
+<div class="table-scroll" role="region" aria-label="上游与 v21 沿用、调整和集成对照" tabindex="0"><table class="inheritance-matrix">
+  <thead><tr><th scope="col">层次</th><th scope="col">变更类型</th><th scope="col">上游原版</th><th scope="col">v21 的职责</th></tr></thead>
+  <tbody>
+      <tr><th scope="row">语音推理与合成</th><td><span class="change-label change-retained">沿用</span></td><td>Tag 听音频、判断话轮、生成回复，经 Tag-TTS 和 Flow + HiFT 合成波形。</td><td>保留同机 GPU 引擎的原生语音推理。用启动记录确认实际 checkpoint 和插件版本。</td></tr>
+      <tr><th scope="row">客户端协议</th><td><span class="change-label change-retained">沿用</span></td><td>Live 提供 S1 <code>/v1/realtime</code> 命名函数及 S2 <code>/v1/live/sessions</code> 客户端委托。</td><td>沿用各自协议已验收的事件和 ID 语义，在 Linux 网关同一加密外部端口分别终结 S1 与 S2。</td></tr>
+      <tr><th scope="row">原生连接与回放</th><td><span class="change-label change-retained">沿用</span></td><td>原生 <code>/v1/realtime</code> 收发音频，工具桥交换调用和结果，<code>POST /v1/chat/completions</code> 支持单轮回放。</td><td>复用原生音频和工具桥契约。离线回放与实时闭环各自验收。</td></tr>
+      <tr><th scope="row">网关位置与访问路径</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 与 GPU 引擎通常同机，默认通过回环地址访问工具桥。</td><td>Linux 网关承担协议适配；原生音频与工具／语音控制通过 <code>127.0.0.1:8000</code> / <code>:8700</code> 留在同一 GPU 主机，仅对外开放一个加密端口（如 <code>:9001</code>）。</td></tr>
+      <tr><th scope="row">ASR 与原话证据</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 提供用户转写，Thinker 经原生链路接收音频。</td><td>Linux 网关以可信的已完成转写绑定已提交输入和原生调用。<code>query_evidence_v1</code> 是项目 S2 要求。模型任务单独保存。</td></tr>
+      <tr><th scope="row">调用、结果与播放关联</th><td><span class="change-label change-updated">调整／扩展</span></td><td>Live 在公开事件和工具桥之间转发原生调用及结果。</td><td>Linux 网关维护 ID 映射和当前输入校验，分别记录结果接收、原生附着和设备实播。</td></tr>
+      <tr><th scope="row">业务权威与执行</th><td><span class="change-label change-mario">Mario 集成</span></td><td>外部应用处理命名函数或客户端委托。</td><td>Mario 提供脚本、会话状态、技能、车型知识检索、权限校验和操作回执。本地 mock 用于可控验收。</td></tr>
+      <tr><th scope="row">BackOffice 模式</th><td><span class="change-label change-updated">调整／扩展</span></td><td>可选后台模型在网关内规划和调用工具。</td><td>保留 S1 关闭、S2 和 S1 开启三组对照。接入 Mario 的业务保持授权控制和唯一规划者。</td></tr>
+      <tr><th scope="row">最终播报</th><td><span class="change-label change-mario">Mario 集成</span></td><td>Tag 播报工具结果，上游 Realtime 文档列出 <code>response.say</code> 扩展。</td><td>Linux 网关对普通事实使用自然复述；S1、S2 的 <code>EXACT_VERBATIM</code> 均直接用原生 <code>response.say</code> 与独立 <code>audio_generation</code> ID，并验收打断、消费范围和历史／KV 同步。</td></tr>
+  </tbody>
+</table></div>
+<p class="sub"><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md">上游 Live 网关与工具桥</a> · <a href="https://github.com/adventists-ai/sophon-realtime/blob/main/tag/README.md">上游 Tag 引擎</a></p>
+</section>
+
+<section id="sources" aria-labelledby="sources-title">
+<h2 id="sources-title">依据与适用范围</h2>
+<p>本页 v21.6 配套同版 T0–T2 升级计划；由 v21 文件中已有的 v21.1 与 tool-call v2 局部内容最小修订，不虚构 v21.4/v21.5 发布历史。公开项目说明用于对照事件与端点，旧指南用于参考 Tag 话轮参数和图表结构。真实部署能力以选定构建、运行事件和实际声学输出为准。</p>
+<ul class="source-list">
+  <li><a href="../check/2026-12-07-s1b-multiturn-browser-recording-v1-CHECK.md">近期 V3/V4 修正与实际检查／live 限制</a> · <a href="../../live/sophon_live/realtime.py">原输入就绪</a>、<a href="../../live/sophon_live/s1_core.py">脚本恢复守卫</a>、<a href="../../live/sophon_live/s1_application.py">固定策略与精确回执</a>、<a href="../../live/sophon_live/s1_diagnostics.py">私有诊断 v3</a>、<a href="../../live/sophon_live/static/output-worklet.js">播放器</a>。源码说明意图，不证明运行激活、模型语义或设备声音。</li>
+  <li><a href="Sophon_Mario_Integration_Plan_v21.6_T0-T2.html">Sophon × Mario v21.6 升级计划</a> · 查阅拓扑、异步与同步、业务状态和播报控制、幂等恢复、上下文策略及 T0–T2 验收。三份 v21.6 文件现放在 doc/protocol 同一目录；另见<a href="Sophon_Mario_Protocol_and_State_Transitions_v21.6_zh-CN.html">状态迁移</a>。</li>
+  <li><a href="../plan/2026-12-07-s1b-multiturn-browser-recording-v1.md">S1 tool-call v2 契约与两路修订</a> · S1A 仍由 Mario 规划，S1B 仍直接调用；既有完整结果 envelope 与固定 policy/tools 保持不变。新增分层请求模式不改该契约、不新增 S2 wire 字段，也不据本页推定实施、部署或缓存收益。</li>
+  <li><a href="../../tag/plugin/sophon_realtime/duplex.py">本地 Tag prompt／历史构造</a>、<a href="../../tag/config/sophon_realtime_tag_1gpu.yaml">Tag 示例缓存配置</a>、<a href="../../live/sophon_live/backend.py">BackOffice 请求构造</a>及<a href="../../live/sophon_live/gateway.py">S2 委托结果桥接</a> · 用于分层与缓存限制说明；源码／示例配置不证明选定运行服务的加载状态或缓存命中。</li>
+  <li><a href="https://chatgpt.com/library?file_id=libfile_fde3_f-24553d1757fc8191b931c735772ec928_f08146b4786c8191bad91fe6a292b73e&amp;account_id=personal">Sophon-Realtime protocol study guide v2</a> · 旧版模块图、VAD、话轮、打断和回放。</li>
+  <li><a href="https://github.com/adventists-ai/sophon-realtime/blob/main/live/README.md#protocol-coverage">Sophon Live · 公开事件覆盖</a> · 对外 S1 与 S2 事件、模型接入、可选 BackOffice 和音频输出。</li>
+  <li><a href="https://developers.openai.com/api/docs/guides/live-delegation">GPT-Live · Delegation and tools</a> · 客户端委托与 <code>session.commentary.append</code> 字段参考。</li>
+</ul>
+<a class="final" href="#main">返回顶部 ↑</a>
+</section>
+</main>
+</div>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="viewer-head"><strong id="viewer-title">协议图</strong><form method="dialog"><button>关闭</button></form></div>
+  <div class="viewer-body" tabindex="0" role="region" aria-label="放大图，可横向滚动"></div>
+</dialog>
+<script>
+  const viewer = document.querySelector('#viewer');
+  if (typeof viewer.showModal === 'function') {
+    const viewerBody = viewer.querySelector('.viewer-body');
+    for (const button of document.querySelectorAll('.zoom')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const figure = button.closest('figure');
+        viewer.querySelector('#viewer-title').textContent = figure.querySelector('figcaption span').textContent.trim();
+        viewerBody.replaceChildren(figure.querySelector('.visual').firstElementChild.cloneNode(true));
+        viewer.showModal();
+      });
+    }
+    viewer.addEventListener('close', () => viewerBody.replaceChildren());
+  }
+  const links = [...document.querySelectorAll('nav a')];
+  function markSection() {
+    for (const link of links) {
+      if (location.hash && link.hash === location.hash) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  window.addEventListener('hashchange', markSection);
+  markSection();
+</script>
+</body>
+</html>

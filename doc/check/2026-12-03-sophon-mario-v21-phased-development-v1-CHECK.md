@@ -1,7 +1,7 @@
-# Sophon–Mario v21 phased development v3 — CHECK
+# Sophon–Mario v21 phased development v5 deferred — CHECK
 
-- Plan: [phased development v3; original filename retained](../plan/2026-12-03-sophon-mario-v21-phased-development-v1.md)
-- State: BLOCKED after authorized one-request instrumented retest non-pass; original model ceiling2 exhausted. Offline source acceptance retained; full Phase5 native/Phase6 real qualification incomplete, Phase7 pending T0, Phase8 deferred. Last observed retest stage post; cause/server execution unknown.
+- Plan: [canonical phased development; v5 deferred](../plan/2026-12-03-sophon-mario-v21-phased-development-v1.md).
+- State: PAUSED by actual user direction on 2026-12-08. Unapproved S1_A v5 proposal moved to TODO with redo prompt; no implementation/testing/live resource approval. Historical acceptance and other active plans preserved.
 - Canonical owner: parent acting as sophon-plan.
 
 ## Actual user instruction and approval — BEFORE implementation
@@ -714,3 +714,32 @@ Operator prepare/start/readiness/final-audit/startup-accounting/controller compi
 Parent bounded metadata/page HTTP verification at2026-12-07T05:43:56.508563Z: localhost health/capabilities/indexHTTP200, served index hash equals frozen checkout, Btrue/Afalse/2remaining. No Start/microphone/WS/model conversation and no slot consumed. Reused accepted unchanged-source R6 actual-Chrome page evidence; did not redundantly repeat browser/native tests. Actual URL promptly given with expiry and Start/mic instructions. Private evidence v21-p5-r7-activation-20261207-session1/{final-outcome,readiness-receipt,final-audit-receipt,startup-accounting-receipt,windows-http-readiness}.json and v21-p5-r7-parent-readiness-20261207-session1/parent-acceptance.json.
 
 Hard window cap1200000ms as actually requested, NOT30min/twohours. Authoritative server expiry2026-12-07T06:01:48.302Z (14:01:48.302UTC+8), earlier than Windows hard cap06:02:03.140Z.2HUMAN sessions max5min/oneconcurrent at parent snapshot. Owned stack/tunnel/watchdogs LEFT ACTIVE for user until fixed expiry; no reset/extension/automatic renewal. Later human slot use unknown until observed. Infrastructure ready only; basic voice evidence remains R5, R4 short-output/context refusals unresolved. Full business/tool/semantic/physical/native-history/fulltrace acceptance incomplete; P5 NOT DONE/P6 not started.
+
+
+### S1_A delegation — actual continuation, reconciliation BEFORE implementation
+
+Actual user: "please continue our s1_a develop for delegation path". Parent resumes approved v4 P3/P4 source/offline work, including necessary targeted corrections and selected-Linux acceptance/source sync, not P5 resource renewal. Prior P1–P4 implementation/offline acceptance and later shared immutable-policy amendment for both S1A/S1B retained. Historical S1_A R2 unknown connection, R3 ownership proof gap, unmodified human grant and exhausted assistant ledger remain historical constraints; no lock mutation/recovery or live action assigned. CURRENT's separate R10 S1B pointer is preserved; its saved READY entry is not authority for S1A, nor treated as fresh readiness. Checkout was clean at this continuation baseline; no partial/other-author edits to attribute. No Git lifecycle requested.
+
+Ownership: parent canonical records/phase acceptance; one read-only architecture assessment maps the actual current S1A chain and concrete gaps against P3/shared-policy acceptance; no overlapping source writer or duplicate discovery. Product correction owner/actual file scope will be recorded from findings. Assessment itself grants no state/approval/operation.
+
+Environment checks actually run, exit0: `py -0p`; `py -3.14 -I` version/platform check reports windows-control/Windows/CPython3.14.7; exact `windows-test` venv resolved from private python-test-session binding, version/import checks separately report Windows/CPython3.12.16, numpy2.5.5/aiohttp3.14.5/websockets17.4. Private interpreter paths not copied here. No test/model/service/SSH action yet. Next: source-evidenced in-scope Develop -> focused Windows RED/GREEN/compile -> selected-Linux offline acceptance, or report the specific missing decision if current source already meets this objective.
+
+
+### V5 automatic S1_A tests — proposed, NOT approved
+
+Actual latest user: "I think we should do auto offline test and auto live test for s1_a solution too." Parent accepts objective and proposes v5 in SAME plan, not a second ledger. New automatic-testing deliverables and assistant planner/live resources require actual approval. AWAITING_USER_CONFIRMATION; no record/notification is consent. Expanded implementation not started.
+
+Read-only assessment returned CODE-CONFIRMED existing A chain and immutable policy compliance. Parent confirmed actual source: ledger read before exclusive lock, stale README ACK text, B-only browser URL/capability/tool assumptions. A supersession needs an event-gated witness, not speculative business cancellation. Assessment ran no tests/remote/services and made no edits.
+
+Proposed scopes: product owner application/route/planner/diagnostics, direct product tests/README; tooling owner existing browser/scenario/consumer tests/docs/A skills after schema handoff; operator exact sync/contained Linux/runtime; parent records/browser/acceptance. No implementation writer assigned. Proposed new live caps: one20min lease, oneGPU6ASRload+warmup, oneassistant native session<=4min, NEW3assistantMarioPOST total, one unused reserved capacity slot, no retry/extension/old-grant mutation/protected restart. See v5 for full acceptance/boundaries.
+
+Partial-edit attribution: parent modified ONLY this plan/CHECK/CURRENT for reconciliation and proposal; source untouched, no other active writer. Clean starting checkout. Actual checks only: Windows interpreter/import verification exit0 and record whitespace/target containment exit0 (Git LF/CRLF warning, not failure). No regression/Chrome/Linux/live test yet. One oversized combined proposal-write command failed shell parsing exit2 before mutation; split bounded writes used, no source/runtime effect. Next: present v5 -> actual approval -> record quote/version/resources BEFORE Develop A; execute unchanged phases continuously. Other active pointers including S1B R10 preserved without refreshing readiness or adopting capacity.
+
+
+### 2026-12-08 — user defers v5; TODO and redo prompt saved
+
+Actual user: "we can skip this plan for now, please help me migrate this plan into todo, and leave me a redo prompt." Explicit pause, not cancellation or approval. Moved full unapproved v5 design/resources to [TODO](../todo/2026-12-08-s1a-automatic-offline-live-tests.md) with unchecked resumption checklist and [redo prompt](../todo/2026-12-08-s1a-redo-prompt.md). Canonical plan retains historical approval ownership and deferral pointer; CURRENT updates only the S1_A entry, preserving independent R11/V4/other pointers. Resume step: current-source/record reconciliation, then present updated scope/resources for actual approval before expanded execution.
+
+This is documentation-only. No product/tool edits, tests, upload, services, model requests, lock/grant changes or Git lifecycle under this request. Preserve all existing dirty/untracked work and later product/diagnostics changes; old source findings are historical, not re-attested. Initial oversized migration command failed shell parsing exit2 before mutation; bounded split writes used. Verification results follow separately.
+
+Migration verification: scoped `git diff --check` exit0; Windows-control documentation checker exit0 for TODO/prompt UTF-8 decoding, workspace containment, relative link/file targets, restart file references, trailing whitespace and balanced code fences. Documentation-only acceptance satisfied; no runtime/test claim. Changed scope: canonical plan/CHECK/CURRENT plus two new TODO/prompt files; unrelated working-tree content retained.

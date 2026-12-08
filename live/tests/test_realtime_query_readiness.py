@@ -71,6 +71,8 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.real_wait, self.real_wait_for = asyncio.wait, asyncio.wait_for
 
         async def wait_for(awaitable, timeout):
+            if timeout == 15:
+                self.wait_entered.set()
             if timeout == 2.5:
                 self.wait_bounds.append(timeout)
                 self.wait_entered.set()
@@ -148,12 +150,14 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.s._queue_tool(proposal())  # pending identity remains deduplicated
         await self.waiting()
         self.assertIsNone(self.s._inputs[item]['task'])
+        self.assertEqual(self.wait_bounds, [], 'mid-speech must not start the ASR readiness timer')
         task, worker = await self.cut()
         self.assertFalse(self.published())
         worker.set_result(QUERY)
         await task
         await self.drain()
         self.assertEqual(self.s._inputs[item]['status'], 'available')
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual([e['call_id'] for e in self.published()], ['call_synthetic'])
         types = [e['type'] for e in self.s.ws.events]
@@ -187,6 +191,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         worker.set_result(QUERY)
         await task
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(len(self.published()), 1)
         self.assertFalse(any(e['type'].endswith('transcription.completed') for e in self.s.ws.events))
@@ -198,6 +203,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         await self.waiting()
         self.assertIsNone(self.s._cut_user())
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         self.unavailable()
@@ -210,6 +216,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         await task
         await self.drain()
         self.assertFalse(self.workers)
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.unavailable()
 
@@ -221,6 +228,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         worker.set_result('  ')
         await task
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s.heard, [])
         self.unavailable()
@@ -233,6 +241,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         worker.set_exception(ValueError('SYNTHETIC_PRIVATE_FAILURE'))
         await task
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertIsNone(self.s._inputs[item]['text'])
         self.assertNotIn('SYNTHETIC_PRIVATE_FAILURE', json.dumps(self.s.ws.events + self.s.engine.results))
@@ -251,6 +260,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         await task
         await self.drain()
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s.heard, [])
         self.unavailable()
@@ -268,6 +278,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
             await task
         await self.drain()
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s.heard, [])
         self.unavailable()
@@ -281,6 +292,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertFalse(self.workers)
         self.unavailable()
@@ -294,6 +306,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task
         await self.drain()
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertTrue(self.s.asr_lock.locked())
         self.assertFalse(worker.cancelled())
@@ -307,26 +320,43 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.s._asr_workers)
         self.assertEqual(self.s.heard, [])
 
-    async def test_timeout_before_creation_does_not_reuse_old_query_or_proposal(self):
+    async def test_stuck_endpoint_is_bounded_through_actual_worker(self):
         self.s._user('synthetic_old')
         task, worker = await self.cut()
         worker.set_result(QUERY)
         await task
         item = self.s._user()
-        self.expire_wait = True
-        self.s._queue_tool(proposal())
-        await self.waiting()
-        self.expire_release.set()
-        await self.drain()
-        self.unavailable()
-        self.assertFalse(self.s._inputs[item]['ready'].is_set())
-        self.assertEqual(self.wait_bounds, [2.5])
+        timeout = asyncio.timeout
+        deadline = timeout(None)
+        with patch.object(asyncio, 'timeout', lambda value: deadline if value == 15 else timeout(value)):
+            self.s._queue_tool(proposal())
+            await self.waiting()
+            deadline.reschedule(asyncio.get_running_loop().time())
+            await self.drain()
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.engine.results)
+        self.assertEqual(self.wait_bounds, [])
+        self.assertFalse(self.s._inputs[item]['endpoint'].is_set())
+        errors = [e['error']['code'] for e in self.s.ws.events if e['type'] == 'error']
+        self.assertEqual(errors, ['input_endpoint_timeout'])
         task, worker = await self.cut()
         worker.set_result(QUERY)
         await task
-        self.s._queue_tool(proposal())  # same rejected identity cannot be revived
+        self.s._queue_tool(proposal())
         await self.drain()
-        self.unavailable()
+        self.assertFalse(self.published())
+
+    async def test_standalone_guard_has_a_bounded_endpoint_wait(self):
+        self.s._user()
+        wait_for = asyncio.wait_for
+        async def expire_endpoint(awaitable, timeout):
+            return await wait_for(awaitable, .01 if timeout == 15 else timeout)
+        with patch.object(asyncio, 'wait_for', expire_endpoint):
+            rejected = await self.real_wait_for(self.s._guard(proposal()), 1)
+        self.assertTrue(rejected)
+        self.assertFalse(self.published())
+        self.assertEqual(self.wait_bounds, [])
+        self.assertEqual(self.s.ws.events[-1]['error']['code'], 'input_endpoint_timeout')
 
     async def test_timeout_does_not_cancel_asr_or_accept_undelivered_text(self):
         self.s.ws = TranscriptWS()
@@ -375,6 +405,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         guard = self.s._guard_task
         await self.real_wait_for(self.s.close(), 1)
         self.assertTrue(guard.done())
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         self.assertFalse(self.published())
@@ -442,6 +473,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.expire_release.set()
         await self.drain()
         self.unavailable()
+        self.assertIn('asr_readiness_timeout', [e['error']['code'] for e in self.s.ws.events if e['type'] == 'error'])
         self.assertFalse(task.done())
         self.assertFalse(task.cancelling())
         self.assertFalse(worker.done())
@@ -450,6 +482,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.s._inputs[item]['ready'].is_set())
         worker.set_result(QUERY)
         await task
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertFalse(self.published())
 
@@ -466,6 +499,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         await task
         await self.drain()
         self.assertTrue(self.s.closed)
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         self.assertEqual(self.s.heard, [])
@@ -479,6 +513,7 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         second = self.s._cut_user(np.zeros(3200, np.float32))
         item = self.s._user('synthetic_third')
         self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         # Natural restarts now retain these two owners. Finish each resource
@@ -502,11 +537,13 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.s, '_asr_workers', {loop.create_future(), loop.create_future()}):
             item = self.s._user()
             self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+            self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
             self.assertTrue(self.s._inputs[item]['ready'].is_set())
             self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         item = self.s._user()
         self.s.closed = True
         self.assertIsNone(self.s._cut_user(np.zeros(3200, np.float32)))
+        self.assertTrue(self.s._inputs[item]['endpoint'].is_set())
         self.assertTrue(self.s._inputs[item]['ready'].is_set())
         self.assertEqual(self.s._inputs[item]['status'], 'unavailable')
         self.assertFalse(self.workers)
@@ -649,3 +686,85 @@ class RealtimeQueryReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e['item_id'] for e in self.s.ws.events if
             e['type'].endswith('transcription.completed')], [old])
         self.assertFalse(self.published())
+
+    async def test_missing_original_record_cannot_borrow_historical_query(self):
+        self.s._user('historical')
+        task, worker = await self.cut()
+        worker.set_result(QUERY); await task
+        item = self.s._user('original_missing')
+        self.s._inputs.pop(item)
+        self.s._queue_tool(proposal())
+        await self.drain()
+        self.unavailable()
+        self.assertEqual(self.s.heard, [QUERY])
+
+    async def test_eviction_wakes_barriers_and_does_not_dispatch_asr_after_lock_wait(self):
+        await self.s.asr_lock.acquire()
+        entered = asyncio.Event()
+        acquire = self.s.asr_lock.acquire
+        async def tracked():
+            entered.set(); await acquire()
+        item = self.s._user('evicted_original')
+        record = self.s._inputs[item]
+        with patch.object(self.s.asr_lock, 'acquire', tracked):
+            task = self.s._cut_user(np.zeros(3200, np.float32))
+            await self.real_wait_for(entered.wait(), 1)
+            for index in range(256): self.s._user('replacement_'+str(index))
+            self.assertNotIn(item, self.s._inputs)
+            self.assertTrue(record['endpoint'].is_set())
+            self.assertTrue(record['ready'].is_set())
+            self.assertEqual(record['status'], 'unavailable')
+            self.s.asr_lock.release()
+            await self.real_wait_for(task, 1)
+        self.assertFalse(self.workers)
+        self.assertFalse(self.s.asr_lock.locked())
+        self.assertEqual(len(self.s._inputs), 256)
+        self.assertFalse(self.published())
+
+    async def test_proposal_queue_identity_and_worker_caps_survive_endpoint_wait(self):
+        self.s._user()
+        for index in range(300): self.s._queue_tool(proposal('capacity_'+str(index)))
+        self.assertEqual(self.s._tool_queue.qsize(), 8)
+        self.assertEqual(len(self.s._tool_ids), 256)
+        self.assertEqual(len(self.s.tasks), 1)
+        self.s._user('replacement')
+        await self.drain()
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.engine.results)
+        self.assertFalse(self.s.calls)
+
+    async def test_rejection_feedback_remains_session_bounded(self):
+        self.s._user()
+        for index in range(6):
+            event = proposal('rejected_'+str(index)); event['name'] = 'forbidden'
+            self.s._queue_tool(event); await self.drain()
+        self.assertEqual(len(self.s.engine.results), 3)
+        self.assertEqual(self.s.guard_counts['_feedback'], 3)
+        self.assertEqual(self.wait_bounds, [])
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.calls)
+
+    async def test_total_deadline_notice_cannot_leave_worker_stuck_on_transport(self):
+        self.s._user()
+        timeout = asyncio.timeout
+        work_deadline, notice_deadline = timeout(None), timeout(None)
+        notice_entered = asyncio.Event()
+        cancelled = asyncio.Event()
+        send = self.s.ws.send
+        async def blocked_notice(raw):
+            if json.loads(raw)['type'] == 'error':
+                notice_entered.set()
+                try: await asyncio.Event().wait()
+                finally: cancelled.set()
+            await send(raw)
+        def deadline(value):
+            return work_deadline if value == 15 else notice_deadline if value == 1 else timeout(value)
+        with patch.object(asyncio, 'timeout', deadline), patch.object(self.s.ws, 'send', blocked_notice):
+            self.s._queue_tool(proposal()); await self.waiting()
+            work_deadline.reschedule(asyncio.get_running_loop().time())
+            await self.real_wait_for(notice_entered.wait(), 1)
+            notice_deadline.reschedule(asyncio.get_running_loop().time())
+            await self.drain()
+        self.assertTrue(cancelled.is_set())
+        self.assertFalse(self.published())
+        self.assertFalse(self.s.engine.results)

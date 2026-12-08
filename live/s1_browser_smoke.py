@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 import uuid
 import wave
 from dataclasses import dataclass
@@ -94,8 +94,12 @@ def selected_url(value):
         if (u.scheme != 'http' or u.hostname not in ('localhost', '127.0.0.1')
                 or not u.port or u.username is not None or u.password is not None
                 or u.netloc != f'{u.hostname}:{u.port}' or u.path != '/index.html'
-                or u.query != 'route=s1_b' or u.fragment
+                or u.fragment
                 or any(ord(c) <= 32 or ord(c) >= 127 for c in value)):
+            raise ValueError
+        query = parse_qs(u.query, keep_blank_values=True)
+        if (query.get('route') != ['s1_b'] or set(query) - {'route', 'mode'}
+                or 'mode' in query and query['mode'] not in (['debug'], ['release'])):
             raise ValueError
         return f'http://{u.netloc}'
     except ValueError:
@@ -112,10 +116,19 @@ def capacity_snapshot(data):
     return data
 
 
-def capacity(data):
+def asset_name(endpoint):
+    # Explicit aliases only: navigation mode never widens source/network policy.
+    if endpoint in ('/index.html?route=s1_b&mode=debug', '/index.html?route=s1_b&mode=release'):
+        return 'index.html'
+    return ASSETS.get(endpoint)
+
+
+def capacity(data, *, dev_ignore_session_allowance=False):
     data = capacity_snapshot(data)
-    if (data['routes']['s1_b'] is not True or data['routes']['s1_a'] is not False
-            or data['sessions_remaining'] < 2):
+    exhausted_route = (dev_ignore_session_allowance and data['sessions_remaining'] == 0)
+    if (data['routes']['s1_a'] is not False
+            or not (data['routes']['s1_b'] is True or exhausted_route)
+            or (data['sessions_remaining'] < 2 and not dev_ignore_session_allowance)):
         raise SmokeError('capacity_or_route_refused', 3)
     return data['sessions_remaining']
 
@@ -158,6 +171,9 @@ class Inputs:
     record_sequence: bool = False
     record_video: bool = False
     audios: tuple = ()
+    dev_ignore_session_allowance: bool = False
+    receipt_sessions_remaining: int | None = None
+    ui_mode: str = 'debug'
 
 
 def load_inputs(args):
@@ -180,6 +196,11 @@ def load_inputs(args):
             or output.is_relative_to(base / 's1-browser-smoke-state')):
         raise SmokeError('new_user_local_output_required')
     origin = selected_url(args.url)
+    query = parse_qs(urlsplit(args.url).query, keep_blank_values=True)
+    ui_mode = args.ui_mode or (query.get('mode') or ['debug'])[0]
+    if args.ui_mode is not None and 'mode' in query and query['mode'] != [ui_mode]:
+        raise SmokeError('ui_mode_url_conflict')
+    navigation_url = origin + '/index.html?route=s1_b&mode=' + ui_mode
     raw = parse_json(bounded_file(receipt, 256 * 1024))
     try:
         r = raw['result']
@@ -189,7 +210,8 @@ def load_inputs(args):
                 or type(app['api_key_count']) is not int or app['api_key_count'] != 0 or app['backoffice_enabled'] is not False
                 or type(config['mario_request_limit']) is not int or config['mario_request_limit'] != 0
                 or not isinstance(config['allowed_origins'], list) or origin not in config['allowed_origins']
-                or type(config['session_limit']) is not int or config['session_limit'] < 2):
+                or type(config['session_limit']) is not int
+                or config['session_limit'] < (1 if args.dev_ignore_session_allowance else 2)):
             raise SmokeError('ready_selected_app_receipt_required')
         expiry = utc(r['expiry_utc'])
         now = dt.datetime.now(dt.timezone.utc)
@@ -198,7 +220,8 @@ def load_inputs(args):
             raise SmokeError('invalid_receipt_time')
         if expiry <= now + dt.timedelta(seconds=args.timeout_s):
             raise SmokeError('session_expired_or_insufficient_time', 3)
-        capacity(r['capability'])
+        receipt_remaining = capacity(r['capability'],
+            dev_ignore_session_allowance=args.dev_ignore_session_allowance)
         # Copies/refreshed receipts and hostname aliases must not renew a claim.
         owner = r['listeners']['app']
         identity = {k: owner[k] for k in ('pid', 'start_ticks', 'cwd', 'exe')}
@@ -217,7 +240,7 @@ def load_inputs(args):
                                                 MAX_FRAME_BYTES)).hexdigest()
             if pin['status'] != 200 or pin['sha256'] != digest:
                 raise SmokeError('receipt_source_hash_mismatch')
-            assets[endpoint] = digest
+            assets[navigation_url[len(origin):] if filename == 'index.html' else endpoint] = digest
     except (KeyError, TypeError, AttributeError):
         raise SmokeError('ready_selected_app_receipt_required') from None
     audios = scenario.load_scenario(ROOT) if multi else ()
@@ -234,9 +257,10 @@ def load_inputs(args):
             raise SmokeError('installed_chrome_required')
     elif args.browser:
         raise SmokeError('browser_option_requires_execute')
-    return Inputs(receipt, output, origin, args.url, expiry, claim, audio, assets,
+    return Inputs(receipt, output, origin, navigation_url, expiry, claim, audio, assets,
                   args.execute, args.timeout_s, args.observe_s, browser, args.scenario,
-                  args.record_sequence, args.record_video, audios)
+                  args.record_sequence, args.record_video, audios,
+                  args.dev_ignore_session_allowance, receipt_remaining, ui_mode)
 
 
 def timed_record(origin):
@@ -298,7 +322,8 @@ class Observations:
             error_codes=[], ids=[], ids_scope='observed_gateway_aliases_not_native', audio_sample_count=0, audio_nonzero_sample_count=0,
             pcm16_peak_abs=0, max_final_transcript_chars=0, max_input_transcript_chars=0,
             sample_rate_hz=24000, sample_domain='gateway_output_pcm16le_received',
-            invalid_events=0, transport_errors=0, unexpected_network=0, browser_errors=0)
+            invalid_events=0, transport_errors=0, unexpected_network=0, browser_errors=0,
+            ui_mode=None, ui_asr_enabled=None)
         self.frames = 0
 
     def frame(self, direction, payload):
@@ -319,6 +344,15 @@ class Observations:
             counts[label] = counts.get(label, 0) + 1
             if direction != 'received':
                 return
+            if kind == 'session.updated':
+                session = event.get('session') or {}
+                mode, enabled = session.get('ui_mode'), session.get('ui_asr_enabled')
+                if mode is not None or enabled is not None:
+                    if mode not in ('debug', 'release') or type(enabled) is not bool or enabled != (mode == 'debug'):
+                        raise ValueError
+                    if self.data['ui_mode'] not in (None, mode):
+                        raise ValueError
+                    self.data.update(ui_mode=mode, ui_asr_enabled=enabled)
             if kind == 'response.output_audio.delta':
                 count, nonzero, peak = pcm_summary(event.get('delta'))
                 if self.data['audio_sample_count'] + count > 16 * 1024 * 1024:
@@ -385,7 +419,10 @@ def render_summary(value):
 SNAPSHOT = """({has_session:!!current,running,context_running:current?.ctx?.state==='running',
  mic_live:current?.stream?.getAudioTracks()[0]?.readyState==='live',
  socket_open:current?.ws?.readyState===1,render:current?.renderEvidence||null,
- socket_attempts:window.__s1SocketAttempts})"""
+ socket_attempts:window.__s1SocketAttempts, ui_mode:current?.uiMode,
+ ui_asr_enabled:current?.uiAsrEnabled, ui_mode_acknowledged:current?.uiModeAcknowledged,
+ input_caption_count:document.querySelectorAll('#chat .user').length,
+ asr_status_hidden:document.querySelector('#s1-transcript').closest('li').hidden})"""
 
 
 class PageTools(DevTools):
@@ -526,6 +563,9 @@ class Browser:
         window.WebTransport=class {constructor(){throw Error('transport_denied')}};""".replace(
             'EXPECTED', json.dumps(self.tools.expected_ws))
         self.tools.command('Page.addScriptToEvaluateOnNewDocument', {'source': guard})
+        if self.inputs.dev_ignore_session_allowance:
+            self.tools.command('Page.addScriptToEvaluateOnNewDocument',
+                {'source': 'window.__sophonDevSessionAllowanceOverride=true;'})
         if self.inputs.scenario != 'single':
             source = bounded_file(ROOT / 's1_browser_recording.js', 16384).decode('utf-8')
             self.tools.command('Page.addScriptToEvaluateOnNewDocument', {'source': source})
@@ -656,6 +696,24 @@ def write_new_json(path, value):
         os.fsync(target.fileno())
 
 
+def observe_ui_mode(snapshot, inputs, observations, summary):
+    if not snapshot.get('running') or observations.data['ui_mode'] is None:
+        return
+    mode = inputs.ui_mode
+    if (snapshot.get('ui_mode') != mode or snapshot.get('ui_asr_enabled') is not (mode == 'debug')
+            or snapshot.get('ui_mode_acknowledged') is not True
+            or observations.data['ui_mode'] != mode
+            or observations.data['ui_asr_enabled'] is not (mode == 'debug')
+            or snapshot.get('asr_status_hidden') is not (mode == 'release')
+            or type(snapshot.get('input_caption_count')) is not int
+            or snapshot['input_caption_count'] < 0
+            or mode == 'release' and snapshot['input_caption_count'] != 0):
+        raise SmokeError('ui_mode_mismatch', 5)
+    summary['ui_mode_verified'] = True
+    summary['ui_presentation'] = {k: snapshot[k] for k in (
+        'ui_mode', 'ui_asr_enabled', 'ui_mode_acknowledged', 'input_caption_count', 'asr_status_hidden')}
+
+
 def classify(data, render):
     if any(data[k] for k in ('invalid_events', 'transport_errors', 'unexpected_network', 'browser_errors')) or data['error_codes']:
         return 'transport_or_data_failure', 4
@@ -680,6 +738,28 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
         trace_complete=False, native_session_id=None, turn_id=None, generation_id=None,
         delivery_id=None, speculative_release='unknown', observations=None, render=None,
         cleanup=None, **timed_record(clock_origin))
+    summary.update(ui_mode=inputs.ui_mode, ui_mode_verified=False, ui_presentation=None)
+    if inputs.dev_ignore_session_allowance:
+        summary.update(dev_ignore_session_allowance=True, warnings=[],
+                       reserved_human_sessions=0, human_reserve_enforced=False)
+
+    def warn_capacity(remaining):
+        if inputs.dev_ignore_session_allowance and remaining < 2:
+            warning = ('reported_session_allowance_zero' if remaining == 0
+                       else 'reported_human_reserve_unavailable')
+            if warning not in summary['warnings']:
+                summary['warnings'].append(warning)
+                print(('Development allowance override: upstream reports zero remaining sessions; '
+                       if remaining == 0 else 'Development allowance override: human reserve unavailable; ')
+                      + 'upstream admission, attempt claims and live authority remain unchanged.', file=sys.stderr)
+
+    def checked_capacity(value):
+        remaining = capacity(value, dev_ignore_session_allowance=inputs.dev_ignore_session_allowance)
+        warn_capacity(remaining)
+        return remaining
+
+    if inputs.receipt_sessions_remaining is not None:
+        warn_capacity(inputs.receipt_sessions_remaining)
     multi = inputs.scenario != 'single'
     if multi:
         summary.update(scenario=inputs.scenario, fixture='s1b-tool-flow-v1',
@@ -696,7 +776,7 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
     try:
         if inputs.claim.exists():
             raise SmokeError('receipt_attempt_already_claimed', 3)
-        summary['capacity_before'] = capacity(parse_json(get_bytes(
+        summary['capacity_before'] = checked_capacity(parse_json(get_bytes(
             inputs.origin + '/s1-capabilities', 16384, 3)))
         for endpoint, digest in inputs.assets.items():
             if hashlib.sha256(get_bytes(inputs.origin + endpoint, MAX_FRAME_BYTES, 3)).hexdigest() != digest:
@@ -708,7 +788,8 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
         checked_path(inputs.claim.parent, exists=False).mkdir(exist_ok=True)
         try:
             write_new_json(inputs.claim, dict(schema='sophon.s1-browser-attempt.v1', limit=1,
-                route='s1_b', fixture=summary['fixture'], reserved_human_sessions=1,
+                route='s1_b', fixture=summary['fixture'],
+                reserved_human_sessions=summary['reserved_human_sessions'],
                 status='claimed_before_browser_no_retry', **timed_record(clock_origin)))
         except FileExistsError:
             raise SmokeError('receipt_attempt_already_claimed', 3) from None
@@ -717,7 +798,7 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
         output_created = True
         browser = browser_factory(inputs, observations, deadline)
         browser.prepare()
-        summary['capacity_before_click'] = capacity(browser.capacity())
+        summary['capacity_before_click'] = checked_capacity(browser.capacity())
         if inputs.expiry <= dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=inputs.observe_s + 5):
             raise SmokeError('session_expired_before_click', 3)
         if time.monotonic() + inputs.observe_s > deadline:
@@ -733,6 +814,7 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
                     raise SmokeError('invalid_browser_snapshot', 4)
                 if not 0 <= snapshot['socket_attempts'] <= 1:
                     raise SmokeError('unexpected_socket', 4)
+                observe_ui_mode(snapshot, inputs, observations, summary)
                 render = render_summary(snapshot.get('render'))
                 if render:
                     summary['render'] = render
@@ -744,6 +826,10 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
                     break
                 time.sleep(min(.1, max(0, end - time.monotonic())))
         summary['result'], code = classify(observations.data, summary['render'])
+        if code == 0 and not summary['ui_mode_verified']:
+            summary['result'], code = 'ui_mode_unconfirmed', 5
+        if code == 0 and inputs.ui_mode == 'debug' and not summary['ui_presentation']['input_caption_count']:
+            summary['result'], code = 'ui_asr_presentation_unconfirmed', 5
         if code == 0 and (not summary.get('capture_context_observed')
                 or observations.data['socket_attempts'] != 1
                 or not observations.data['received'].get('session.created')
@@ -769,7 +855,9 @@ def run(inputs, *, get_bytes=request_bytes, browser_factory=Browser):
                 after = capacity_snapshot(parse_json(get_bytes(inputs.origin + '/s1-capabilities', 16384, 2)))
                 summary['capacity_after'] = after['sessions_remaining']
                 summary['human_reserve_available_after'] = after['sessions_remaining'] >= 1
-                if after['sessions_remaining'] < 1 and code == 0:
+                if inputs.dev_ignore_session_allowance:
+                    checked_capacity(after)
+                if after['sessions_remaining'] < 1 and code == 0 and not inputs.dev_ignore_session_allowance:
                     summary['result'], code = 'human_reserve_not_available_after', 3
             except Exception:
                 summary['capacity_after'] = None
@@ -811,7 +899,10 @@ def parser():
     p.add_argument('--receipt', help='Private current readiness receipt beneath user-local Sophon/evidence')
     p.add_argument('--url', help='Selected HTTP loopback /index.html?route=s1_b with explicit port')
     p.add_argument('--output', help='NEW directory beneath user-local Sophon/evidence; parent must exist')
+    p.add_argument('--ui-mode', choices=('debug', 'release'), default=None, help='Presentation: debug test default, release/demo input captions off; backend ASR stays on')
     p.add_argument('--execute', action='store_true', help='Explicit live opt-in; still requires applicable user authority')
+    p.add_argument('--dev-ignore-session-allowance', action='store_true',
+        help='Development only: skip advisory local capacity/reserve preflight; warn on zero; never override upstream admission, claims or live authority')
     p.add_argument('--timeout-s', type=float, default=None, help='Total seconds including cleanup: single 20..60/default55; scenario 20..240/default240')
     p.add_argument('--observe-s', type=float, default=None, help='Observation seconds: single 5..35/default35; scenario 5..210/default210; leave 15 seconds overhead')
     p.add_argument('--browser', help='Existing Chrome executable (execute only); no install')
@@ -828,7 +919,8 @@ def main(argv=None):
         args = parser().parse_args(argv)
         if args.verify_recording:
             if (not args.application_evidence or any((args.receipt, args.url, args.output, args.execute,
-                    args.record_sequence, args.record_video, args.browser, args.timeout_s, args.observe_s))
+                    args.record_sequence, args.record_video, args.browser, args.timeout_s, args.observe_s,
+                    args.dev_ignore_session_allowance, args.ui_mode))
                     or args.scenario != 'single'):
                 raise SmokeError('offline_verification_arguments_required')
             summary, code = scenario.verify_recording(args.verify_recording, args.application_evidence)

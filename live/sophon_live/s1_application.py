@@ -17,10 +17,13 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 import uuid
 
 import websockets
+from websockets.exceptions import ConnectionClosedOK, InvalidStatus
 
 from .gateway import API_KEYS, static_response
+from .ui_mode import MODES, presentation, select_mode, validate_mode
 from .mario_closed_worker import strict_json
 from .s1_core import S1Error, bounded_number
+from .s1_failures import FailureCategory as Failure
 from .s1_diagnostics import ApplicationDiagnostics, DiagnosticsError, result_fields, validate_target
 
 MAX_MESSAGE = 1048576
@@ -60,8 +63,11 @@ class ApplicationConfig:
     mario_ledger_file: str = ''
     artifact_root: str = ''
     diagnostics_file: str = ''
+    ui_mode: str = 'debug'
 
     def __post_init__(self):
+        try: validate_mode(self.ui_mode)
+        except ValueError: raise ApplicationError('ui-mode-rejected') from None
         if type(self.diagnostics_file) is not str:
             raise ApplicationError('diagnostics-target-rejected')
         if self.diagnostics_file:
@@ -176,7 +182,10 @@ class _PendingResult:
 
 class S1ApplicationSession:
     """One application owner over an existing public S1 session, never an ASR/model."""
-    def __init__(self, browser, upstream, route, session_factory, *, timeout_s=300, diagnostics=None, close_diagnostics=True, result_receipt_timeout_s=10):
+    def __init__(self, browser, upstream, route, session_factory, *, timeout_s=300, diagnostics=None, close_diagnostics=True, result_receipt_timeout_s=10, diagnostics_factory=None, ui_mode='debug'):
+        try: self.ui_mode = validate_mode(ui_mode)
+        except ValueError: raise ApplicationError('ui-mode-rejected') from None
+        self._ui_mode_selected = False
         self.browser, self.upstream = browser, upstream
         self.route, self.session_factory = route, session_factory
         self.timeout_s = timeout_s
@@ -196,6 +205,8 @@ class S1ApplicationSession:
         self.pending_results = {}
         self._policy_json = None
         self.diagnostics = diagnostics
+        self.diagnostics_factory = diagnostics_factory
+        self._browser_stopped = False
         self.close_diagnostics = close_diagnostics
         self.pending_observation = None
         self.configured = False
@@ -210,27 +221,50 @@ class S1ApplicationSession:
         self.diagnostics.emit(event, call_id=call, input_id=item, tool_name=name,
                               update_kind=update_kind, observed_at=observed_at, **values)
 
-    def observation_failure(self, event, call=None, *, operation_state='outcome_unknown', fields=None):
+    def failure(self, category):
+        if self.diagnostics is not None: self.diagnostics.failure(category.value)
+
+    def observation_failure(self, event, call=None, *, operation_state='outcome_unknown', fields=None, category=Failure.APPLICATION_FAILURE):
         if self.diagnostics is None: return
+        self.failure(category)
         self.diagnostics.fail()
         self.observe(event, call, operation_state=operation_state, fields=fields)
 
+    async def send_upstream(self, raw):
+        try: await self.upstream.send(raw)
+        except websockets.ConnectionClosed:
+            if not self.closed: self.failure(Failure.UPSTREAM_CLOSED)
+            raise
+
+    async def send_browser(self, raw):
+        try: await self.browser.send(raw)
+        except ConnectionClosedOK:
+            self._browser_stopped = True
+            raise
+        except websockets.ConnectionClosed:
+            if not self.closed: self.failure(Failure.CLIENT_DISCONNECTED)
+            raise
+
     async def error(self, code):
-        await self.browser.send(json.dumps(dict(type='error',error=dict(
+        await self.send_browser(json.dumps(dict(type='error',error=dict(
             type='application_error',code=code,message=code))))
 
     async def update(self, session):
         async with self.update_lock:
             if self.closed: raise ApplicationError('application-closed')
             if self._policy_json is None: raise ApplicationError('application-session-unavailable')
-            owned = dict(session)
+            try: mode = select_mode(session, self.ui_mode, initial=not self._ui_mode_selected)
+            except ValueError as error: raise ApplicationError(error.args[0]) from None
+            owned = {k:v for k,v in session.items() if k not in ('ui_mode','ui_asr_enabled')}
             owned.update(json.loads(self._policy_json))
+            self.ui_mode = mode
+            self._ui_mode_selected = True
             future = asyncio.get_running_loop().create_future()
             self.pending_update = future
             kind = 'browser_session_config' if self.configured else 'initial_session_config'
             self.pending_observation = kind
             try:
-                await self.upstream.send(json.dumps(dict(type='session.update',session=owned)))
+                await self.send_upstream(json.dumps(dict(type='session.update',session=owned)))
                 async with asyncio.timeout(10):
                     if not await future: raise ApplicationError('native-context-update-rejected')
             except BaseException:
@@ -248,21 +282,34 @@ class S1ApplicationSession:
         if self.pending_observation is None: return
         kind = self.pending_observation
         event = 'session_configuration_' + ('completed' if accepted else 'failed')
-        if not accepted and self.diagnostics is not None: self.diagnostics.fail()
+        if not accepted: self.failure(Failure.UPSTREAM_REJECTED)
         self.observe(event, operation_state='completed' if accepted else 'rejected', update_kind=kind)
         self.pending_observation = None
         if accepted: self.configured = True
 
     async def from_browser(self):
+        try:
+            await self._from_browser()
+        except ConnectionClosedOK:
+            self._browser_stopped = True
+        except websockets.ConnectionClosed:
+            self.failure(Failure.CLIENT_DISCONNECTED)
+            raise
+        else:
+            self._browser_stopped = True
+
+    async def _from_browser(self):
         async for raw in self.browser:
             event = strict_json(raw.encode() if isinstance(raw,str) else raw)
             if not isinstance(event,dict): raise ApplicationError('json-event-required')
             kind = event.get('type')
             if kind == 'session.update':
-                async with asyncio.timeout(10): await self.ready.wait()
                 config = event.get('session')
                 if not isinstance(config,dict): raise ApplicationError('session-config-required')
-                owned = {k:v for k,v in config.items() if k in ('audio','output_modalities')}
+                try: select_mode(config, self.ui_mode, initial=not self._ui_mode_selected)
+                except ValueError as error: raise ApplicationError(error.args[0]) from None
+                async with asyncio.timeout(10): await self.ready.wait()
+                owned = {k:v for k,v in config.items() if k in ('audio','output_modalities','ui_mode')}
                 await self.update(owned)
             elif kind in ('input_audio_buffer.append','input_audio_buffer.clear','input_audio_buffer.commit',
                           'response.cancel','conversation.item.truncate'):
@@ -270,7 +317,7 @@ class S1ApplicationSession:
                 if kind in ('response.cancel','conversation.item.truncate'):
                     self.input_epoch += 1
                     self.fence_results()
-                await self.upstream.send(json.dumps(event))
+                await self.send_upstream(json.dumps(event))
             else:
                 await self.error('browser-event-not-owned-by-this-route')
 
@@ -285,6 +332,8 @@ class S1ApplicationSession:
             # Repeated browser config cannot refresh policy from mutable state.
             self._policy_json = json.dumps(dict(instructions=self.session.instructions,
                 tools=self.session.tools, tool_choice='auto'))
+            if self.diagnostics is None and self.diagnostics_factory is not None:
+                self.diagnostics = self.diagnostics_factory()
             if self.diagnostics is not None: self.diagnostics.bind(sid)
             self.ready.set()
         elif kind == 'session.updated':
@@ -292,11 +341,18 @@ class S1ApplicationSession:
                 self.observe_update(True)
                 self.pending_update.set_result(True)
         elif kind == 'error':
+            error = event.get('error')
+            code = error.get('code') if type(error) is dict else None
+            # Only fixed gateway codes are mapped. Never retain raw native text.
+            categories = {'asr_readiness_timeout': Failure.ASR_READINESS_TIMEOUT,
+                          'input_endpoint_timeout': Failure.INPUT_ENDPOINT_TIMEOUT,
+                          'tool_proposal_timeout': Failure.APPLICATION_FAILURE}
+            self.failure(categories.get(code, Failure.UPSTREAM_REJECTED)
+                         if type(code) is str else Failure.UPSTREAM_REJECTED)
             self.fence_results()
             if self.pending_update is not None and not self.pending_update.done():
                 self.observe_update(False)
                 self.pending_update.set_result(False)
-            elif self.diagnostics is not None: self.diagnostics.fail('session_failed')
             # Backend errors may contain prompts or connection details, not public diagnostics.
             await self.error('native-request-rejected')
             return
@@ -337,10 +393,21 @@ class S1ApplicationSession:
             if call not in self.submitted:
                 try: self.tool_queue.put_nowait(call)
                 except asyncio.QueueFull: raise ApplicationError('application-tool-queue-full') from None
-        await self.browser.send(json.dumps(event))
+        if kind in ('session.created','session.updated','session.started'):
+            event = dict(event, session=presentation(event.get('session') or {}, self.ui_mode))
+        await self.send_browser(json.dumps(event))
 
     async def from_upstream(self):
-        async for raw in self.upstream:
+        # Observe upstream iteration independently from browser-send failures.
+        iterator = self.upstream.__aiter__()
+        while not self.closed:
+            try: raw = await anext(iterator)
+            except StopAsyncIteration:
+                if not self.closed and not self._browser_stopped: self.failure(Failure.UPSTREAM_CLOSED)
+                return
+            except websockets.ConnectionClosed:
+                if not self.closed and not self._browser_stopped: self.failure(Failure.UPSTREAM_CLOSED)
+                raise
             event = strict_json(raw.encode() if isinstance(raw,str) else raw)
             if not isinstance(event,dict): raise ApplicationError('native-json-event-required')
             await self.on_upstream(event)
@@ -390,13 +457,13 @@ class S1ApplicationSession:
         try:
             async with asyncio.timeout(self.result_receipt_timeout_s):
                 if not self.result_current(call, pending): raise ApplicationError('result-scope-expired')
-                await self.upstream.send(json.dumps(dict(type='conversation.item.create',item=dict(
+                await self.send_upstream(json.dumps(dict(type='conversation.item.create',item=dict(
                     type='function_call_output',call_id=call,output=output))))
                 self.observe('tool_result_submitted', call, fields=fields, operation_state=operation_state)
                 pending.submitted = True
                 self.observe_receipt(call, pending)
                 if not self.result_current(call, pending): raise ApplicationError('result-scope-expired')
-                await self.upstream.send(json.dumps(dict(type='response.create')))
+                await self.send_upstream(json.dumps(dict(type='response.create')))
                 self.observe('response_create_submitted', call, fields=fields, operation_state=operation_state)
                 if not await pending.future or not self.result_current(call, pending):
                     raise ApplicationError('native-result-not-accepted')
@@ -404,6 +471,13 @@ class S1ApplicationSession:
         finally:
             self.pending_results.pop(call, None)
             if not pending.future.done(): pending.future.cancel()
+
+    @staticmethod
+    def result_failure(code):
+        if code in ('unauthorized_skill', 'unauthorized_transition', 'invalid_script'):
+            return Failure.SCRIPT_GUARD_REJECTED
+        if code == 'planner_budget': return Failure.ALLOWANCE_EXHAUSTED
+        return Failure.APPLICATION_FAILURE
 
     async def execute_tools(self):
         while not self.closed:
@@ -431,7 +505,7 @@ class S1ApplicationSession:
                     self.observe('tool_execution_completed', call, fields=fields, observed_at=observed_at)
                     if result.operation_state != 'completed':
                         self.observation_failure('tool_execution_failed', call, fields=fields,
-                                                 operation_state=result.operation_state)
+                            operation_state=result.operation_state, category=self.result_failure(result.error))
                 if self.closed or epoch!=self.input_epoch or item!=self.current_input:
                     self.observation_failure('tool_execution_failed', call, operation_state='stale', fields=fields)
                     await self.error('stale-speech-withheld-business-not-rolled-back')
@@ -442,15 +516,23 @@ class S1ApplicationSession:
                     continue
                 await self.submit_result(call, result.output, fields)
             except asyncio.CancelledError:
-                self.observation_failure('tool_execution_failed', call, operation_state='cancelled', fields=fields)
+                # Normal sibling cleanup is not an external cancellation.
+                # Unsettled calls still prevent acceptance on close.
+                if not self.closed:
+                    self.observation_failure('tool_execution_failed', call, operation_state='cancelled',
+                                             fields=fields, category=Failure.CANCELLED)
                 raise
             except S1Error as error:
-                self.observation_failure('tool_execution_failed', call, operation_state='rejected')
+                self.observation_failure('tool_execution_failed', call, operation_state='rejected',
+                                         category=self.result_failure(error.code))
                 if self.closed or epoch!=self.input_epoch or item!=self.current_input or error.code=='input_outcome_unknown':
                     self.submitted.add(call)
                     await self.error('business-outcome-unknown-no-automatic-retry')
                     continue
-                output=json.dumps(dict(schema='sophon.s1.result.v1',status='rejected',error=error.code))
+                rejected = dict(schema='sophon.s1.result.v1',status='rejected',error=error.code)
+                recovery = self.session.rejection_recovery(error.code)
+                if recovery is not None: rejected['recovery'] = recovery
+                output = json.dumps(rejected)
                 # A rejected wire output is not a validated RouteResult; keep
                 # result_status/skill_result null in this private observation.
                 try:
@@ -472,8 +554,17 @@ class S1ApplicationSession:
             async with asyncio.timeout(self.timeout_s):
                 done,_=await asyncio.wait(self.tasks,return_when=asyncio.FIRST_COMPLETED)
                 for task in done: task.result()
-        except BaseException:
-            if self.diagnostics is not None: self.diagnostics.fail('session_failed')
+        except asyncio.CancelledError:
+            self.failure(Failure.CANCELLED)
+            raise
+        except TimeoutError:
+            self.failure(Failure.SESSION_TIMEOUT)
+            raise
+        except ConnectionClosedOK:
+            # send_browser already identified this as a clean browser stop.
+            pass
+        except Exception:
+            self.failure(Failure.APPLICATION_FAILURE)
             raise
         finally:
             await self.close()
@@ -499,11 +590,13 @@ class S1ApplicationSession:
             self.pending_results.clear()
             if self.session is not None: await self.session.close()
         except BaseException:
+            self.failure(Failure.APPLICATION_FAILURE)
             if self.diagnostics is not None: self.diagnostics.fail('cleanup_failed')
             raise
         finally:
             try: await self.upstream.close()
             except BaseException:
+                self.failure(Failure.APPLICATION_FAILURE)
                 if self.diagnostics is not None: self.diagnostics.fail('cleanup_failed')
                 raise
             finally:
@@ -517,7 +610,13 @@ class _BudgetedPlanner:
     async def __call__(self,*args,**kwargs):
         if self.used>=self.limit: raise S1Error('planner_budget')
         await self.client.open()
-        await self.allowance.reserve(); self.used+=1
+        exhausted = False
+        try: await self.allowance.reserve()
+        except ApplicationError as error:
+            if error.args != ('mario-interactive-allowance-exhausted',): raise
+            exhausted = True
+        if exhausted: raise S1Error('planner_budget')
+        self.used+=1
         return await self.client.complete(*args,**kwargs)
     async def close(self):
         await self.client.close()
@@ -553,6 +652,12 @@ class ApplicationServer:
             execution='closed-fictional-read-only',backoffice='configured-off-required',
             runtime_activation_proven=False,device_playback_proven=False)
 
+    @staticmethod
+    def admission_error(connection, status, message, category=None):
+        response = connection.respond(status, message)
+        if category is not None: response.headers['X-Sophon-Failure-Category'] = category.value
+        return response
+
     def process_request(self,connection,request):
         u=urlsplit(request.path)
         origin=request.headers.get('Origin')
@@ -580,9 +685,10 @@ class ApplicationServer:
             if set(query)!={'route'} or len(route)!=1 or route[0] not in ('s1_b','s1_a'):
                 return connection.respond(400,'Explicit S1 route required\n')
             if not self.capability()['routes'][route[0]]:
-                return connection.respond(403,'Separate Mario planner allowance unavailable\n')
+                return self.admission_error(connection,403,'Separate Mario planner allowance unavailable\n', Failure.ALLOWANCE_EXHAUSTED)
         if self.active or self.accepted_sessions>=self.config.session_limit:
-            return connection.respond(429,'One manual test session at a time\n')
+            return self.admission_error(connection,429,'One manual test session at a time\n',
+                Failure.ALLOWANCE_EXHAUSTED if self.accepted_sessions>=self.config.session_limit else None)
         return None
 
     def make_session(self,route,sid):
@@ -603,12 +709,36 @@ class ApplicationServer:
             self.owned_planners.add(planner)
         return RouteSession(route,sid,planner=planner)
 
+    async def _from_live_browser(self, browser, upstream):
+        # S2 keeps native ownership in the gateway; inject only its initial UI default.
+        mode = self.config.ui_mode
+        started = False
+        async for raw in browser:
+            if isinstance(raw, bytes):
+                await upstream.send(raw)
+                continue
+            event = strict_json(raw.encode())
+            if not isinstance(event, dict): raise ApplicationError('json-event-required')
+            kind = event.get('type')
+            if kind in ('session.start','session.update'):
+                config = event.get('session', {})
+                if not isinstance(config, dict): raise ApplicationError('session-config-required')
+                try: selected = select_mode(config, mode, initial=not started)
+                except ValueError as error: raise ApplicationError(error.args[0]) from None
+                if kind == 'session.start' and not started:
+                    event = dict(event, session=dict(config, ui_mode=selected))
+                    mode = selected
+                    started = True
+                raw = json.dumps(event)
+            await upstream.send(raw)
+
     async def handler(self,browser):
         if self.active or self.accepted_sessions>=self.config.session_limit:
             await browser.close(code=1013,reason='One manual session at a time'); return
         self.active+=1; self.accepted_sessions+=1
         upstream=None
-        observation=self.diagnostics.session() if self.diagnostics is not None else None
+        observation=None
+        session=None
         try:
             u=urlsplit(browser.request.path)
             source=urlsplit(self.config.upstream_url)
@@ -622,13 +752,13 @@ class ApplicationServer:
                 if path=='/v1/realtime':
                     route=parse_qs(u.query)['route'][0]
                     session=S1ApplicationSession(browser,upstream,route,self.make_session,
-                                                  timeout_s=self.config.session_timeout_s, diagnostics=observation, close_diagnostics=False)
+                        timeout_s=self.config.session_timeout_s, close_diagnostics=False, ui_mode=self.config.ui_mode,
+                        diagnostics_factory=self.diagnostics.session if self.diagnostics is not None else None)
                     await session.run()
                 else:
-                    if observation is not None: observation.fail('unbound_session')
                     async def copy(source,destination):
                         async for raw in source: await destination.send(raw)
-                    tasks=[asyncio.create_task(copy(browser,upstream)),asyncio.create_task(copy(upstream,browser))]
+                    tasks=[asyncio.create_task(self._from_live_browser(browser,upstream)),asyncio.create_task(copy(upstream,browser))]
                     try:
                         async with asyncio.timeout(self.config.session_timeout_s):
                             done,_=await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
@@ -637,26 +767,42 @@ class ApplicationServer:
                         for task in tasks: task.cancel()
                         await asyncio.gather(*tasks,return_exceptions=True)
         except asyncio.CancelledError:
-            if observation is not None: observation.fail('session_failed')
+            observation = session.diagnostics if session is not None else None
+            if observation is not None: observation.failure(Failure.CANCELLED.value)
             raise
-        except Exception:
-            if observation is not None: observation.fail('session_failed')
+        except Exception as error:
+            observation = session.diagnostics if session is not None else None
+            if observation is not None and observation.failure_category is not None:
+                category = Failure(observation.failure_category)
+            elif isinstance(error, ApplicationError) and error.args == ('mario-interactive-allowance-exhausted',):
+                category = Failure.ALLOWANCE_EXHAUSTED
+            elif isinstance(error, InvalidStatus): category = Failure.UPSTREAM_REJECTED
+            elif session is None and isinstance(error, (OSError, TimeoutError, websockets.ConnectionClosed)):
+                category = Failure.UPSTREAM_CLOSED
+            else: category = Failure.APPLICATION_FAILURE
+            if observation is not None: observation.failure(category.value)
             try:
                 await browser.send(json.dumps(dict(type='error',error=dict(type='application_error',
-                    code='s1-application-unavailable',message='S1 application unavailable; no automatic fallback.'))))
+                    code='s1-application-unavailable',message='S1 application unavailable; no automatic fallback.',
+                    failure_category=category.value))))
             except websockets.ConnectionClosed: pass
         finally:
+            observation = session.diagnostics if session is not None else None
             try:
                 for planner in tuple(self.owned_planners):
                     await planner.close(); self.owned_planners.discard(planner)
             except BaseException:
-                if observation is not None: observation.fail('cleanup_failed')
+                if observation is not None:
+                    observation.failure(Failure.APPLICATION_FAILURE.value)
+                    observation.fail('cleanup_failed')
                 raise
             finally:
                 try:
                     try: await browser.close()
                     except BaseException:
-                        if observation is not None: observation.fail('cleanup_failed')
+                        if observation is not None:
+                            observation.failure(Failure.APPLICATION_FAILURE.value)
+                            observation.fail('cleanup_failed')
                         raise
                 finally:
                     try:
@@ -692,9 +838,14 @@ def main(argv=None):
     parser.add_argument('--config',type=Path,required=True,help='absolute private application JSON; does not start a model')
     parser.add_argument('--diagnostics-file',default='',
         help='optional exclusive private JSONL beneath configured artifact_root; nonempty overrides config, default disabled')
+    parser.add_argument('--mode',choices=MODES,action='append',help='optional presentation override; ASR remains enabled')
     args=parser.parse_args(argv)
+    if args.mode is not None and len(args.mode) != 1:
+        parser.error('--mode must be supplied at most once')
+    args.mode = args.mode[0] if args.mode else None
     try:
         config=ApplicationConfig.from_file(args.config)
+        if args.mode is not None: config=replace(config, ui_mode=args.mode)
         if args.diagnostics_file: config=replace(config, diagnostics_file=args.diagnostics_file)
         asyncio.run(ApplicationServer(config).run())
     except (ApplicationError,OSError,ValueError):

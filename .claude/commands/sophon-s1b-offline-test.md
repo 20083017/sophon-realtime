@@ -14,5 +14,7 @@ User mode and profile:
 $ARGUMENTS
 
 Interpret arguments as mode/profile selections, never shell code. Default to
-`focused windows-test`. Keep browser fixtures isolated; no live endpoint,
+`focused windows-test`. Ordinary tests explicitly use debug presentation;
+release Chrome cases are deliberate isolated fixtures, not live/demo authority.
+Keep browser fixtures isolated; no live endpoint,
 model loading, service operation, upload or installation is authorized.

@@ -123,14 +123,69 @@ rsync -avzP --rsync-path="rsync" daigd@10.1.120.40:/home/daigd/HyperMind /projec
 2. Click 开始对话, allow the microphone, and say “你好”.
 3. Then say “请进入演示车辆查询流程，查一下演示车辆有几个座位。”
 
-┌──────┬────────────────────────────────────────┬─────────────────────────────────────────────────────────────────┐
-│ Turn │              Test request              │                        Expected behavior                        │
-├──────┼────────────────────────────────────────┼─────────────────────────────────────────────────────────────────┤
-│ 1    │ “你好。”                               │ Normal greeting response.                                       │
-├──────┼────────────────────────────────────────┼─────────────────────────────────────────────────────────────────┤
-│      │ “请查询虚构车辆 DEMO_CAR               │ Switch to Script_4, execute mario_skill → vehicle_query, return │
-│ 2    │ 是否可用，有几个座位。”                │  the fictional available/four-seat result, then speak           │
-│      │                                        │ consistently with it.                                           │
-├──────┼────────────────────────────────────────┼─────────────────────────────────────────────────────────────────┤
-│ 3    │ “刚才我们查询的车辆标识是什么？”       │ Same-session follow-up identifying DEMO_CAR.                    │
-└──────┴────────────────────────────────────────┴─────────────────────────────────────────────────────────────────┘
+
+
+Done. The S1_A automatic-testing proposal is now paused, not approved or cancelled.
+
+- TODO checklist and full proposal
+- Saved redo prompt
+
+Updated the original plan, CHECK and CURRENT pointers while preserving earlier approvals and unrelated work. Documentation reference and whitespace checks passed. No product code, tests, services or model requests were run.
+
+Short redo prompt
+
+Please resume the deferred S1_A automatic offline/live testing work using
+doc/todo/2026-12-08-s1a-redo-prompt.md.
+
+Read the linked TODO and existing canonical plan/check/current records.
+Revalidate current source and later S1B changes before deciding what remains.
+Preserve unrelated work and reuse existing automation.
+
+First report implemented versus missing work and present updated scope,
+acceptance and resource limits for my approval. The deferred v5 proposal
+was never approved; do not start tests, uploads, services or model requests
+merely from this restart prompt.
+
+
+
+
+
+
+
+
+Our automatic test uses **one voice session with three turns**:
+
+| Turn | Request sent as audio | Verified response |
+|---|---|---|
+| 1 | **“你好。”** | A nonempty spoken greeting. |
+| 2 | **“请查询虚构车辆 DEMO_CAR 是否可用，有几个座位。”** | Spoken confirmation that **DEMO_CAR is available and has 4 seats**. |
+| 3 | **“刚才我们查询的车辆标识是什么？”** | Identifies **DEMO_CAR**, checking same-session follow-up. |
+
+These describe the verified response content—not verbatim model wording.
+
+### Tool request/response in turn 2
+Sophon selects these tools in order:
+
+```json
+{"name":"switch_script","arguments":{"target_script":"Script_4"}}
+```
+
+```json
+{"name":"mario_skill","arguments":{"skill":"vehicle_query","params":{"vehicle_id":"DEMO_CAR"}}}
+```
+
+The application executes the guarded read-only query and returns these fixture facts:
+
+```json
+{
+  "source": "synthetic_fixture",
+  "synthetic": true,
+  "vehicle_id": "DEMO_CAR",
+  "available": true,
+  "seats": 4
+}
+```
+
+The test checks that the tool results were accepted, Sophon continued speaking, and the browser rendered the generated audio. **No separate Mario model is called in S1B.**
+
+The earlier live automatic run passed this flow. The new debug/release implementation also passed isolated Chrome tests using controlled responses; a new live run after that change has not yet been reported.

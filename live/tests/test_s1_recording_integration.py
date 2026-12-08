@@ -99,7 +99,8 @@ class RecordingApplicationIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(r['event']=='context_update_completed' for r in rows))
         self.assertEqual([r['tool_name'] for r in rows if r['event']=='tool_result_accepted'],
                          ['switch_script','mario_skill'])
-        self.assertTrue(all(r['schema']==scenario.APPLICATION_SCHEMA for r in rows))
+        self.assertTrue(all(r['schema']==scenario.CURRENT_APPLICATION_SCHEMA for r in rows))
+        self.assertTrue(all(r['failure_category'] is None for r in rows))
         outputs=[json.loads(item['output']) for item in upstream.outputs]
         self.assertEqual([o['schema'] for o in outputs],['sophon.s1.result.v1']*2)
         self.assertEqual([o['context']['revision'] for o in outputs],[1,2])

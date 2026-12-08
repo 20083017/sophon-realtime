@@ -1,8 +1,8 @@
-# Sophon–Mario v21 phased development — v4
+# Sophon–Mario v21 phased development — v5 deferred
 
 - ID: `2026-12-03-sophon-mario-v21-phased-development-v1`
-- Version: v4, revised 2026-12-04 in the existing canonical record; filename/ID retained for lineage. Authoritative current scope is the Revision v4 section at the end; earlier v1–v3 scope/approvals/outcomes are retained history.
-- State: IN_PROGRESS under actual user approval of v4 P1–P4: develop s1_b then s1_a; latest user also requests index.html manual testing and deployment, followed by continue. Source implementation starts at P1; browser/deployment contracts/resources being resolved before activation. Historical2/2Mario assistant-test ledger remains exhausted; no unowned native/model restart or automatic synthetic inference is implied. Prior completed evidence and RED-only partial are preserved.
+- Version: v5 unapproved proposal deferred to doc/todo on 2026-12-08; canonical ID/history retained. Earlier approved versions/acceptance preserved.
+- State: PAUSED by explicit user direction for S1_A v5 automatic testing before approval/implementation. Proposal/checklist moved to TODO with redo prompt; no execution/resource grant. Other active plans remain independent.
 - Owner: parent acting as `sophon-plan`; CHECK and CURRENT are canonical execution records.
 - First-batch approval (v1): actual user explicitly said, before creation, "after create the plan, you can start develop directly, and I approve this time." This is prospective approval to create the requested phased plan and begin its defined development, not a claim the user read this finished document. Record before implementation. No additional routine phase confirmation for the unchanged first batch.
 
@@ -497,3 +497,16 @@ Actual user: "reopen s1_b for 20 minutes". This explicitly renews one selected S
 First confirm R6 owned process/port cleanup with strict pinned selected SSH, then reuse inspected contained R6 startup controllers in NEW private v21-p5-r7-activation-20261207-session1 paths and a new finite lease. Verify current49 local/remote/disk-import identity, selected Linux3.12.16/read-only external venv, existing ASR assets/GPU6 identity/capacity before effects. Do not duplicate discovery or perform any browser/native model conversation. Operator static/metadata checks must return actual URL, remaining slots, exact authoritative expiry, stage exits and accounting; leave owned stack/watchdogs active until fixed expiry. Parent performs bounded localhost HTTP/source-asset check or page-only check without Start/mic/WS, reports promptly. No required full-suite/GPU benchmark/planner test.
 
 Advance continuously startup -> readiness -> user URL under this actual renewal. Infrastructure READY is not full S1B/script/tool/semantic/physical/native qualification; R4 issues remain unresolved, P5 NOT DONE/P6 not started. If fresh safety/ownership/capacity preflight fails, preserve evidence and do not improvise a second load/window.
+
+
+### S1_A delegation continuation — 2026-12-07
+
+Actual user: "please continue our s1_a develop for delegation path". Resume the existing approved v4 P3/P4 objective: inspect current S1_A caller/adapter/shared executor and focused regressions, correct concrete in-scope delegation defects, and verify offline on Windows and selected Linux with exact source synchronization where needed. P1–P4 previous acceptance is preserved, not undone or assumed to prove newer bytes. The later actually approved shared-policy amendment in [the S1 multi-turn plan](2026-12-07-s1b-multiturn-browser-recording-v1.md#actual-v2-approval-and-binding-user-amendment) governs BOTH routes: immutable native instructions/tool schemas after initial acknowledged setup; validated function_call_output supplies script logic/required fields/revision; matching original call/output acceptance before standard response.create. Do not restore per-result native-instructions ACKs.
+
+Parent owns canonical records/acceptance; one read-only architecture assessment owns current source-gap discovery, with implementation ownership assigned after findings. No independent architecture redesign, Mario-reference investigation, dependency installation, fresh service/ASR/GPU/native/browser/model window, planner POST, real business effect, grant reset or lock recovery is authorized by this development continuation. Preserve other active plans, R10 receipts/processes/resources and original historical budgets. Related corrections use existing six boundaries/seven material categories; no new approval solely for a necessary support filename. New live qualification requires concrete applicable authority and current ownership reconciliation, separately from offline development.
+
+## V5 deferred to TODO — 2026-12-08
+
+State: **PAUSED by explicit user direction**, before v5 approval/implementation. Actual user: "we can skip this plan for now, please help me migrate this plan into todo, and leave me a redo prompt."
+
+The full unapproved proposal/checklist moved to [TODO](../todo/2026-12-08-s1a-automatic-offline-live-tests.md); [redo prompt](../todo/2026-12-08-s1a-redo-prompt.md). This canonical plan/CHECK retain approval/history ownership; TODO is not a second approval ledger. Proposed resources never became authority. Resume only on user direction, revalidate current source and later changes, reconcile records and obtain then-current approval before expanded implementation/live work. Do not repeat stale source fixes. Preserve earlier accepted deliveries and other active plans.

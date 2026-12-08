@@ -1,7 +1,7 @@
 ---
 name: sophon-s1b-live-test
 description: Validate an S1B handoff, explicitly open a finite manual window, or run one authorized actual-browser diagnostic.
-argument-hint: "[dry-run|manual <minutes>|execute|verify-recording] [--scenario s1b-tool-flow] [--record-sequence] [--record-video] [current private inputs]"
+argument-hint: "[dry-run|manual <minutes>|execute|verify-recording] [--ui-mode debug|release] [--scenario s1b-tool-flow] [--record-sequence] [--record-video] [current private inputs]"
 disable-model-invocation: true
 ---
 
@@ -44,6 +44,27 @@ opens public ingress, changes trust or resets counters/ledgers. S1B enabled,
 S1A disabled, BackOffice OFF, separate Mario requests/client/grant/lock actions
 ZERO. Do not inspect Mario runtime. Preserve prior unresolved qualification gaps.
 
+## UI presentation, not operational authority
+
+Ordinary dry-run/execute diagnostics explicitly pass `--ui-mode debug`; ordinary
+manual test links use `/index.html?route=s1_b&mode=debug`, even when deployment
+configuration defaults to release. Explicitly requested release/demo uses
+`--ui-mode release` or manual `/index.html?route=s1_b&mode=release`; do not inherit
+release silently or supply conflicting URL/CLI modes. The summary's `ui_mode`
+is separate from operational `mode` and must agree with the page/handshake's
+`session.ui_mode` and boolean `session.ui_asr_enabled`. Initial session metadata,
+not a WebSocket mode query, carries the override; route-only socket guards stay.
+
+Release disables only frontend INPUT-ASR rendering/handlers/history, not backend
+ASR, readiness, tools, assistant text/audio or interruption. Strict recordings
+still require genuine wire ASR and collected application evidence. Intentional
+caption absence is not missing-ASR acceptance. Release is not redaction: opt-in
+private sequence recordings may retain actual ASR. Offline verification reads
+recorded mode evidence; historical evidence gains no retroactive attestation.
+Malformed/mismatched new metadata fails. Neither UI mode renews a live window,
+claim, allowance or human reserve, and it is independent of
+`--dev-ignore-session-allowance`. No extra grant or retry comes from demo mode.
+
 ## Manual-window phase and prompt handoff
 
 The primary planner owns routing/any canonical records; `sophon-server-operator`
@@ -74,7 +95,7 @@ Resolve inputs from the current private handoff, not an old activation directory
 Choose a NEW output leaf beneath user-local evidence with an existing parent.
 
 ```text
-py -3.14 -B -m live.s1_browser_smoke --receipt <current-readiness-receipt> --url <selected-url> --output <new-private-output>
+py -3.14 -B -m live.s1_browser_smoke --receipt <current-readiness-receipt> --url <selected-url> --output <new-private-output> --ui-mode debug
 ```
 
 Only for authorized `execute`, append `--execute`. Existing CLI limits, exit

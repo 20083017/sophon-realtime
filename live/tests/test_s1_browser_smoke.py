@@ -75,6 +75,7 @@ class FakeBrowser:
         if self.failure == 'cancel':
             raise KeyboardInterrupt
         self.observations.frame('received', json.dumps(dict(type='session.created', session=dict(id='sess_123'))))
+        self.observations.frame('received', json.dumps(dict(type='session.updated', session=dict(id='sess_123', ui_mode=self.inputs.ui_mode, ui_asr_enabled=self.inputs.ui_mode=='debug'))))
         self.observations.frame('sent', json.dumps(dict(type='input_audio_buffer.append', audio='not persisted')))
         if self.failure == 'invalid':
             self.observations.frame('received', '{invalid private payload')
@@ -90,7 +91,9 @@ class FakeBrowser:
         self.observations.frame('received', json.dumps(dict(type='response.done', response=dict(status='completed'))))
 
     def snapshot(self):
-        return dict(socket_attempts=1, has_session=False, context_running=True, mic_live=True,
+        return dict(socket_attempts=1, has_session=False, running=True, context_running=True, mic_live=True,
+                    ui_mode=self.inputs.ui_mode, ui_asr_enabled=self.inputs.ui_mode=='debug', ui_mode_acknowledged=True,
+                    input_caption_count=1 if self.inputs.ui_mode=='debug' else 0, asr_status_hidden=self.inputs.ui_mode=='release',
                     render=render() if self.failure != 'busy' else None)
 
     def close(self):
@@ -138,7 +141,136 @@ class SmokeTests(unittest.TestCase):
         self.assertGreater(timeout_s, 0)
         if url.endswith('/s1-capabilities'):
             return json.dumps(cap()).encode()
-        return (tool.ROOT / 'sophon_live/static' / tool.ASSETS[url[len(self.origin):]]).read_bytes()
+        return (tool.ROOT / 'sophon_live/static' / tool.asset_name(url[len(self.origin):])).read_bytes()
+
+    def test_ui_mode_selection_and_url_conflicts(self):
+        default = tool.load_inputs(self.args())
+        self.assertEqual(default.ui_mode, 'debug')
+        self.assertTrue(default.url.endswith('?route=s1_b&mode=debug'))
+        for mode in ('debug', 'release'):
+            value = tool.load_inputs(self.args('--ui-mode', mode))
+            self.assertEqual(value.ui_mode, mode)
+            self.assertEqual(tool.selected_url(value.url), self.origin)
+            self.assertEqual(set(value.assets), {value.url[len(self.origin):], '/s1.js', '/playback.js', '/output-worklet.js'})
+        for query in ('route=s1_b&mode=', 'route=s1_b&mode=other', 'route=s1_b&mode=debug&mode=release', 'route=s1_b&extra=x'):
+            with self.assertRaises(tool.SmokeError):tool.selected_url(self.origin+'/index.html?'+query)
+        with self.assertRaises(tool.SmokeError):
+            tool.load_inputs(self.args('--ui-mode','debug','--url', self.origin+'/index.html?route=s1_b&mode=release'))
+        selected = tool.load_inputs(self.args('--url', self.origin+'/index.html?mode=release&route=s1_b'))
+        self.assertEqual(selected.ui_mode, 'release')
+        self.assertFalse(self.output.exists())
+        self.assertFalse(default.claim.exists())
+
+    def test_ui_mode_mismatch_and_mode_switch_never_renew_claim(self):
+        class WrongMode(FakeBrowser):
+            def snapshot(inner):
+                return dict(super().snapshot(), ui_mode='release', ui_asr_enabled=False)
+        inputs = self.inputs(execute=True)
+        result, code = tool.run(inputs,get_bytes=self.get_bytes,browser_factory=WrongMode)
+        self.assertEqual((code,result['result']),(5,'ui_mode_mismatch'))
+        self.assertTrue(inputs.claim.is_file())
+        with self.assertRaises(tool.SmokeError):
+            tool.load_inputs(self.args('--ui-mode','release','--output',str(self.output.parent/'new-release-output')))
+
+    def test_dev_override_zero_capacity_is_explicit_and_warns(self):
+        self.raw['result']['capability'] = cap(0)
+        self.raw['result']['capability']['routes']['s1_b'] = False
+        self.save_receipt()
+        with self.assertRaises(tool.SmokeError):
+            tool.load_inputs(self.args())
+        inputs = tool.load_inputs(self.args('--dev-ignore-session-allowance'))
+        with patch('sys.stderr', new_callable=io.StringIO) as stderr:
+            summary, code = tool.run(inputs)
+        self.assertEqual(code, 0)
+        self.assertTrue(summary['dev_ignore_session_allowance'])
+        self.assertIn('reported_session_allowance_zero', summary['warnings'])
+        self.assertIn('zero', stderr.getvalue())
+        self.assertFalse(self.output.exists())
+
+    def test_dev_override_keeps_strict_route_schema_and_expiry(self):
+        for capability in (dict(cap(0), sessions_remaining=True),
+                           dict(cap(0), routes=dict(s1_b=False, s1_a=True)),
+                           dict(cap(2), routes=dict(s1_b=False, s1_a=False))):
+            with self.subTest(capability=capability):
+                self.raw = readiness(self.origin)
+                self.raw['result']['capability'] = capability
+                self.save_receipt()
+                with self.assertRaises(tool.SmokeError):
+                    tool.load_inputs(self.args('--dev-ignore-session-allowance'))
+        self.raw = readiness(self.origin)
+        self.raw['result']['expiry_utc'] = '2020-01-01T00:00:00Z'
+        self.save_receipt()
+        with self.assertRaises(tool.SmokeError):
+            tool.load_inputs(self.args('--dev-ignore-session-allowance'))
+
+    def test_dev_override_keeps_one_claim_and_upstream_failure(self):
+        self.raw['result']['capability'] = cap(0)
+        self.save_receipt()
+        inputs = replace(tool.load_inputs(self.args('--dev-ignore-session-allowance')), execute=True)
+        FakeBrowser.remaining = 0
+        FakeBrowser.failure = 'busy'
+        def get_bytes(url, limit, timeout_s):
+            if url.endswith('/s1-capabilities'):
+                return json.dumps(cap(0)).encode()
+            return self.get_bytes(url, limit, timeout_s)
+        with patch('sys.stderr', new_callable=io.StringIO):
+            summary, code = tool.run(inputs, get_bytes=get_bytes, browser_factory=FakeBrowser)
+        self.assertEqual(code, 4)
+        self.assertEqual(len(FakeBrowser.instances), 1)
+        self.assertEqual(FakeBrowser.instances[0].starts, 1)
+        self.assertEqual(FakeBrowser.instances[0].closes, 1)
+        self.assertTrue(summary['attempt_claimed'])
+        self.assertFalse(summary['human_reserve_available_after'])
+        repeated = self.args('--dev-ignore-session-allowance')
+        repeated.output = str(self.evidence / 'second-output')
+        with self.assertRaises(tool.SmokeError) as caught:
+            tool.load_inputs(repeated)
+        self.assertEqual(caught.exception.code, 'receipt_attempt_already_claimed')
+
+    def test_dev_override_does_not_bypass_upstream_http_rejection(self):
+        inputs = replace(tool.load_inputs(self.args('--dev-ignore-session-allowance')), execute=True)
+        def rejected(*args):
+            raise tool.SmokeError('http_busy_or_unavailable', 3)
+        summary, code = tool.run(inputs, get_bytes=rejected, browser_factory=FakeBrowser)
+        self.assertEqual(code, 3)
+        self.assertEqual(summary['result'], 'http_busy_or_unavailable')
+        self.assertFalse(summary['attempt_claimed'])
+        self.assertFalse(FakeBrowser.instances)
+
+    def test_cli_dev_override_warning_keeps_stdout_machine_readable(self):
+        self.raw['result']['capability'] = cap(0)
+        self.raw['result']['capability']['routes']['s1_b'] = False
+        self.save_receipt()
+        command = [sys.executable, '-B', '-m', 'live.s1_browser_smoke',
+                   '--receipt', str(self.receipt), '--url', self.origin + '/index.html?route=s1_b',
+                   '--output', str(self.output), '--dev-ignore-session-allowance']
+        result = subprocess.run(command, cwd=tool.ROOT.parent, capture_output=True, text=True,
+                                check=False, timeout=15)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)['warnings'], ['reported_session_allowance_zero'])
+        self.assertIn('zero', result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse((self.evidence / 's1-browser-smoke-state').exists())
+
+    def test_dev_override_does_not_relax_security_or_source_pins(self):
+        for edit in (lambda r: r['app_effective'].update(api_key_count=1),
+                     lambda r: r['app_effective'].update(backoffice_enabled=True),
+                     lambda r: r['app_effective']['effective_config'].update(mario_request_limit=1),
+                     lambda r: r['app_effective']['effective_config'].update(allowed_origins=[]),
+                     lambda r: r['http']['app']['/s1.js'].update(sha256='0' * 64)):
+            self.raw = readiness(self.origin)
+            edit(self.raw['result'])
+            self.save_receipt()
+            with self.assertRaises(tool.SmokeError):
+                tool.load_inputs(self.args('--dev-ignore-session-allowance'))
+
+    def test_dev_override_allows_a_single_slot_config_without_changing_it(self):
+        self.raw['result']['app_effective']['effective_config']['session_limit'] = 1
+        self.save_receipt()
+        with self.assertRaises(tool.SmokeError): tool.load_inputs(self.args())
+        inputs = tool.load_inputs(self.args('--dev-ignore-session-allowance'))
+        self.assertTrue(inputs.dev_ignore_session_allowance)
+        self.assertEqual(json.loads(self.receipt.read_text())['result']['app_effective']['effective_config']['session_limit'], 1)
 
     def test_fixture_real_parser_pin_and_padding(self):
         audio = tool.load_fixture()
@@ -543,6 +675,14 @@ class SmokeTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('S1_BROWSER_OFFLINE_CHROME') == '1',
                          'optional isolated Chrome fixture; no live/native service')
     def test_offline_actual_chrome_with_fixture_websocket_only(self):
+        self.assert_offline_chrome(False)
+
+    @unittest.skipUnless(os.environ.get('S1_BROWSER_OFFLINE_CHROME') == '1',
+                         'optional isolated Chrome fixture; no live/native service')
+    def test_offline_actual_chrome_dev_override_with_zero_capacity(self):
+        self.assert_offline_chrome(True)
+
+    def assert_offline_chrome(self, dev_override):
         # Bind a NEW ephemeral local fixture. Never use a receipt/URL from the live session.
         import socket
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -551,10 +691,13 @@ class SmokeTests(unittest.TestCase):
                 if self.path == '/v1/realtime?route=s1_b':
                     return self.websocket()
                 if self.path == '/s1-capabilities':
-                    body = json.dumps(cap()).encode()
+                    value = cap(0) if dev_override else cap()
+                    if dev_override:
+                        value['routes']['s1_b'] = False
+                    body = json.dumps(value).encode()
                     content_type = 'application/json'
-                elif self.path in tool.ASSETS:
-                    body = (tool.ROOT / 'sophon_live/static' / tool.ASSETS[self.path]).read_bytes()
+                elif tool.asset_name(self.path):
+                    body = (tool.ROOT / 'sophon_live/static' / tool.asset_name(self.path)).read_bytes()
                     content_type = 'text/html' if self.path.startswith('/index') else 'text/javascript'
                 else:
                     self.send_response(404)
@@ -602,7 +745,7 @@ class SmokeTests(unittest.TestCase):
                         frames += 1
                         if event.get('type') == 'session.update':
                             self.send_event(dict(type='session.created', session=dict(id='sess_offlinefixture')))
-                            self.send_event(dict(type='session.updated', session=dict(id='sess_offlinefixture')))
+                            self.send_event(dict(type='session.updated', session=dict(id='sess_offlinefixture', ui_mode=event['session']['ui_mode'], ui_asr_enabled=event['session']['ui_mode']=='debug')))
                         if event.get('type') == 'input_audio_buffer.append' and frames == 12:
                             self.send_event(dict(type='conversation.item.input_audio_transcription.completed',
                                                  item_id='item_offlineinput', transcript='offline fixture'))
@@ -621,8 +764,36 @@ class SmokeTests(unittest.TestCase):
         self.raw = readiness(self.origin)
         self.save_receipt()
         try:
-            inputs = tool.load_inputs(self.args('--execute', '--observe-s', '5', '--timeout-s', '30'))
-            result, code = tool.run(inputs)
+            extra = ['--dev-ignore-session-allowance'] if dev_override else []
+            inputs = tool.load_inputs(self.args('--execute', '--observe-s', '5', '--timeout-s', '30', *extra))
+            diagnostic = {}
+            class ObservedBrowser(tool.Browser):
+                def prepare(self):
+                    try:
+                        return super().prepare()
+                    except Exception as error:
+                        diagnostic['prepare_error_class'] = type(error).__name__
+                        diagnostic['prepare_frames'] = []
+                        tb = error.__traceback__
+                        while tb:
+                            diagnostic['prepare_frames'].append(dict(file=Path(tb.tb_frame.f_code.co_filename).name,
+                                line=tb.tb_lineno, function=tb.tb_frame.f_code.co_name))
+                            tb = tb.tb_next
+                        raise
+                def close(self):
+                    try:
+                        return super().close()
+                    except Exception as error:
+                        diagnostic['close_error_class'] = type(error).__name__
+                        diagnostic['close_error_code'] = getattr(error, 'returncode', None)
+                        if self.process is not None:
+                            diagnostic['owned_browser_pid'] = self.process.pid
+                        raise
+            result, code = tool.run(inputs, browser_factory=ObservedBrowser)
+            if diagnostic:
+                tool.write_new_json(self.local.parent / ('offline-chrome-boundary-' + tool.uuid.uuid4().hex + '.json'), diagnostic)
+            tool.write_new_json(self.local.parent / ('offline-chrome-diagnostic-' + tool.uuid.uuid4().hex + '.json'),
+                                dict(result, qualification='isolated_fixture_only_not_native'))
             self.assertEqual(code, 0, result['result'])
             self.assertEqual(result['socket_attempts_observed'], 1)
             self.assertGreater(result['render']['consumed_samples'], 0)

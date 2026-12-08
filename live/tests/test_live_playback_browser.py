@@ -186,6 +186,7 @@ class LivePlaybackBrowserTests(unittest.TestCase):
     def test_10_startup_reserve_and_starvation(self): self.verify('startup')
     def test_11_linear_interpolation_packet_invariance(self): self.verify('interpolation')
     def test_12_flush_fade_and_owner_races(self): self.verify('fade')
+    def test_13_debug_release_input_caption_dispatch(self): self.verify('ui_mode')
 
 
 if __name__ == '__main__':

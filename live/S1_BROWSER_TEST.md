@@ -30,7 +30,10 @@ beneath `%LOCALAPPDATA%/Sophon/evidence` and contain the existing envelope:
   `s1.js`, `playback.js` and `output-worklet.js`, matching this checkout.
 
 The URL must be exactly credential-free HTTP `localhost` or `127.0.0.1`, with an
-explicit port and `/index.html?route=s1_b`. The receipt must select that origin.
+explicit port and `/index.html?route=s1_b`, optionally with one
+`&mode=debug|release` matching `--ui-mode`. The receipt must select that origin.
+The recorder navigates to the same index with an explicit mode query; source
+hashes still identify the exact same static file, not a second page.
 There is no alternate-target fallback, proxy, TLS bypass, SSH, service startup,
 extension, restart, install, model download, Mario request or capacity reset.
 The existing service/tunnel must already be ready; this tool never creates one.
@@ -44,6 +47,37 @@ input with `%noloop` and fake-device permission flags. **No physical microphone
 is used. Output is muted.** The page's actual capture/resampling, AudioContext,
 capture/output worklets, WebSocket, selected server path and local renderer run
 in execute mode. Native acceptance is still unverified by browser evidence alone.
+
+## Presentation mode: debug tests, explicit release/demo
+
+`--ui-mode debug|release` defaults to `debug`, independently of operational
+`mode` (`dry_run`/`execute`), route and the local development allowance override.
+Ordinary diagnostic/manual tests explicitly select debug, even against a
+release-default server. Without either explicit choice, the recorder adds
+`&mode=debug` to navigation. An explicit URL mode is honored when `--ui-mode`
+is omitted; two conflicting explicit URL/CLI choices, or an empty, repeated
+or unsupported URL mode, are rejected.
+Manual tests open the selected origin's `/index.html?route=s1_b&mode=debug`.
+
+For an explicitly requested release/demo use `--ui-mode release`, or manual
+`/index.html?route=s1_b&mode=release`. The initial `session.update` (S1) or
+`session.start` (S2) carries UI metadata; the S1 WebSocket remains exactly
+`/v1/realtime?route=s1_b`, with no mode query. The configured gateway/application
+mode supplies the default only when the page has no URL override. Server
+handshakes acknowledge `session.ui_mode` and boolean `session.ui_asr_enabled`.
+The summary's `ui_mode` is distinct from its operational `mode`; a new recording
+must verify requested/effective presentation agreement, not assume it from a URL.
+
+Release intentionally has no visible INPUT-ASR captions or per-event ASR
+slot/count/log DOM updates or retained caption history. Assistant text/audio,
+errors, interruption and all backend ASR/readiness/tools remain unchanged.
+Strict qualification **still requires genuine wire ASR**, complete application
+evidence and tool/result/render checks. Missing wire ASR cannot pass by treating
+caption absence as success or inserting fixture text. Release is not redaction:
+opt-in private sequence files may still retain actual ASR. Old evidence stays
+readable without retroactive UI-mode attestation; malformed/mismatched new mode
+evidence fails. UI selection neither grants a live attempt/window nor resets
+claims, allowances or source/socket/reserve/cleanup guards.
 
 ## Commands
 
@@ -59,10 +93,10 @@ $url = $env:SOPHON_S1_URL
 $out = Join-Path $env:LOCALAPPDATA ("Sophon/evidence/s1-browser-" + (Get-Date -Format yyyyMMdd-HHmmss-fff))
 
 # Validate receipt, selected URL, local source/fixture pins and prospective paths only.
-py -3.14 -B -m live.s1_browser_smoke --receipt $receipt --url $url --output $out
+py -3.14 -B -m live.s1_browser_smoke --receipt $receipt --url $url --output $out --ui-mode debug
 
 # ONLY when the user-authorized one attempt is still unused and its lease is current.
-py -3.14 -B -m live.s1_browser_smoke --receipt $receipt --url $url --output $out --execute
+py -3.14 -B -m live.s1_browser_smoke --receipt $receipt --url $url --output $out --ui-mode debug --execute
 ```
 
 The dry run does not create `$out`, so the same prospective path can be used for
@@ -154,7 +188,7 @@ Route bytecode/log artifacts to a new private user-local tooling evidence direct
 
 ```powershell
 py -3.14 -m py_compile live/s1_browser_smoke.py live/tests/test_s1_browser_smoke.py
-py -3.14 -B -m unittest live.tests.test_s1_browser_smoke -v
+py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_live_startup_mode -v
 ```
 
 The suite uses real receipt/path/WAV/PCM/claim/cleanup logic and a new ephemeral
@@ -202,6 +236,16 @@ completed local source-sample render range with no active playback. A tool-only
 `response.done` cannot advance the scenario. Fixtures are never concatenated
 with guessed silence. Device output remains muted.
 
+Empty transcript fragments are valid observations but cannot qualify as a reply.
+Nonempty tool-associated and pre-final interim speech is retained; it cannot
+advance turn two before both required tool proposals. The selected final reply
+must be non-tool, completed, spoken after both proposals, and bound to its exact
+render-drained response. Multiple post-tool final candidates still fail.
+Auxiliary ASR may complete before or after native conversational speech; both
+must follow the selected input and complete before advancing. Tool proposals
+still require their original input transcription first. Recorder order is not
+a cross-process latency measurement.
+
 Reply checks are deliberately conservative rather than exact canned wording:
 the fictional car identifier, availability and four seats must be identifiable
 in turn two; turn three must identify DEMO_CAR. An unfamiliar paraphrase may be
@@ -232,8 +276,22 @@ the encoded WebM, not merely codec advertisement or PCM receipt.
 Example additions to the existing command, only for an authorized unused attempt:
 
 ```text
---execute --scenario s1b-tool-flow --record-sequence --record-video
+--ui-mode debug --execute --scenario s1b-tool-flow --record-sequence --record-video
 ```
+
+For an explicitly requested release/demo recording, replace `--ui-mode debug`
+with `--ui-mode release` (do not supply both). For example, validate the private
+handoff first, without execution:
+
+```powershell
+py -3.14 -B -m live.s1_browser_smoke --receipt $receipt --url $url --output $out --ui-mode release --scenario s1b-tool-flow --record-sequence --record-video --observe-s 180 --timeout-s 240
+```
+
+Here `$url` must be route-only or explicitly release, not `mode=debug`. Only add
+`--execute` under the same current, unused actual authority. This is not a second
+attempt after a debug run. Caption absence is intentional; real wire-ASR and
+joined application evidence requirements remain strict. Offline
+`--verify-recording` reads recorded UI-mode evidence, without a new session.
 
 All artifacts stay under the NEW private output directory. Recordings/replies
 are private even though inputs are fictional: do not commit, upload or print
@@ -273,7 +331,7 @@ coverage uses a mocked planner; the browser/live scenario remains S1B, Mario0.
 The operator must enable the application's opt-in `--diagnostics-file` under
 its task-owned artifact root, then collect the private JSONL **after the browser
 run**. Collection is a separate authorized operation, not performed by this CLI.
-The current schema is `sophon.s1.application-observation.v2`, an application
+The current schema is `sophon.s1.application-observation.v3`, an application
 observation file, NOT a wire protocol. It retains closed fixture facts only.
 Actual result events carry `context_delivery='function_call_output'` and an
 integer `context_revision`; these fields are explicitly null on proposed,
@@ -327,12 +385,15 @@ py -3.14 -B -m unittest live.tests.test_s1_browser_smoke live.tests.test_s1_brow
 ```
 
 For actual installed Chrome set `S1_BROWSER_OFFLINE_CHROME=1` only in that
-subprocess. Both real-Chrome cases bind NEW ephemeral loopback HTTP/WS fixtures,
+subprocess. The debug/release real-Chrome cases bind NEW ephemeral loopback HTTP/WS fixtures,
 never a live endpoint. The three-turn case asserts actual microphone-source
 capture, output worklets, one socket, ordered replies, real page WebM with
 nonzero decoded audio, sequence correspondence, bounded media rejection and
-owned cleanup. Its generated response signal and controlled application JSONL
-are explicitly synthetic transport fixtures, not native tool-flow evidence.
+owned cleanup. Ordinary test fixtures explicitly select debug; release cases
+are deliberate isolated presentation fixtures that still send wire ASR, not a
+live demo or permission to suppress ASR evidence. Its generated response signal
+and controlled application JSONL are explicitly synthetic transport fixtures,
+not native tool-flow evidence.
 
 
 ### Focused offline playback regression (v3)
@@ -382,3 +443,39 @@ fractional/one-sample tails, exact flush prefixes, next-owner/cancel/duplicate/
 shutdown races, S1 barge-in and existing replay/identity/once-only invariants.
 The synthetic 90-second/96-kHz report stream also runs through the unchanged
 Python ledger capacity/range checks. V2 tool-result contracts are unchanged.
+
+
+## Explicit local development allowance override
+
+`--dev-ignore-session-allowance` is **default off**. It bypasses only the
+recorder/page's advisory local remaining-session and human-reserve preflight,
+including the S1B-disabled-at-zero capability of this application. Use it only
+for a development/test scope that does not require the strict human reserve.
+It does not reset counters, edit a receipt, create authority, extend a lease,
+change the upstream service, retry a claimed attempt, or remove the durable
+one-attempt-per-app-process claim. Upstream admission (including HTTP429),
+security, route isolation, source pins, finite time bounds and cleanup remain
+strict. A genuinely exhausted upstream can still reject the attempt.
+
+Append the flag to the existing command, including a dry run when appropriate:
+
+```text
+py -3.14 -B -m live.s1_browser_smoke --receipt <current-private-receipt> --url <selected-loopback-url> --output <new-private-output> --ui-mode debug --dev-ignore-session-allowance
+```
+
+Only add `--execute` under actual applicable session authority. Warnings go to
+stderr; stdout remains one JSON object. Bounded warning codes distinguish zero
+reported allowance from unavailable human reserve. Override summaries explicitly
+report the override, zero reserved human sessions, and unenforced local reserve;
+they cannot qualify as the strict reserved live recording, even if transport
+succeeds. No override flag is accepted in offline `--verify-recording` mode.
+The harness opts its owned localhost page into the same advisory check; it never
+forges a server capability or changes server admission. Normal page behavior is
+unchanged without that explicit harness setting.
+
+Private observation v3 adds a nullable `failure_category` field and immediate
+bounded failure observations. Successful joined evidence requires that field to
+be present and null throughout; failure observations/incomplete terminals never
+become a success. Historical v1 and v2 remain separately strict, never mixed or
+retrospectively relabelled. Existing exact output-acceptance, immutable-policy,
+clock-origin and deferred-receipt ordering requirements remain in force.

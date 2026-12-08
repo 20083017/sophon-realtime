@@ -25,6 +25,7 @@ import numpy as np
 import websockets
 
 from .adapters import VllmOmniAdapter
+from .ui_mode import presentation, select_mode, validate_mode
 from . import grounding
 from . import backend
 from .logging_utils import Context, Output, configure, emit
@@ -191,6 +192,8 @@ class RealtimeSession:
         self.ws, self.args, self.asr, self.asr_lock, self.resample = ws, args, asr, asr_lock, resample
         self.id = _id("sess"); self.model = model or "sophon-realtime"
         self._diag = Context(log, "realtime", gateway_session=self.id)
+        self.ui_mode = validate_mode(getattr(args, "mode", "debug"))
+        self._ui_mode_selected = False
         self.cfg = {"type": "realtime", "object": "realtime.session", "id": self.id, "model": self.model, "output_modalities": ["audio"],
                     "instructions": "", "tools": [], "tool_choice": "auto",
                     "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "transcription": None,
@@ -251,11 +254,20 @@ class RealtimeSession:
                                                       "event_id": event_id}})
 
     async def open(self) -> None:
-        await self.send({"type": "session.created", "session": self.cfg})
+        await self.send({"type": "session.created", "session": presentation(self.cfg, self.ui_mode)})
 
     # ------------------------------------------------------------ session
     async def on_update(self, ev: dict) -> None:
         s = ev.get("session") or {}
+        if not isinstance(s, dict):
+            return await self.error("Session object required.", "invalid_value", ev.get("event_id"), "session")
+        try:
+            mode = select_mode(s, self.ui_mode, initial=not self._ui_mode_selected)
+        except ValueError as error:
+            return await self.error(error.args[0], "invalid_value", ev.get("event_id"), "session.ui_mode")
+        # The first valid control owns presentation, never the native cfg.
+        self.ui_mode = mode
+        self._ui_mode_selected = True
         before = (copy.deepcopy(self.cfg), self.lang, self.in_fmt, self.out_fmt)
         for k in ("instructions", "tool_choice", "output_modalities"):
             if k in s and s[k] is not None:
@@ -304,7 +316,7 @@ class RealtimeSession:
                 await self.error(f"session.update was not applied: {err.get('message') or 'refused by the engine'}",
                                  err.get("code") or "session_update_failed", ev.get("event_id"))
                 return
-        await self.send({"type": "session.updated", "session": self.cfg})
+        await self.send({"type": "session.updated", "session": presentation(self.cfg, self.ui_mode)})
 
     def _sys(self) -> str:
         rule = ("\n\n你的回复会被直接合成为语音说出来：用自然的口语；只写要说出口的话，不要写括号说明、表情或格式符号。" if self.lang == "zh" else
@@ -603,15 +615,17 @@ class RealtimeSession:
         self._turn += 1
         self.user_item = item or _id("item")
         self._inputs[self.user_item] = {"turn": self._turn, "generation": self._generation,
-                                       "status": "pending", "text": None, "task": None, "ready": asyncio.Event()}
+                                       "status": "pending", "text": None, "task": None,
+                                       "endpoint": asyncio.Event(), "ready": asyncio.Event()}
         while len(self._inputs) > 256:
-            self._inputs.pop(next(iter(self._inputs)))
+            self._settle_input(self._inputs.pop(next(iter(self._inputs))))
         return self.user_item
 
     def _settle_input(self, record: dict) -> None:
         # Readiness includes successful transcript delivery when enabled, not
         # just recognition. Pending inputs settle unavailable on every exit.
         if record["status"] == "pending": record["status"] = "unavailable"
+        if record.get("endpoint") is not None: record["endpoint"].set()
         if record.get("ready") is not None: record["ready"].set()
 
     def _cut_user(self, a=None):
@@ -619,6 +633,8 @@ class RealtimeSession:
         record = self._inputs.get(item)
         if record is None or record["task"] is not None or record["status"] != "pending":
             return None
+        # Endpoint belongs to this input, including every no-ASR/capacity exit.
+        record["endpoint"].set()
         a = a if a is not None else (np.concatenate(self.user_audio) if self.user_audio else np.zeros(0, np.float32))
         self.user_audio = []
         self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
@@ -647,6 +663,10 @@ class RealtimeSession:
             if self.closed or record["status"] != "pending" or a.size < 3200:
                 return
             await self.asr_lock.acquire()
+            if (self.closed or asyncio.current_task().cancelling() or
+                    self._inputs.get(item) is not record or record["status"] != "pending"):
+                self.asr_lock.release()
+                return
             try:
                 self._diag.event("asr_request", "start", "attempt", debug=True, input_item=item, model_role="asr", audio_samples=a.size, rate=16000)
                 future = asyncio.get_running_loop().run_in_executor(None, self.asr, a)
@@ -950,10 +970,26 @@ class RealtimeSession:
             finally:
                 self._delegating = False
             return
-        async with asyncio.timeout(15):         # ASR <=2.5s; native feedback has10s transport bound
-            if await self._guard(e) or not self._tool_current(e):
-                return
-            await self._call(e)
+        try:
+            # Total proposal cap includes a stuck endpoint, readiness and transport.
+            async with asyncio.timeout(15):
+                if await self._guard(e) or not self._tool_current(e):
+                    return
+                await self._call(e)
+        except TimeoutError:
+            if self._tool_current(e):
+                await self._query_timeout(e.get("_wait_stage", "tool_proposal_timeout"))
+
+    async def _query_timeout(self, code):
+        # Fixed wire codes let the application record the actual recognition
+        # boundary with its own dual clock; no logger allowlist migration.
+        # A deadline notice is best-effort cleanup, not a new work budget. Never
+        # leave the single proposal worker stuck on a disconnected/blocked peer.
+        try:
+            async with asyncio.timeout(1):
+                await self.error("Tool proposal deadline expired; no automatic retry.", code)
+        except TimeoutError:
+            pass
 
     async def _guard(self, e: dict) -> bool:
         """True always rejects; the finite correction budget is never permission.
@@ -978,28 +1014,47 @@ class RealtimeSession:
             ready = record.get("ready") if record else None
             pend = ([record["task"]] if record and record["task"] is not None and not record["task"].done()
                     else [t for t in self.asr_tasks if not t.done()] if not record else [])
+            endpoint = record.get("endpoint") if record else None
+            if endpoint is not None:
+                e["_wait_stage"] = "input_endpoint_timeout"
+                try:
+                    # Bounded even for direct guard callers; _process_tool's
+                    # existing total cap is authoritative on the worker path.
+                    await asyncio.wait_for(endpoint.wait(), timeout=15)
+                except TimeoutError:
+                    if self._tool_current(e): await self._query_timeout("input_endpoint_timeout")
+                    return True
+                if not self._tool_current(e) or self._inputs.get(e["_owner"][2]) is not record:
+                    return True
+            timed_out = False
+            e["_wait_stage"] = "asr_readiness_timeout"
             if ready is not None:
                 try:
-                    # The input exists before its ASR task. Timeout/cancellation
-                    # owns only this event waiter, never the shared ASR worker.
+                    # Start the 2500ms budget only AFTER the original endpoint.
+                    # Readiness includes transcript publication, not recognition.
                     await asyncio.wait_for(ready.wait(), timeout=2.5)
-                except asyncio.TimeoutError:
-                    pass
-            elif pend:                                       # legacy records without a readiness event
-                await asyncio.wait(pend, timeout=2.5)
-            if not self._tool_current(e):
+                except TimeoutError:
+                    timed_out = True
+            elif pend:                                       # legacy handmade records
+                _, pending = await asyncio.wait(pend, timeout=2.5)
+                timed_out = bool(pending)
+            if not self._tool_current(e) or (record is not None and self._inputs.get(e["_owner"][2]) is not record):
                 return True
+            e.pop("_wait_stage", None)
+            if timed_out:
+                await self._query_timeout("asr_readiness_timeout")
+                if not self._tool_current(e): return True
             self.asr_tasks = [t for t in self.asr_tasks if not t.done()]
             # Revalidate the loaded advertisement after the barrier: an update
             # during ASR cannot preserve a withdrawn binding.
             args, reason = self._validate_tool_call(e)
-            heard = [record["text"]] if record and record["text"] else [] if record else list(self.heard)
+            heard = [record["text"]] if record and record["text"] else [] if record or e.get("_queued") else list(self.heard)
             if reason is not None:
                 reason = "contract_changed"
                 msg = "NOT EXECUTED. The advertised tool contract changed. Use only the current tool contract."
             elif ((record and (record["generation"] != self._generation or record["status"] != "available"
-                               or ready is not None and not ready.is_set()))
-                  or ready is None and any(not t.done() for t in pend) or (e.get("_queued") and not record and not heard)):
+                               or timed_out or ready is not None and not ready.is_set()))
+                  or ready is None and any(not t.done() for t in pend) or (e.get("_queued") and not record)):
                 reason = "query_unavailable"
                 msg = "NOT EXECUTED. The current caller query is unavailable. Ask the caller to repeat or clarify and wait for their answer."
             elif not GROUND:
@@ -1021,6 +1076,7 @@ class RealtimeSession:
         if msg is not None and count < 3:
             self.guard_counts["_feedback"] = count + 1          # reserve before the model/transport await
             await self.engine.tool_result(e.get("call_id"), msg, speak=True)
+            if not self._tool_current(e): return True
         self._diag.event("guard", "decision", "rejected", call_id=e.get("call_id"), input_item=self.user_item, generation=self._generation, reason=reason if reason in ("name", "arguments", "schema", "contract_changed", "query_unavailable", "grounding") else "binding", count=min(count, 3))
         return True
 

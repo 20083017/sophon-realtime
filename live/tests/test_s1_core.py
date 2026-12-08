@@ -72,3 +72,20 @@ class CoreTests(unittest.TestCase):
         error = S1Error('PRIVATE_SYNTHETIC_RAW_ERROR')
         self.assertEqual(error.code, 'integration_failure')
         self.assertNotIn('PRIVATE_SYNTHETIC', str(error))
+
+    def test_recovery_is_closed_detached_guidance_not_a_transition(self):
+        core = ScriptCore('session-1')
+        before = core.snapshot()
+        args = {'skill':'vehicle_query', 'params':{'vehicle_id':'DEMO_CAR'}}
+        with self.assertRaises(S1Error) as caught: core.validate_action('mario_skill', args)
+        self.assertEqual(caught.exception.code, 'unauthorized_skill')
+        expected = {'current_script':'Script_1', 'required_script':'Script_4',
+                    'next_action':{'name':'switch_script','arguments':{'target_script':'Script_4'}}}
+        recovery = core.rejection_recovery(caught.exception.code)
+        self.assertEqual(recovery, expected)
+        recovery['next_action']['arguments']['target_script'] = 'PRIVATE'
+        self.assertEqual(core.rejection_recovery(caught.exception.code), expected)
+        self.assertIsNone(core.rejection_recovery('PRIVATE'))
+        self.assertEqual(core.snapshot(), before)
+        core.switch('Script_4')
+        self.assertIsNone(core.rejection_recovery('unauthorized_skill'))

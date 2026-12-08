@@ -142,6 +142,9 @@ class RouteSession:
                 'actions': self._actions, 'switches': self._switches, 'skills': self._skills,
                 'operations': len(self._claims), 'pending': int(self._active is not None)}
 
+    def rejection_recovery(self, code: str) -> dict | None:
+        return self._core.rejection_recovery(code)
+
     def _budget(self, name: str, *, fresh: bool = False) -> None:
         actions, switches, skills = (0, 0, 0) if fresh else (self._actions, self._switches, self._skills)
         if (actions >= 2 or (name == 'switch_script' and switches >= 1)

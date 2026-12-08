@@ -14,6 +14,7 @@ MANIFEST_SHA256 = 'bd34f592b115b129b7f813868f7a4a917aa4f052a24680c59413551a269c8
 TEXTS = ('你好。', '请查询虚构车辆 DEMO_CAR 是否可用，有几个座位。', '刚才我们查询的车辆标识是什么？')
 SEQUENCE_SCHEMA = 'sophon.s1.browser-sequence.v1'
 APPLICATION_SCHEMA = 'sophon.s1.application-observation.v2'
+CURRENT_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v3'
 LEGACY_APPLICATION_SCHEMA = 'sophon.s1.application-observation.v1'
 MAX_TEXT = 4096
 MAX_EVENTS = 1024
@@ -178,7 +179,7 @@ class Sequence:
             if rid not in self.responses and len(self.responses) >= 128:
                 reject('scenario_response_budget_exhausted')
             response = self.responses.setdefault(rid, dict(turn=self.turn, samples=0, nonzero=0,
-                                                           text=None, done=False, item=None))
+                                                           text=None, done=False, item=None, final_text_tool_count=None))
             if response['turn'] != self.turn or response['done']:
                 reject('scenario_response_order_invalid')
             if kind == 'response.output_audio.delta':
@@ -192,8 +193,13 @@ class Sequence:
             elif kind == 'response.output_audio_transcript.done':
                 if response['text'] is not None:
                     reject('scenario_duplicate_final_text')
-                response['text'] = text(event.get('transcript'))
-                self.emit('assistant_transcript', response_id=rid, text=response['text'])
+                value = event.get('transcript')
+                response['text'] = '' if value == '' else text(value)
+                response['final_text_tool_count'] = len(self.calls)
+                # Empty audio transcripts are valid nonverbal/interim output,
+                # never a meaningful final reply. Preserve all nonempty text.
+                if response['text']:
+                    self.emit('assistant_transcript', response_id=rid, text=response['text'])
             else:
                 status = (event.get('response') or {}).get('status')
                 if status != 'completed':
@@ -208,8 +214,11 @@ class Sequence:
             reject('scenario_failed_or_disconnected')
         if not self.turn or self.turn in self.completed or self.turn not in self.inputs.values():
             return False
+        if self.turn == 2 and [n for n, _ in self.calls.values()] != ['switch_script', 'mario_skill']:
+            return False  # An interim reply cannot finish the required tool turn.
         replies = [(rid, r) for rid, r in self.responses.items() if r['turn'] == self.turn
-                   and r['done'] and r['text'] and r['nonzero'] and rid not in self.tool_responses]
+                   and r['done'] and r['text'] and r['nonzero'] and rid not in self.tool_responses
+                   and (self.turn != 2 or r['final_text_tool_count'] == 2)]
         if len(replies) > 1:
             reject('scenario_multiple_final_replies')
         if not replies:
@@ -282,7 +291,7 @@ def read_jsonl(path, schema, order_key):
             previous = rows[-1] if rows else {}
             executions = [r for r in rows if r.get('event') == 'tool_execution_completed'
                           and r.get('call_id') == row.get('call_id')]
-            if not (row['schema'] == APPLICATION_SCHEMA
+            if not (row['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA)
                     and row.get('event') == 'tool_result_accepted'
                     and previous.get('event') == 'tool_result_submitted'
                     and previous.get('call_id') == row.get('call_id')
@@ -307,11 +316,23 @@ def verify_recording(run_dir, application_evidence):
         if not directory.is_relative_to(base) or directory == base or not evidence.is_relative_to(base):
             reject('private_evidence_path_required')
         summary = tool.parse_json(tool.bounded_file(directory / 'summary.json', 256 * 1024))
+        if any(k in summary for k in ('ui_mode', 'ui_mode_verified', 'ui_presentation')):
+            mode, ui = summary.get('ui_mode'), summary.get('ui_presentation')
+            if (mode not in ('debug', 'release') or summary.get('ui_mode_verified') is not True
+                    or type(ui) is not dict or set(ui) != {'ui_mode', 'ui_asr_enabled', 'ui_mode_acknowledged', 'input_caption_count', 'asr_status_hidden'}
+                    or ui['ui_mode'] != mode or ui['ui_asr_enabled'] is not (mode == 'debug')
+                    or ui['ui_mode_acknowledged'] is not True or ui['asr_status_hidden'] is not (mode == 'release')
+                    or type(ui['input_caption_count']) is not int
+                    or (ui['input_caption_count'] <= 0 if mode == 'debug' else ui['input_caption_count'] != 0)
+                    or summary.get('observations', {}).get('ui_mode') != mode
+                    or summary.get('observations', {}).get('ui_asr_enabled') is not (mode == 'debug')):
+                reject('browser_ui_mode_unconfirmed')
         if (summary.get('schema') != 'sophon.s1-browser-smoke.v1'
                 or summary.get('attempt_claimed') is not True or summary.get('record_sequence') is not True
                 or summary.get('socket_attempts_observed') != 1
                 or summary.get('gateway_session_created_observed') is not True
                 or summary.get('reserved_human_sessions') != 1
+                or summary.get('dev_ignore_session_allowance', False) is not False
                 or summary.get('scenario') != SCENARIO or summary.get('scenario_turns_completed') != 3
                 or summary.get('result') != 'scenario_browser_complete_application_evidence_required'
                 or summary.get('human_reserve_available_after') is not True
@@ -331,7 +352,7 @@ def verify_recording(run_dir, application_evidence):
             reject('browser_sequence_incomplete')
         for turn in (1, 2, 3):
             group = [r for r in rows if r.get('scenario_turn') == turn]
-            for kind in ('input_sent','input_transcription','assistant_transcript','reply_render_drained'):
+            for kind in ('input_sent','input_transcription','reply_render_drained'):
                 if len([r for r in group if r['event'] == kind]) != 1:
                     reject('browser_sequence_incomplete')
         proposals = [r for r in rows if r['event'] == 'tool_proposal']
@@ -339,8 +360,10 @@ def verify_recording(run_dir, application_evidence):
             reject('browser_tools_incomplete')
         for proposal in proposals:
             tool_arguments(proposal['tool_name'], proposal.get('arguments'))
-        events = read_jsonl(evidence, (LEGACY_APPLICATION_SCHEMA, APPLICATION_SCHEMA), 'event_seq')
-        result_delivery = events[0]['schema'] == APPLICATION_SCHEMA
+        events = read_jsonl(evidence, (LEGACY_APPLICATION_SCHEMA, APPLICATION_SCHEMA,
+                                        CURRENT_APPLICATION_SCHEMA), 'event_seq')
+        result_delivery = events[0]['schema'] in (APPLICATION_SCHEMA, CURRENT_APPLICATION_SCHEMA)
+        categorized = events[0]['schema'] == CURRENT_APPLICATION_SCHEMA
         event_names = {'session_configuration_completed','tool_call_proposed','tool_execution_completed','context_update_completed',
                        'tool_result_submitted','response_create_submitted','application_session_closed'}
         if result_delivery:
@@ -354,11 +377,15 @@ def verify_recording(run_dir, application_evidence):
             'diagnostics_error_codes','unsettled_calls'}
         if result_delivery:
             permitted.update(('context_delivery','context_revision'))
+        if categorized:
+            permitted.add('failure_category')
         if len({e['clock_origin'] for e in events}) != 1:
             reject('application_clock_origin_changed')
         actual_results = {'tool_execution_completed','tool_result_submitted',
                           'response_create_submitted','tool_result_accepted'}
         for event in events:
+            if categorized and ('failure_category' not in event or event['failure_category'] is not None):
+                reject('application_failure_observed')
             if result_delivery:
                 if not {'context_delivery','context_revision'} <= set(event):
                     reject('application_context_delivery_missing')
@@ -463,8 +490,12 @@ def verify_recording(run_dir, application_evidence):
             if (hashlib.sha256(video).hexdigest() != summary.get('video', {}).get('sha256')
                     or summary.get('video', {}).get('playable') is not True):
                 reject('recorded_video_unverified')
-        return dict(schema='sophon.s1.recording-verification.v1', result='collected_application_flow_verified',
-                    trace_complete=False, physical_audibility='unverified', native_history='unverified'), 0
+        verified = dict(schema='sophon.s1.recording-verification.v1', result='collected_application_flow_verified',
+                    trace_complete=False, physical_audibility='unverified', native_history='unverified')
+        if 'ui_mode' in summary:
+            verified.update(ui_mode=summary['ui_mode'], ui_mode_verified=True,
+                            ui_asr_rendering='enabled' if summary['ui_mode']=='debug' else 'intentionally_disabled')
+        return verified, 0
     except (tool.SmokeError, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return dict(schema='sophon.s1.recording-verification.v1', result='incomplete_or_invalid_collected_evidence',
                     trace_complete=False), 5
@@ -483,6 +514,7 @@ def observe(browser, inputs, observations, summary, end):
         if sequence.failed or sequence.disconnected:
             reject('scenario_failed_or_disconnected')
         if sequence.ready:
+            api().observe_ui_mode(snapshot, inputs, observations, summary)
             if not snapshot.get('has_session') or not snapshot.get('running'):
                 reject('scenario_session_not_ready')
             summary['capture_context_observed'] = (snapshot.get('context_running') is True
@@ -550,11 +582,30 @@ def validate_sequence(rows, summary):
     for turn in (1,2,3):
         group=[r for r in rows if r['scenario_turn']==turn]
         selected={}
-        for kind in ('input_sent','input_transcription','assistant_transcript','reply_render_drained'):
+        for kind in ('input_sent','input_transcription','reply_render_drained'):
             matches=[r for r in group if r['event']==kind]
             if len(matches)!=1:reject('browser_turn_incomplete')
             selected[kind]=matches[0]
-        sent,asr,spoken,drain=(selected[k] for k in ('input_sent','input_transcription','assistant_transcript','reply_render_drained'))
+        sent,asr,drain=(selected[k] for k in ('input_sent','input_transcription','reply_render_drained'))
+        transcripts=[r for r in group if r['event']=='assistant_transcript']
+        matches=[r for r in transcripts if r['response_id']==drain['response_id']]
+        if len(matches)!=1:reject('browser_turn_incomplete')
+        spoken=matches[0]
+        tool_proposals=[r for r in group if r['event']=='tool_proposal']
+        proposal_ids={r['response_id'] for r in tool_proposals}
+        last_proposal=max((r['seq'] for r in tool_proposals),default=0)
+        if len({alias(r['response_id']) for r in transcripts})!=len(transcripts):
+            reject('sequence_duplicate_transcript')
+        for interim in (r for r in transcripts if r is not spoken):
+            interim_id=alias(interim['response_id'])
+            if interim_id in response_ids:reject('sequence_alias_reused')
+            response_ids.add(interim_id)
+            text(interim['text'])
+            if turn!=2 or not (interim['response_id'] in proposal_ids or interim['seq']<last_proposal):
+                reject('sequence_unbound_interim_reply')
+            terminals=[r for r in group if r['event']=='response_done' and r['response_id']==interim['response_id']]
+            if len(terminals)!=1 or not interim['seq']<terminals[0]['seq']<drain['seq'] or terminals[0]['spoken_reply'] is not True:
+                reject('sequence_unbound_interim_reply')
         pin=manifest['turns'][turn-1]
         if (sent['fixture_text']!=TEXTS[turn-1] or sent['fixture_sha256']!=pin['sha256']
                 or sent['sample_end']!=pin['samples'] or sent['sample_domain']!='fixture_source_pcm16le'
@@ -574,8 +625,11 @@ def validate_sequence(rows, summary):
                 or any(r['status']!='completed' or type(r['spoken_reply']) is not bool for r in dones)):
             reject('sequence_terminal_invalid')
         finals=[r for r in dones if r['response_id']==rid]
+        # Auxiliary ASR and native speech are independent; both must finish
+        # before drain. Tool proposals still require their original ASR below.
         if (len(finals)!=1 or finals[0]['status']!='completed' or finals[0]['spoken_reply'] is not True
-                or not sent['seq']<asr['seq']<spoken['seq']<finals[0]['seq']<drain['seq']
+                or not sent['seq']<asr['seq']<drain['seq']
+                or not sent['seq']<spoken['seq']<finals[0]['seq']<drain['seq']
                 or drain['response_id']!=rid or drain['sample_domain']!='transmitted_source_pcm'):
             reject('sequence_final_reply_unbound')
         alias(drain['item_id'])
@@ -587,7 +641,7 @@ def validate_sequence(rows, summary):
         for proposal in (r for r in group if r['event']=='tool_proposal'):
             if (turn!=2 or proposal['input_id']!=iid or not asr['seq']<proposal['seq']<spoken['seq']
                     or proposal['response_id']==rid
-                    or proposal['response_id'] not in {r['response_id'] for r in dones if not r['spoken_reply']}):
+                    or proposal['response_id'] not in {r['response_id'] for r in dones}):
                 reject('sequence_tool_unbound')
     videos=[r for r in rows if r['event']=='video_completed']
     if len(videos)!=(1 if summary.get('record_video') else 0):reject('sequence_video_unbound')

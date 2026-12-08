@@ -21,8 +21,9 @@ import uuid
 from .mario_closed_worker import strict_json
 from .s1_routes import RouteResult
 from .s1_core import DEFAULT_SCRIPTS, ERROR_CODES
+from .s1_failures import FAILURE_CATEGORIES
 
-SCHEMA = 'sophon.s1.application-observation.v2'
+SCHEMA = 'sophon.s1.application-observation.v3'
 MAX_EVENTS = 2048
 MAX_BYTES = 4 * 1024 * 1024
 MAX_EVENT_BYTES = 4096
@@ -33,12 +34,12 @@ _EVENTS = frozenset(('tool_call_proposed', 'tool_call_duplicate', 'tool_call_con
     'tool_execution_completed', 'tool_execution_failed', 'tool_result_submitted',
     'response_create_submitted', 'tool_result_accepted',
     'session_configuration_completed', 'session_configuration_failed',
-    'application_session_closed'))
+    'session_failure', 'application_session_closed'))
 _RESULT_EVENTS = frozenset(('tool_execution_completed', 'tool_execution_failed',
     'tool_result_submitted', 'response_create_submitted', 'tool_result_accepted'))
 _STATES = frozenset(('completed', 'rejected', 'outcome_unknown', 'stale', 'cancelled', 'proposed', 'submitted', 'duplicate'))
 _ERRORS = frozenset(('queue_full', 'event_limit', 'size_limit', 'write_failed', 'invalid_observation',
-    'unbound_session', 'unsettled_calls', 'operation_failed', 'duplicate', 'cleanup_failed', 'session_failed'))
+    'unbound_session', 'unsettled_calls', 'operation_failed', 'duplicate', 'cleanup_failed', 'session_failure'))
 _TOOLS = frozenset(('switch_script', 'mario_skill', 'mario_request'))
 _SCRIPTS = frozenset(('Script_1', 'Script_4'))
 _STATUSES = frozenset(('switched', 'noop', 'skill', 'final', 'rejected', 'outcome_unknown'))
@@ -203,6 +204,8 @@ class ApplicationObservation:
         self.complete = False
         self._close_task = None
         self.closed_at = None
+        self.failure_category = None
+        self._failure_emitted = False
 
     def sample(self):
         return self.owner.sample()
@@ -216,11 +219,28 @@ class ApplicationObservation:
         self.errors.add(code if code in _ERRORS else 'invalid_observation')
         self.complete = False
 
+    def failure(self, category):
+        """Observe the first recognized failure once, before cleanup/terminal.
+
+        Only closed category strings are accepted. Repeated failures cannot
+        replace the original boundary or turn an incomplete session into PASS.
+        """
+        if self._close_task is not None: return
+        if type(category) is not str or category not in FAILURE_CATEGORIES:
+            self.fail('invalid_observation'); return
+        if self.failure_category is not None: return
+        self.failure_category = category
+        self.fail('session_failure')
+        self.emit('session_failure', failure_category=category)
+
     def emit(self, event, *, input_id=None, call_id=None, tool_name=None,
-             operation_state=None, script_after=None, result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None, observed_at=None):
+             operation_state=None, script_after=None, result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None, observed_at=None, failure_category=None):
         if self._close_task is not None: return
         if observed_at is None: observed_at = self.sample()
         if (event not in _EVENTS or event == 'application_session_closed' or
+                (event == 'session_failure' and (type(failure_category) is not str or
+                    failure_category not in FAILURE_CATEGORIES or failure_category != self.failure_category or self._failure_emitted)) or
+                (event != 'session_failure' and failure_category is not None) or
                 operation_state is not None and operation_state not in _STATES or
                 script_after is not None and script_after not in _SCRIPTS or
                 result_status is not None and result_status not in _STATUSES or
@@ -242,10 +262,11 @@ class ApplicationObservation:
                     type(skill_result.get('seats')) is not int or skill_result['seats'] != 4):
                 self.fail('invalid_observation'); return
             skill_result = dict(skill_result)
+        if event == 'session_failure': self._failure_emitted = True
         record = self.owner.record(self, event, observed_at=observed_at, input_id=input_id, call_id=call_id, tool_name=tool_name,
             operation_state=operation_state, script_after=script_after, result_status=result_status,
             skill_result=skill_result, update_kind=update_kind,
-            context_delivery=context_delivery, context_revision=context_revision)
+            context_delivery=context_delivery, context_revision=context_revision, failure_category=failure_category)
         self.owner.enqueue(self, record)
 
     async def close(self):
@@ -300,7 +321,7 @@ class ApplicationDiagnostics:
             clock_domain='backend_monotonic', clock_origin=self.clock_origin,
             identity_scope='gateway_session_input_call_aliases_not_native', session_id=observer.session_id,
             input_id=None, call_id=None, tool_name=None, operation_state=None, script_after=None,
-            result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None,
+            result_status=None, skill_result=None, update_kind=None, context_delivery=None, context_revision=None, failure_category=None,
             turn_id=None, generation_id=None, delivery_id=None, speculative_release='unknown', trace_complete=False) | fields
 
     def enqueue(self, observer, record):
@@ -369,7 +390,8 @@ class ApplicationDiagnostics:
         if self._close_task is not None or self.task.done():
             observer.fail('write_failed'); return
         # Sample at application close, not at later writer scheduling.
-        record = self.record(observer, 'application_session_closed', observed_at=observer.closed_at)
+        record = self.record(observer, 'application_session_closed', observed_at=observer.closed_at,
+                             failure_category=observer.failure_category)
         finished = asyncio.get_running_loop().create_future()
         # Reserved terminal slots make enqueue immediate even under saturation:
         # the file cannot reorder this event_seq behind a later observation.

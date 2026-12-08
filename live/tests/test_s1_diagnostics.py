@@ -64,7 +64,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r['event_seq'] for r in records], [1, 2])
         self.assertEqual([r['event'] for r in records], ['tool_call_proposed', 'application_session_closed'])
         for record in records:
-            self.assertEqual(record['schema'], 'sophon.s1.application-observation.v2')
+            self.assertEqual(record['schema'], 'sophon.s1.application-observation.v3')
             self.assertEqual(record['identity_scope'], 'gateway_session_input_call_aliases_not_native')
             self.assertEqual(record['clock_domain'], 'backend_monotonic')
             self.assertTrue(record['clock_origin'].startswith('process_'))
@@ -75,6 +75,60 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(record['trace_complete'])
         self.assertTrue(records[-1]['diagnostics_complete'])
         self.assertEqual(records[-1]['diagnostics_dropped'], 0)
+
+    async def test_immediate_failure_is_bounded_first_wins_and_terminal_retains_it(self):
+        from live.sophon_live.s1_failures import FailureCategory, FAILURE_CATEGORIES
+        self.assertEqual(FAILURE_CATEGORIES, frozenset(c.value for c in FailureCategory))
+        observer = self.sink.session(); observer.bind('sess_fixture')
+        observer.failure('asr_readiness_timeout')
+        observer.failure('application_failure')
+        await asyncio.wait_for(self.sink.queue.join(), 2)
+        records = self.records()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]['event'], 'session_failure')
+        self.assertEqual(records[0]['failure_category'], 'asr_readiness_timeout')
+        await observer.close(); await observer.close()
+        records = self.records()
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[-1]['failure_category'], 'asr_readiness_timeout')
+        self.assertFalse(records[-1]['diagnostics_complete'])
+        self.assertEqual(records[-1]['diagnostics_error_codes'], ['session_failure'])
+
+    async def test_every_failure_category_is_closed_and_keeps_dual_clock_identity_contract(self):
+        from live.sophon_live.s1_failures import FAILURE_CATEGORIES
+        self.assertEqual(FAILURE_CATEGORIES, frozenset(('allowance_exhausted', 'input_endpoint_timeout',
+            'asr_readiness_timeout', 'script_guard_rejected', 'upstream_closed', 'client_disconnected',
+            'session_timeout', 'cancelled', 'application_failure', 'upstream_rejected')))
+        for index, category in enumerate(sorted(FAILURE_CATEGORIES)):
+            observer=self.sink.session(); observer.bind('sess_'+str(index))
+            observer.failure(category); await observer.close()
+        records=self.records()
+        self.assertEqual(len(records), 20)
+        for immediate, terminal in zip(records[::2], records[1::2]):
+            self.assertEqual(immediate['event'], 'session_failure')
+            self.assertEqual(terminal['event'], 'application_session_closed')
+            self.assertEqual(immediate['failure_category'], terminal['failure_category'])
+            self.assertEqual(immediate['clock_origin'], terminal['clock_origin'])
+            self.assertEqual(immediate['clock_domain'], 'backend_monotonic')
+            self.assertLessEqual(immediate['mono_ms'], terminal['mono_ms'])
+            self.assertTrue(immediate['ts_utc'].endswith('+00:00'))
+            for key in ('input_id','turn_id','generation_id','delivery_id'):
+                self.assertIsNone(immediate[key])
+            self.assertFalse(immediate['trace_complete'])
+            self.assertEqual(immediate['speculative_release'], 'unknown')
+            self.assertFalse(terminal['diagnostics_complete'])
+
+    async def test_unknown_failure_category_is_rejected_not_copied(self):
+        observer = self.sink.session(); observer.bind('sess_fixture')
+        observer.failure('PRIVATE https://secret.invalid/transcript')
+        observer.emit('session_failure', failure_category='PRIVATE')
+        observer.emit('tool_call_proposed', failure_category='application_failure')
+        await observer.close()
+        records = self.records()
+        self.assertEqual(len(records), 1)
+        self.assertIsNone(records[-1]['failure_category'])
+        self.assertEqual(records[-1]['diagnostics_error_codes'], ['invalid_observation'])
+        self.assertNotIn('PRIVATE', self.path.read_text())
 
     async def test_queue_overflow_is_incomplete_not_a_game_exception(self):
         observer = self.sink.session(); observer.bind('sess_fixture')
@@ -211,7 +265,7 @@ class ResultContextTests(unittest.IsolatedAsyncioTestCase):
             body=json.loads(result.output); body[key]=value
             self.assertIsNone(result_fields(replace(result,output=json.dumps(body))))
 
-    async def test_v2_rejects_unbound_context_metadata_and_old_context_ack_event(self):
+    async def test_v3_rejects_unbound_context_metadata_and_old_context_ack_event(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory).resolve(); path=root/'observations.jsonl'
             sink=await ApplicationDiagnostics.open(str(root),str(path))
