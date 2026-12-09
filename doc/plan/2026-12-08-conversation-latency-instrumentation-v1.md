@@ -1,7 +1,48 @@
 # S1B minimal orchestration, async ASR and latency evidence — v3
 
-State: IN_PROGRESS (GPU3-GATE2-R1-v1 actually approved persistent16K deployment and Round1 automated live testing; Warmup-R1-v1 DONE; protected resources not operated on or probed).
+State: APPROVED / IN_PROGRESS (ACK-FIX-GPU45-R1: user authorized ownership ACK projection fix, offline regressions, mandatory-exclusion source sync, isolated Tag 1.6.2 single-GPU deployment on verified idle GPU4/GPU5, Gate 1 fresh-process readiness, and Gate 2 automated Round1 live test).
 Primary sophon-plan owns this plan, CHECK, CURRENT and handoff. Profiles: Tag producer plus Live gateway/S1 application/browser; Windows-control tooling separately. Filename retains the initial v1 ID; **v3 governs; v2 below is retained historical evidence**.
+
+## ACK-FIX-GPU45-R1 actual user approval - IN_PROGRESS (2026-12-09)
+
+Actual human explicitly instructed: "please help me fix the bug and then continue deploy tag1.6.2 on gpu4 \gpu5 or both, and continue our offline test or auto live test for tag1.6.2" followed by "continue". This is real user authorization covering:
+
+1. **P1 (Product fix + local offline RED/GREEN):** Fix the CODE-CONFIRMED ownership ACK projection defect in `tag/plugin/sophon_realtime/duplex.py` (`_input_metadata_update` emits typed `SessionUpdated(event_id=realtime_event_id, session=realtime_session_payload(...))` via `control._out.emit_events` when available, preserving initiating `evt_...` ID after append-tail barrier and buffer latch without patching `vllm_omni` globally or weakening strict ownership/deadlines). Add real projection/typed-wire/strict-adapter regressions in `live/tests/test_s1b_native_roundtrip.py` covering both Windows contract projection and real `vllm_omni` `SessionEmitter` on Linux.
+2. **P2 (Mandatory-exclusion source sync + Linux offline regression):** Sync changed product/test files via `sophon-source-sync` (mandatory exclusions enforced; upload is not activation) and run focused Linux 3.12.16 offline regression including the REAL `vllm_omni` `SessionEmitter` -> `SessionUpdated` -> `manager.emit` -> `to_realtime()` -> `VllmOmniAdapter` boundary plus `-m py_compile`.
+3. **P3 (Target-only GPU4/GPU5 preflight + isolated persistent 16K deployment + Gate 1):** Query physical GPU 4 and GPU 5 ONLY (`nvidia-smi -i 4`, `nvidia-smi -i 5`; never touch or probe protected GPUs/resident Tag 1.5.0/8780/8781/MPS/venvs). Select ONE verified idle compatible GPU (Tag 1.6.2 is single-GPU; confirm model/architecture/VRAM/compute-apps before TRT reuse or launch). Launch isolated persistent 16K Tag 1.6.2 (`Native 9101 / Bridge 9801 / Test Gateway 8782` loopback, `--s1b-direct-readonly`, fresh compiler caches under new task-owned Gate2 launch root, short IPC temp path) and verify Gate 1 fresh-process source identity (including updated `duplex.py` hash/code) and strict readiness.
+4. **P4 (Gate 2 automated Round 1 live test + keep-alive handoff):** Run bounded automated Round 1 (ONE WS session, up to 8 ordered inputs, `--s1b-direct-readonly` / `RouteSession`, tool handoff, deliberate barge-in, raw monotonic `_ms`/integer sample telemetry, post-boundary log & GPU audit). Keep newly owned services active afterward (unless fatal GPU/OOM/unrecoverable hang) and report exact validated-but-not-run receipt-safe SIGTERM stop command.
+
+Preserves all safety boundaries: no timeout increases, no generic-echo fallback, no framework-wide patches, no protected-service operations/probes, no automatic git commit/push.
+
+## Round1 ownership ACK diagnosis - DONE; correction/retest not executed
+
+Actual human request: "please continue help diagnose why we failed." Bounded standalone diagnosis only; no product change, restart or renewed live traffic inferred. Stopped/GPU3-released state and protected-resource exclusions remain unchanged.
+
+**CODE-CONFIRMED:** Tag emits the initiating `evt_...` ID after append-tail success and actual buffer latch, but the selected native framework projects the internal dictionary into `SessionUpdated(session=...)` without forwarding that ID. The typed event instead allocates `event_...`; the strict adapter rejects the mismatch. Metadata survives, but owner equality alone is deliberately insufficient. Manager/transport do not restore the initiating ID. All three inspected product files match retained Round1 source pins; two relevant framework hashes match historical pre-Round1 source references.
+
+Runtime evidence confirms the first client-append ingress ownership timeout, not the native request/ACK pair or pending owner. Initial null/unowned binding is plausible, not proven; do not label this a background idle-feed failure. The memory-roundtrip fixture JSON-serializes the internal dictionary, bypassing actual native projection; startup warmup also does not exercise the strict ownership handshake.
+
+Next proposed owner/scope: `sophon-python-dev` for a requested targeted Tag/native receipt compatibility correction plus real projection/typed-wire/strict-adapter regression. Preserve latch/barrier, stale-receipt rejection, ordinary control and deadlines. No global framework patch, generic-echo fallback, timeout increase or new live budget follows from this analysis. CHECK records actual checks and limits; original qualification remains BLOCKED/category7. Primary retains records and canonical private handoff.
+
+## User-directed teardown completed
+
+DONE at2026-12-09 09:00:59UTC: receipt-validatedSIGTERM stopped isolated Native/Bridge/TestGateway; no owned members/listeners, GPU3used0/free72872MiB/noapps. No reset/MPS/protectedprobe/cleanup/retest. CHECK holds actual receipts and finaldocchecks; privatehandoff STOPPED. Deployment skill+workflowpointer completed asdirectdocumentation. Original Round1ACKqualification remains blocked, not silently completed; no active testbed or automaticresume remains.
+
+## User-directed teardown after keep-alive
+
+Actual human requests stopping Tag1.6.2 and releasing GPU3, then finishing the reusable documentation skill. Scope is owned isolated Native/Bridge/TestGateway SIGTERM with receipt checks and GPU3 postconditions; no GPU reset/MPS/protected operations or new live attempts. Preserve env/config/cache/evidence; CHECK owns pending/final actual cleanup evidence. This explicit instruction overrides keep-alive, not the unresolved Round1 qualification boundary.
+
+## GPU3-GATE2-R1 current outcome
+
+Cache correction and persistent startup PASS. Round1 PARTIAL/exit5: first greeting failed strict native ownership ACK15000.000ms, no audio;7inputsUNRUN. This does not establish failure of the unchanged10000.000ms live backend timeout (unexercised). Native cause unverified. Current cache-only approach cannot meet remaining live acceptance; primary classifies category7, not a child label. No timeout increase, v3 bypass, product edit or extra session. Existing CHECK owns detailed results/source/active ownership/evidence/manual-stop receipts. Persistent Native/Bridge4156667 and Gateway4170348 left active as instructed, no expiry/autoteardown; latest targeted audit2026-12-09 08:35:56UTC. Further ownership-ACK diagnosis/correction is next affected work; keep stack alive. Warmup-R1 remains DONE/history unchanged.
+
+## GPU3-GATE2-R1 cache-only retry - actually authorized / IN_PROGRESS
+
+Phase1 attempt1 failed before warmup in Torch/Inductor autotune cache write_atomic: unchanged historical/shared-model write guard raised PermissionError. Exact refused destination was not retained; copied compiler metadata contained historical absolute paths, so cache-relocation failure is supported, not a proved exact destination. Native exited itself; no stop/retry/lease, gateway0/Round1zero. Owned group empty, isolated ports absent, targetGPU3used0/free72872MiB at final snapshot.52source pins/config unchanged;2TRTengines copied with exact hashes, but LOAD/readiness not reached. No protected probes/operations or product changes. Failed attempt artifacts preserved under Gate2root.
+
+Actual human NOW explicitly said "Fix only the blocked cache path and retry launching" and directed: retain2prebuiltTRTengines, do NOTcopyhistoricalTorch/Inductor/Tritoncaches, route their/autotune/runtime cache paths to FRESH writable Gate2-only directories, keep historical/shared-model guards intact, skipoffline suites/newapproval gates, then readiness->Round1->KEEPALIVE. This is actual narrowly scoped retry authority, not an automatic retry inferred from failure. Resume ordinary targeted private cache/config correction only; no Torch/framework/product patch, no engine rebuild, no8K/93/56/probereruns. Preserve attempt1 outputs and old copied compiler caches as failed evidence, but never use/copy them into this retry's runtime namespace.
+
+New operator owns cache-only prep/retry plus ready-to-Round1 unchanged approved continuation, one writer private runtime files; primary alone canonical records. Existing supported closed read-only gateway flag/policy and eight-turn handoff remain applicable (gateway never launched, so configure correctly at FIRST start). No ASR/realMario/BackOffice calls or generic guard bypass. Warmup historical source/cache/evidence remain untouched, latest actualuser cache direction supersedes earlier all-compiled-cache reuse optimization. No auto-teardown/shortlease; fatalGPU/OOM/unrecoverablehang exception only, otherwise keep active services afterRound1.
 
 ## GPU3-GATE2-R1-v1 actual scope transition approval - IN_PROGRESS
 

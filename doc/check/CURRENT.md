@@ -1,5 +1,39 @@
 # Current Plan
 
+## ACK-FIX-GPU45-R1 - APPROVED / IN_PROGRESS: ownership ACK fix, offline tests, GPU4/5 deploy + Round1
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual user authorized fixing the CODE-CONFIRMED ownership ACK projection defect in `tag/plugin/sophon_realtime/duplex.py`, running Windows+Linux offline regressions (including real `vllm_omni` projection boundary), mandatory-exclusion source sync, target-only GPU4/GPU5 check, isolated persistent 16K Tag 1.6.2 deploy on one verified idle compatible GPU, Gate1 identity/readiness, and bounded Gate2 Round1 automated live test.
+- Preserves strict ownership, deadlines, append-tail barrier, no framework-wide patch, and strict protected-service isolation. Historical diagnosis/teardown entries below retained.
+
+## Round1 ACK diagnosis DONE; isolated stack remains STOPPED
+
+- CODE-CONFIRMED: native projection replaces Tag's initiating `evt_...` ID with a generated `event_...`; strict ownership ACK cannot match. Explains the timeout, not a captured native-wire observation. Pending owner/historical request-ACK pair remain unknown; no claim of proven background-idle failure.
+- Diagnosis only: four source-only reads exit0; product pins3/3 and historical framework references2/2 match. No product imports/tests/fix/restart/GPU query/live attempt. Existing memory roundtrip bypassed real native projection. Evidence and limits: [existing CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md) and canonical private handoff.
+- Original qualification remains BLOCKED/category7; fix/retest UNRUN. Teardown/GPU3 release and reusable skill DONE; no active isolated service/child. Next proposed scope: targeted receipt compatibility correction plus real serialization-boundary regression, not a timeout increase or strictness fallback. Historical keep-alive entries below remain superseded.
+
+## Isolated Tag1.6.2 STOPPED / GPU3 RELEASED; reusable skill DONE
+
+- Actual user teardown completed2026-12-09 09:00:59UTC: receipt-validatedSIGTERM only, ownedgroups/sessions empty,9101/9801/8782closed, GPU3noapps/used0/free72872MiB. No reset/MPS/protectedprobe/cleanup/retest. Prior keep-alive/pending-stop entries below are historical, superseded. Existing plan/CHECK retain detailed receipts and unchanged Round1ACKblocker.
+- Skill .claude/skills/isolated-gpu-model-deploy/SKILL.md and workflowpointer completed; localcontent/reference/LF/unit checks and4nonexecutedBashsyntaxexamplesPASS. No active service/child or newliveattempt; originalqualification NOTdone. Canonical privatehandoff marked STOPPED; env/cache/evidence retained.
+
+
+## User-directed isolated teardown - IN_PROGRESS; GPU3 release verification pending
+
+Actual human now authorizes stopping isolated Tag1.6.2 Native/Bridge/TestGateway and releasing owned GPU3 workers; operator dispatched with receipt-validated SIGTERM only. No GPU reset/MPS/protected operations or retest. Existing plan/CHECK retain Round1 blocker and new cleanup instruction; do not treat prior keep-alive as current direction or report stopped before actual postchecks. Reusable skill docs finalized separately with local-only checks.
+
+
+## GPU3-GATE2-R1 - BLOCKED/category7 live qualification; persistent KEEP ALIVE
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Cache-only retry/startupPASS: fresh compiler caches,2TRTLOAD/noBUILD,52unchanged product pins/loadedTag1.6.2 workers. Round1PARTIAL/exit5: first input native ownership ACK15000.000ms failed;0audio/tools/barge,7UNRUN. Live10000.000ms path notexercised; no stability/latencyPASS. Cause unverified; no productfix/v3bypass/extraWS.
+- LEFTACTIVE peractualhuman at2026-12-09 08:35:56UTC: Native/Bridge4156667 on9101/9801,Gateway4170348 on8782,allloopback; GPU3used53171/free19701MiB. No lease/autoteardown/stop/Round2. New artifacts Gate2/attempt2/retry-ipc; canonicalprivatehandoff gpu3-gate2-planner-r1/round1-handoff.json. Manual receipt-validated SIGTERMcommand inCHECK, NOTexecuted. WarmupDONE/historyunchanged; protected workloadsnotprobed/operatedon.
+
+
+## GPU3-GATE2-R1 - IN_PROGRESS: actual cache-only retry approval, then Round1 / KEEP ALIVE
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Persistent attempt1 exited before warmup due guarded Torch/autotune cache write; no gateway/live traffic, no active services. Actual human authorized cache-only retry: reuse ONLY2prebuiltTRTengines, fresh writable compiler/autotune/runtime paths in newGate2namespace, historical/model guards intact, no offline suites/new gate.
+- Operator proceeds directly16K readiness->boundedRound1->KEEP services active. No8K, engine rebuild, product/framework edit, protected probes, shortlease or auto-teardown. Warmup startupPASS/history unchanged; prior Gate2failure preserved. Latest human cache direction supersedes earlier broad compiled-cache copy optimization.
+
+
 ## GPU3-GATE2-R1-v1 - APPROVED / IN_PROGRESS: persistent16K then automated Round1, KEEP ALIVE
 
 - Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual human explicitly lifts one-shot/no-gateway/auto-teardown for new persistent16K GPU3 testbed and bounded Gate2Round1 on8782. Reuse verified env/config/TRT artifacts; skip8K and passed93/56suites/probes. New separate evidence root; Warmup history untouched. Protected workloads/venvs/MPS/gateways must not be operated on OR probed.

@@ -24,6 +24,10 @@ This is the canonical Claude workflow. Follow root `AGENTS.md`, explicit user sc
 
 Owners are routes, not a mandatory chain. Execute directly when the current owner can finish the task. One writer per file scope; children do not delegate. Read-only roles may read/search/diff but do not edit, run tests, install packages or operate services. Read-only findings return to the planner; they do not approve work or change the plan state.
 
+## Isolated single-GPU deployment
+
+Use [Isolated Single-GPU Model Deployment & Verification](../skills/isolated-gpu-model-deploy/SKILL.md) for precision/fit preflight, cache isolation, diagnostic versus persistent lifecycle, activation/live verification and receipt-safe teardown. Its Tag reference does not qualify v2.0. The skill adds no operational authority or extra approval lifecycle.
+
 ## S1B test entry points
 
 Use `/sophon-s1b-offline-test` ([skill](../skills/sophon-s1b-offline-test/SKILL.md)) for focused CPU/isolated browser-fixture checks, and `/sophon-s1b-live-test` ([skill](../skills/sophon-s1b-live-test/SKILL.md)) for an existing-handoff dry run, an explicitly requested finite manual window, or one authorized browser diagnostic. Reuse their existing tests/CLI and current handoff instead of rediscovering the procedure. The primary owner selects the phase; children execute only their assigned scope. Defaults do not start live services or inference, and these skills add no approval lifecycle or resource renewal.

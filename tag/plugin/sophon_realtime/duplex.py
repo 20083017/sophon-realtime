@@ -2037,7 +2037,19 @@ async def _input_metadata_update(control, payload, *, realtime_event_id):
     session.config.extra_body["realtime_metadata"] = merged
     public = dict(session.as_public_dict())
     public["metadata"] = dict(merged)
-    control._out.emit({"type": "session.updated", "event_id": realtime_event_id, "session": public})
+    emit_events = getattr(control._out, "emit_events", None)
+    if callable(emit_events):
+        # SessionEmitter.emit() projects internal session.updated dicts without
+        # forwarding event_id (RealtimeEvent allocates a new event_... ID).
+        # Emit a typed SessionUpdated directly so strict ownership waiters see
+        # the exact initiating event_id after buffer latch.
+        from vllm_omni.engine.duplex.realtime_events import realtime_session_payload
+        from vllm_omni.protocol.duplex.events import SessionUpdated
+
+        projected = realtime_session_payload(control._out.require_projector(), public)
+        emit_events([SessionUpdated(event_id=realtime_event_id, session=projected)])
+    else:
+        control._out.emit({"type": "session.updated", "event_id": realtime_event_id, "session": public})
     return True
 
 

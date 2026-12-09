@@ -174,3 +174,411 @@ class NativeRoundtripTests(unittest.IsolatedAsyncioTestCase):
         before=len(ctl._bridge_events);ctl._ctx.plugin._announce(info)
         self.assertEqual(len(ctl._bridge_events),before)
         self.assertEqual(info['input_item_id'],old)
+
+
+def _make_projection_harness():
+    """Return real vllm_omni projection classes when installed, else exact-contract stubs."""
+    import contextlib
+    from collections.abc import Mapping
+    from dataclasses import dataclass, field, fields, replace
+    import sys
+    import types
+    from uuid import uuid4
+
+    try:
+        from vllm_omni.engine.duplex.config import DuplexSessionState
+        from vllm_omni.engine.duplex.realtime_events import (
+            RealtimeProjectionState,
+            project_internal_event,
+            realtime_session_payload,
+        )
+        from vllm_omni.engine.duplex.session.emitter import SessionEmitter
+        from vllm_omni.protocol.duplex.events import ErrorEvent, SessionUpdated, error_event
+
+        return contextlib.nullcontext({
+            "real_vllm_omni": True,
+            "DuplexSessionState": DuplexSessionState,
+            "RealtimeProjectionState": RealtimeProjectionState,
+            "project_internal_event": project_internal_event,
+            "realtime_session_payload": realtime_session_payload,
+            "SessionEmitter": SessionEmitter,
+            "SessionUpdated": SessionUpdated,
+            "ErrorEvent": ErrorEvent,
+            "error_event": error_event,
+            "replace": replace,
+        })
+    except ImportError:
+        pass
+
+    @dataclass
+    class _StubProjectionState:
+        session_id: str = ""
+        model: str = ""
+        initial_session_update: bool = False
+        input_audio_format: str = "pcm_f32le"
+        output_audio_format: str = "pcm16"
+        input_sample_rate_hz: int = 16000
+        output_sample_rate_hz: int = 24000
+
+    def _wire_value(value):
+        if isinstance(value, Mapping):
+            return {str(k): _wire_value(v) for k, v in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [_wire_value(v) for v in value]
+        return value
+
+    def _new_event_id():
+        return f"event_{uuid4().hex}"
+
+    _id_fields = frozenset({"session_id", "epoch", "event_id"})
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class _RealtimeEvent:
+        wire_type = ""
+        session_id: str = ""
+        epoch: int | None = None
+        event_id: str = field(default_factory=_new_event_id)
+
+        def _wire_fields(self):
+            return {
+                f.name: _wire_value(getattr(self, f.name))
+                for f in fields(self)
+                if f.name not in _id_fields
+            }
+
+        def to_realtime(self):
+            return {"type": self.wire_type, "event_id": self.event_id, **self._wire_fields()}
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class _SessionUpdated(_RealtimeEvent):
+        wire_type = "session.updated"
+        session: Mapping[str, object] = field(default_factory=dict)
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class _ErrorEvent(_RealtimeEvent):
+        wire_type = "error"
+        code: str = "internal_error"
+        message: str = ""
+        related_event_id: str | None = None
+        extra: Mapping[str, object] = field(default_factory=dict)
+
+        def _wire_fields(self):
+            err = {"type": "invalid_request_error", "code": self.code, "message": self.message}
+            if self.related_event_id:
+                err["event_id"] = self.related_event_id
+            err.update(_wire_value(self.extra))
+            return {"error": err}
+
+    def _error_event(code, message, *, event_id=None, extra=None):
+        return _ErrorEvent(
+            code=code,
+            message=message,
+            related_event_id=event_id if isinstance(event_id, str) and event_id else None,
+            extra=dict(extra or {}),
+        )
+
+    def _realtime_session_payload(state, session):
+        payload = dict(session) if isinstance(session, Mapping) else {}
+        payload.setdefault("object", "realtime.session")
+        payload.setdefault("type", "realtime")
+        payload.setdefault("id", payload.get("id") or state.session_id)
+        payload.setdefault("model", payload.get("model") or state.model)
+        payload.setdefault("input_audio_format", state.input_audio_format)
+        payload.setdefault("output_audio_format", state.output_audio_format)
+        payload.setdefault("modalities", payload.get("modalities") or ["text", "audio"])
+        payload.setdefault("output_modalities", payload.get("output_modalities") or payload.get("modalities"))
+        payload.setdefault("audio", {
+            "input": {"format": {"type": "audio/pcm", "rate": state.input_sample_rate_hz},
+                      "sample_rate_hz": state.input_sample_rate_hz},
+            "output": {"format": {"type": "audio/pcm", "rate": state.output_sample_rate_hz}},
+        })
+        return payload
+
+    def _project_internal_event(state, event):
+        if event.get("type") == "session.updated":
+            return [_SessionUpdated(session=_realtime_session_payload(state, event.get("session")))]
+        raise AssertionError(f"unexpected internal event type: {event.get('type')!r}")
+
+    class _StubSessionEmitter:
+        def __init__(self, ctx, *, promote_deferred_overlap):
+            self._ctx = ctx
+            self._promote_deferred_overlap = promote_deferred_overlap
+            self._projector = ctx.session.projector
+
+        def require_projector(self):
+            if self._projector is None:
+                s = self._ctx.session
+                self._projector = _StubProjectionState(
+                    session_id=s.session_id, model=s.config.model, initial_session_update=False,
+                )
+                self._ctx.session.projector = self._projector
+            return self._projector
+
+        def emit_events(self, events):
+            for ev in events:
+                self._ctx.manager.emit(self._ctx.session, ev)
+
+        def emit_error(self, code, message, *, event_id=None, retryable=None):
+            extra = {} if retryable is None else {"retryable": retryable}
+            self.emit_events([_error_event(code, message, event_id=event_id, extra=extra)])
+
+        def emit(self, payload):
+            self.emit_events(_project_internal_event(self.require_projector(), payload))
+
+    @contextlib.contextmanager
+    def _patched_modules():
+        mods = {
+            "vllm_omni": types.ModuleType("vllm_omni"),
+            "vllm_omni.engine": types.ModuleType("vllm_omni.engine"),
+            "vllm_omni.engine.duplex": types.ModuleType("vllm_omni.engine.duplex"),
+            "vllm_omni.engine.duplex.realtime_events": types.ModuleType("vllm_omni.engine.duplex.realtime_events"),
+            "vllm_omni.protocol": types.ModuleType("vllm_omni.protocol"),
+            "vllm_omni.protocol.duplex": types.ModuleType("vllm_omni.protocol.duplex"),
+            "vllm_omni.protocol.duplex.events": types.ModuleType("vllm_omni.protocol.duplex.events"),
+        }
+        mods["vllm_omni.engine.duplex.realtime_events"].realtime_session_payload = _realtime_session_payload
+        mods["vllm_omni.engine.duplex.realtime_events"].project_internal_event = _project_internal_event
+        mods["vllm_omni.engine.duplex.realtime_events"].RealtimeProjectionState = _StubProjectionState
+        mods["vllm_omni.protocol.duplex.events"].SessionUpdated = _SessionUpdated
+        mods["vllm_omni.protocol.duplex.events"].ErrorEvent = _ErrorEvent
+        mods["vllm_omni.protocol.duplex.events"].error_event = _error_event
+        with patch.dict(sys.modules, mods):
+            yield {
+                "real_vllm_omni": False,
+                "DuplexSessionState": SimpleNamespace(OPEN="open", CLOSED="closed"),
+                "RealtimeProjectionState": _StubProjectionState,
+                "project_internal_event": _project_internal_event,
+                "realtime_session_payload": _realtime_session_payload,
+                "SessionEmitter": _StubSessionEmitter,
+                "SessionUpdated": _SessionUpdated,
+                "ErrorEvent": _ErrorEvent,
+                "error_event": _error_event,
+                "replace": replace,
+            }
+
+    return _patched_modules()
+
+
+class ProjectedNativeWire:
+    """Exercise real/contract SessionEmitter -> manager.emit(replace) -> to_realtime() -> adapter."""
+
+    def __init__(self, control, harness):
+        self.control = control
+        self.q = asyncio.Queue()
+        self.wire_out = []
+        self.typed_out = []
+        self.frames = []
+        self.updates = []
+        replace_fn = harness["replace"]
+
+        class _Manager:
+            def emit(_, session, event):
+                bound = replace_fn(event, session_id=session.session_id, epoch=session.epoch)
+                self.typed_out.append(bound)
+                payload = bound.to_realtime()
+                self.wire_out.append(payload)
+                self.q.put_nowait(json.dumps(payload))
+
+        control._ctx.manager = _Manager()
+        control._out = harness["SessionEmitter"](control._ctx, promote_deferred_overlap=lambda *_: None)
+
+    async def send(self, raw):
+        event = json.loads(raw)
+        if event["type"] == "session.update":
+            self.updates.append(event)
+            await self.control.on_session_update(event["session"], realtime_event_id=event["event_id"])
+        else:
+            assert set(event) == {"type", "audio", "format", "sample_rate_hz"}
+            assert event["type"] == "input_audio_buffer.append"
+            pcm = np.frombuffer(base64.b64decode(event["audio"]), "<f4")
+            buf = self.control._ctx.model_state.audio_buffer
+            self.frames.append((buf.input_item_id, pcm.copy()))
+            buf.prepare_append(
+                {k: event[k] for k in ("audio", "format", "sample_rate_hz")},
+                operation_id="projected_append",
+                chunk_period_ms=20,
+                allow_emit=False,
+            )
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raw = await self.q.get()
+        if raw is None:
+            raise StopAsyncIteration
+        return raw
+
+    async def close(self):
+        self.q.put_nowait(None)
+
+
+class ProjectedOwnershipAckTests(unittest.IsolatedAsyncioTestCase):
+    async def make_projected(self, harness):
+        ctl, buf, session, _, _, _ = native.NativeMetadataHandlerTests().make()
+        session.session_id = "native_session"
+        session.epoch = 3
+        session.state = harness["DuplexSessionState"].OPEN
+        session.config.model = "Sophon-Realtime-32B-Tag"
+        session.projector = harness["RealtimeProjectionState"](
+            session_id="native_session",
+            model="Sophon-Realtime-32B-Tag",
+            initial_session_update=False,
+        )
+        ctl._ctx.run = SimpleNamespace(closing=False, close_reason=None)
+        ctl._ctx.model_state.input_since_commit = False
+        ctl._ctx.model_state.deferred_response_create = False
+        ctl._ctx.model_state.deferred_precreate_response = False
+
+        async def _ordinary_on_session_update(payload, *, realtime_event_id=None):
+            public = dict(session.as_public_dict())
+            if isinstance(payload.get("metadata"), dict):
+                public["metadata"] = dict(payload["metadata"])
+            patched._out.emit({"type": "session.updated", "session": public})
+
+        ns_cls = native.original_classes(
+            "tag/plugin/sophon_realtime/duplex.py",
+            ["_input_metadata_update", "_input_metadata_patch"],
+            {"SophonBuffer": type(buf), "DuplexRuntimeConfigError": ValueError},
+        )
+
+        class _RealLikeControl:
+            async def on_session_update(self, payload, *, realtime_event_id=None):
+                return await _ordinary_on_session_update(payload, realtime_event_id=realtime_event_id)
+
+        ns_cls["_input_metadata_patch"](SimpleNamespace(Control=_RealLikeControl))
+        patched = _RealLikeControl()
+        patched._ctx = ctl._ctx
+        patched._wait_for_append_tail = ctl._wait_for_append_tail
+        patched._bridge_events = ctl._bridge_events
+
+        wire = ProjectedNativeWire(patched, harness)
+        adapter = VllmOmniAdapter("ws://native.invalid/v1/realtime", "http://bridge.invalid")
+        adapter.ws = wire
+        adapter.key = buf.bridge_key
+        adapter.cfg = {"instructions": session.config.instructions, "extra_body": {"tools": session.config.tools}}
+        adapter._input_ack_timeout_s = 0.25
+        adapter._tasks = [asyncio.create_task(adapter._recv())]
+        self.addAsyncCleanup(adapter.close)
+        return patched, buf, session, wire, adapter
+
+    async def test_raw_emitter_emit_drops_initiating_event_id(self):
+        with _make_projection_harness() as harness:
+            ctl, _, _, wire, _ = await self.make_projected(harness)
+            ctl._out.emit({
+                "type": "session.updated",
+                "event_id": "evt_should_be_dropped_by_projection",
+                "session": {"id": "native_session", "metadata": {"input_item_id": "input_A"}},
+            })
+            self.assertEqual(len(wire.wire_out), 1)
+            emitted = wire.wire_out[0]
+            self.assertEqual(emitted["type"], "session.updated")
+            self.assertTrue(emitted["event_id"].startswith("event_"))
+            self.assertNotEqual(emitted["event_id"], "evt_should_be_dropped_by_projection")
+            self.assertEqual(emitted["session"]["metadata"]["input_item_id"], "input_A")
+
+    async def test_input_metadata_update_through_projection_satisfies_strict_adapter(self):
+        with _make_projection_harness() as harness:
+            ctl, buf, session, wire, adapter = await self.make_projected(harness)
+            cfg_before, runtime_before, tools_before = session.config, session.runtime_config, session.config.tools
+
+            idle_pcm = np.zeros(320, dtype=np.float32)
+            await asyncio.wait_for(adapter.send_audio(idle_pcm, input_item_id=None), 1.0)
+            self.assertTrue(buf.input_correlation)
+            self.assertIsNone(buf.input_item_id)
+            self.assertEqual(len(wire.updates), 1)
+            self.assertEqual(len(wire.wire_out), 1)
+            self.assertEqual(wire.wire_out[0]["type"], "session.updated")
+            self.assertEqual(wire.wire_out[0]["event_id"], wire.updates[0]["event_id"])
+            self.assertTrue(wire.wire_out[0]["event_id"].startswith("evt_"))
+            self.assertEqual(wire.wire_out[0]["session"]["object"], "realtime.session")
+            self.assertEqual(wire.wire_out[0]["session"]["id"], "native_session")
+            self.assertEqual(
+                wire.wire_out[0]["session"]["metadata"],
+                {"retained": "value", "input_item_id": None},
+            )
+            self.assertEqual(wire.typed_out[0].session_id, "native_session")
+            self.assertEqual(wire.typed_out[0].epoch, 3)
+
+            voice_pcm = np.full(640, 0.25, dtype=np.float32)
+            await asyncio.wait_for(adapter.send_audio(voice_pcm, input_item_id="input_A"), 1.0)
+            self.assertEqual(buf.input_item_id, "input_A")
+            self.assertEqual(len(wire.updates), 2)
+            self.assertEqual(len(wire.wire_out), 2)
+            self.assertEqual(wire.wire_out[1]["event_id"], wire.updates[1]["event_id"])
+            self.assertEqual(
+                wire.wire_out[1]["session"]["metadata"],
+                {"retained": "value", "input_item_id": "input_A"},
+            )
+            self.assertEqual([owner for owner, _ in wire.frames], [None, "input_A"])
+            np.testing.assert_array_equal(wire.frames[0][1], idle_pcm)
+            np.testing.assert_array_equal(wire.frames[1][1], voice_pcm)
+            self.assertIs(session.config, cfg_before)
+            self.assertIs(session.runtime_config, runtime_before)
+            self.assertIs(session.config.tools, tools_before)
+            self.assertEqual(session.config_generation, 7)
+
+    async def test_ordinary_projected_session_update_still_gets_server_id_and_is_rejected(self):
+        with _make_projection_harness() as harness:
+            ctl, buf, _, wire, adapter = await self.make_projected(harness)
+            await ctl.on_session_update({"metadata": {"other": True}}, realtime_event_id="evt_ordinary_1")
+            self.assertFalse(buf.input_correlation)
+            self.assertEqual(len(wire.wire_out), 1)
+            self.assertTrue(wire.wire_out[0]["event_id"].startswith("event_"))
+
+            adapter._input_ack_timeout_s = 0.05
+            orig_send = wire.send
+
+            async def _generic_echo_send(raw):
+                ev = json.loads(raw)
+                if ev["type"] == "session.update":
+                    ctl._out.emit({
+                        "type": "session.updated",
+                        "event_id": ev["event_id"],
+                        "session": {"id": "native_session", "metadata": {"input_item_id": "input_A"}},
+                    })
+                else:
+                    await orig_send(raw)
+
+            wire.send = _generic_echo_send
+            with self.assertRaises(RuntimeError) as caught:
+                await adapter.send_audio(np.ones(320, dtype=np.float32), input_item_id="input_A")
+            self.assertIn("timed out", str(caught.exception))
+            self.assertEqual(wire.frames, [])
+
+    async def test_projected_append_tail_failure_and_stale_owner_fail_closed_fast(self):
+        with _make_projection_harness() as harness:
+            ctl, buf, _, wire, adapter = await self.make_projected(harness)
+            adapter._input_ack_timeout_s = 2.0
+
+            async def _fail_tail():
+                return False
+
+            ctl._wait_for_append_tail = _fail_tail
+            with self.assertRaises(RuntimeError) as caught:
+                await asyncio.wait_for(
+                    adapter.send_audio(np.ones(320, dtype=np.float32), input_item_id="input_A"),
+                    1.0,
+                )
+            self.assertIn("was not confirmed", str(caught.exception))
+            self.assertFalse(buf.input_correlation)
+            self.assertIsNone(buf.input_item_id)
+            self.assertEqual(wire.frames, [])
+            self.assertEqual(wire.wire_out[-1]["type"], "error")
+            self.assertEqual(wire.wire_out[-1]["error"]["event_id"], wire.updates[-1]["event_id"])
+
+        with _make_projection_harness() as harness:
+            ctl, buf, _, wire, adapter = await self.make_projected(harness)
+            adapter._input_ack_timeout_s = 2.0
+            await asyncio.wait_for(adapter.send_audio(np.ones(160, dtype=np.float32), input_item_id="input_A"), 1.0)
+            await asyncio.wait_for(adapter.send_audio(np.ones(160, dtype=np.float32), input_item_id="input_B"), 1.0)
+            with self.assertRaises(RuntimeError) as caught:
+                await asyncio.wait_for(
+                    adapter.send_audio(np.ones(160, dtype=np.float32), input_item_id="input_A"),
+                    1.0,
+                )
+            self.assertIn("was not confirmed", str(caught.exception))
+            self.assertEqual(buf.input_item_id, "input_B")
+            self.assertEqual([owner for owner, _ in wire.frames], ["input_A", "input_B"])
+            self.assertEqual(wire.wire_out[-1]["type"], "error")
+            self.assertEqual(wire.wire_out[-1]["error"]["event_id"], wire.updates[-1]["event_id"])
