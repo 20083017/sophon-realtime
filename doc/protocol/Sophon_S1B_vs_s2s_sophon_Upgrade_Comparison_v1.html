@@ -80,8 +80,17 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
   <p class="meta">Sophon × Mario 架构演进对比 · 2026-12-08 · 离线评审版 v1</p>
   <span class="badge">架构与工程升级总结 · 当前 S1B 直调方案 vs. s2s_sophon 原型</span>
   <h1>当前 S1B 方案对比 <code>s2s_sophon</code> 升级全景</h1>
-  <p class="lead">从“单机原型与提示词硬拼”演进为“能力优先 1 跳直调、冻结指令保缓存、端到端 <code>input_item_id</code> 防过期、严格 <code>speech_end_sample</code> 可度量”的生产级 S2S 语音链路。</p>
-  <p><strong>核心结论：</strong>两代方案共享“S2S 模型直听音频、直接调用 <code>switch_script</code> / <code>mario_skill</code>”的顶层理念，但当前 S1B 方案在<strong>链路开销、归属防过期、契约健壮性、Prompt 分层治理与延迟度量严谨度</strong>五个维度完成了代际升级；同时也客观保留了 <code>s2s_sophon</code> 中“静默切剧本、等待/发完即忘语义分离”等已验证经验。</p>
+  <p class="lead">从“单机原型与提示词硬拼”演进为“能力优先 1 跳直调、冻结指令保缓存、端到端 <code>input_item_id</code> 防过期、严格 <code>speech_end_sample</code> 可度量”的 S2S 演进设计：已有源码与限定离线证据，尚非生产级或 Gate 2 运行时验收结论。</p>
+  <p><strong>核心结论：</strong>两代方案共享“S2S 模型直听音频、直接调用 <code>switch_script</code> / <code>mario_skill</code>”的顶层理念，但当前 S1B 方案在<strong>链路开销、归属防过期、契约健壮性、Prompt 分层治理与延迟度量严谨度</strong>五个维度形成了已实现机制与待验证候选；同时也客观保留了 <code>s2s_sophon</code> 中“静默切剧本、等待/发完即忘语义分离”等本地参考文档描述的经验，未在本次独立验证其运行时效果。</p>
+  <div class="callout warning" id="status-reconciliation">
+    <strong>As-Of / 状态校准 · 2026-12-09 本地快照：</strong>本 HTML 是评审视图，不是执行台账；历史路线图不覆盖 canonical handoff，也不授予新操作权限。
+    <ul>
+      <li><strong>Implemented in source / 源码已实现：</strong>S1B 能力优先直调、运行时准入/拒绝与冻结请求归属；依据 <a href="../../live/sophon_live/s1_application.py"><code>s1_application.py</code></a>、<a href="../../live/sophon_live/s1_core.py"><code>s1_core.py</code></a> 与 <a href="../../tag/plugin/sophon_realtime/duplex.py"><code>duplex.py</code></a>。这不代表所有并发缺口已修复。</li>
+      <li><strong>Offline-verified / 离线已验证：</strong><a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">v3 CHECK</a> 已记录 correlation Linux CPU gate 完成；<a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">Prompt CHECK</a> 已记录 P1–P3 离线预览/拼装完成。不得重启这些已完成工作。</li>
+      <li><strong>To-do / unresolved contract：</strong>取消作用域、原生输出 provenance、retirement/non-resurrection、incomplete-close draining，以及测量/静默模式/补音契约仍须设计和验收；离线候选不等于已集成默认行为。</li>
+      <li><strong>Unverified runtime hypothesis / Pending live gate：</strong>canonical 当前为 Warmup-R1-v1 修正/诊断阶段；仅按已有授权继续 activation/readiness，尚无 Gate 2 资格或实测延迟/完整四跳/物理可闻性结论。</li>
+    </ul>
+  </div>
 </header>
 
 <nav aria-label="文档目录">
@@ -108,7 +117,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
     </div>
     <div class="card upgrade">
       <h3>③ 安全：端到端 <code>input_item_id</code> 防过期 <span class="tag tag-up">防串话</span></h3>
-      <p>打通 <code>Live → session.metadata.input_item_id → Tag 有序缓冲锁存 → 不可变请求快照</code>，并叠加按采样点归属（修复碎片音频残留）与起播围栏，彻底杜绝插话后旧工具结果误播。</p>
+      <p>打通 <code>Live → session.metadata.input_item_id → Tag 有序缓冲锁存 → 不可变请求快照</code>，并叠加按采样点归属（修复碎片音频残留）与起播围栏，设计用于围栏拦截过期工具结果，已有 scoped offline evidence；取消与未见过输出的 provenance 仍有缺口，live runtime / Gate 2 验收待完成。</p>
     </div>
     <div class="card upgrade">
       <h3>④ 契约：双通道拒绝不崩整轮 <span class="tag tag-up">高可用</span></h3>
@@ -116,11 +125,11 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
     </div>
     <div class="card upgrade">
       <h3>⑤ Prompt：精简分层替代截断拼接 <span class="tag tag-up">去技术债</span></h3>
-      <p>告别旧版 <code>global_rules.md</code> 被静默截断 2/3、残留旧 JSON <code>response/actions</code> 示例的拼接债；改用“稳定口语与证据层 + 单一路线模块 + 动态校验上下文”结构，清晰区分应用路由、内存剧本与可执行能力。</p>
+      <p>针对本地参考中旧版截断/旧 JSON 示例的问题，P1–P3 离线候选采用“稳定口语与证据层 + 单一路线模块 + 动态校验上下文”结构，清晰区分应用路由、内存剧本与可执行能力；尚未完成 P4 集成或 P5 模型评测。</p>
     </div>
     <div class="card upgrade">
       <h3>⑥ 度量：<code>speech_end_sample</code> + 分桶评测 <span class="tag tag-up">可验证</span></h3>
-      <p>从旧版不含 VAD 尾窗（~700ms）的内部耗时，升级为基于 24kHz 精确 <code>speech_end_sample</code> 的四段式端到端诊断（首音 &le;800ms / 有效答复 &le;1800ms），并建立 30 用例三桶独立分母评测矩阵。</p>
+      <p>从旧版不含 VAD 尾窗（~700ms）的内部耗时，采用 24kHz <code>speech_end_sample</code> 与同 AudioContext 整数帧测量；四段可加归因仍待时钟/边界契约。800.000/1800.000 ms 为诊断目标，30 用例为三桶评测规格而非已测成绩。</p>
     </div>
   </div>
 </section>
@@ -201,7 +210,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
       <rect x="232" y="294" width="195" height="58" rx="7" fill="#fff" stroke="#14634e" stroke-width="1.4"/>
       <text x="329" y="315" fill="#14634e" font-size="12" font-weight="700" text-anchor="middle">2. Tag 锁存 + 冻结配置</text>
       <text x="329" y="331" fill="#4b625b" font-size="10.5" text-anchor="middle">按采样点归属 + 不可变请求快照</text>
-      <text x="329" y="345" fill="#4b625b" font-size="10.5" text-anchor="middle">不重建指令/工具，保 Prefix Cache</text>
+      <text x="329" y="345" fill="#4b625b" font-size="10.5" text-anchor="middle">指令/工具冻结，cache hits 未测</text>
 
       <rect x="452" y="294" width="195" height="58" rx="7" fill="#eef3f8" stroke="#3a6b94" stroke-width="1.4"/>
       <text x="549" y="315" fill="#244869" font-size="12" font-weight="700" text-anchor="middle">3. 1 跳直调 + 严格守卫</text>
@@ -216,7 +225,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
       <rect x="882" y="294" width="166" height="58" rx="7" fill="#14634e"/>
       <text x="965" y="317" fill="#fff" font-size="12" font-weight="700" text-anchor="middle">5. 起播围栏 + 续答</text>
       <text x="965" y="334" fill="#d9f0e7" font-size="10.5" text-anchor="middle">拦截插话过期旧结果</text>
-      <text x="965" y="347" fill="#d9f0e7" font-size="10.5" text-anchor="middle">基于 speech_end 拆解4段耗时</text>
+      <text x="965" y="347" fill="#d9f0e7" font-size="10.5" text-anchor="middle">同钟测 render，跨钟归因待设计</text>
 
       <line x1="207" y1="323" x2="230" y2="323" stroke="#14634e" stroke-width="1.4" marker-end="url(#arr-new)"/>
       <line x1="427" y1="323" x2="450" y2="323" stroke="#14634e" stroke-width="1.4" marker-end="url(#arr-new)"/>
@@ -226,9 +235,9 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
       <!-- New Row B: Async Evolution -->
       <rect x="32" y="374" width="1016" height="54" rx="7" fill="#fff" stroke="#9fc4b5" stroke-dasharray="5,4"/>
       <text x="48" y="396" fill="#14634e" font-size="12" font-weight="700">平滑演进通道（已规划，分两步解耦落地）：</text>
-      <text x="48" y="416" fill="#4b625b" font-size="11.5">Step 1 放开快工具静默直调（消除 Tag SYS_TOOL 300–800ms 过渡语税） → Step 2 慢外部接口引入运行时 350–400ms 异步短提示音（0.4–0.6s 顺序排队衔接 + 插话即清队）。</text>
+      <text x="48" y="416" fill="#4b625b" font-size="11.5">候选 Step 1：opt-in 静默直调（收益未测） → Step 2：仅在慢工具需求与播放契约成立后研究异步补音；阈值待验证。</text>
 
-      <text x="32" y="460" fill="#104e3d" font-size="11.5">核心收益：① 省掉预切脚本与 ASR 阻塞整轮往返；② 冻结配置保缓存；③ 全链路可追溯归属，杜绝插话串答；④ 四段延迟与三桶评测全量化。</text>
+      <text x="32" y="460" fill="#104e3d" font-size="11.5">证据边界：直调与配置冻结已实现；缓存收益、完整输出归属与四段可加耗时未获 live 证明；三桶仍是评测规格。</text>
     </svg>
     <figcaption>图 1 · 旧版 <code>s2s_sophon</code> 链路 vs. 当前 Sophon–Mario S1B 直调与 v3 归属链路对比</figcaption>
   </figure>
@@ -251,49 +260,49 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
         <tr>
           <td><strong>路由决策原则</strong></td>
           <td class="col-old">靠 11 剧本路由表引导，常先 <code>switch_script</code> 再调 <code>mario_skill</code>；未明确“能力 vs. 流程”优先级。</td>
-          <td class="col-new">明确分离<strong>应用路由 / 内存剧本 / 可执行能力</strong>；确立“<strong>先按能力路由，再按流程路由</strong>”，<code>Script_1</code> 下 1 跳直调 <code>mario_skill</code>，默认不切剧本。</td>
+          <td class="col-new">明确分离<strong>应用路由 / 内存剧本 / 可执行能力</strong>；确立“<strong>先按能力路由，再按流程路由</strong>”，<code>Script_1</code> 下 1 跳直调 <code>mario_skill</code>，默认不切剧本。真正上下文变化才遵循<a href="Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html#handoff-contract">五部分 switch_script handoff contract</a>；当前两剧本共享 allowlist/frozen tools，handoff 仅指 workflow/state transition，不换 toolset、不改 instructions、不授予权限，也不定义外部 agent/robot/human escalation。完整 handoff 协议为 <strong>strategy-defined、partially gated offline，尚未 end-to-end live-qualified</strong>；<a href="Direct_S1B_Concurrency_Upgrade_Plan.html#known-gaps">取消作用域、native provenance、non-resurrection 与 incomplete-close draining</a> 仍待解决。</td>
           <td><span class="tag tag-up">减跳步</span><br>直接省去一整轮模型推理 + 工具往返。</td>
         </tr>
         <tr>
           <td><strong>指令与缓存稳定性</strong></td>
           <td class="col-old">话轮链路每步重建 Prompt 并重发整段 WAV（最多 9 次）；实时链路 <code>switch_script</code> 后发 <code>session.update</code> 覆写 <code>instructions</code>。</td>
           <td class="col-new">会话握手后<strong>冻结原生 <code>instructions</code> 与 <code>tools</code></strong>；元数据更新仅锁存 <code>input_item_id</code> 不重建配置；状态变更统一经 <code>sophon.s1.result.v2</code> 回注。</td>
-          <td><span class="tag tag-up">保缓存</span><br>维持 vLLM Prefix Cache 命中，消除音频重发开销。</td>
+          <td><span class="tag tag-up">保缓存</span><br>支持稳定缓存前缀；不证明 cache hits 或具体毫秒收益。</td>
         </tr>
         <tr>
           <td><strong>Tool-Call 协议与模板</strong></td>
           <td class="col-old">默认静态 <code>S2S_TOOL_PROTOCOL=prompt</code>，手动把 <code>&lt;tools&gt;</code> 拼进 system 末尾并将结果扁平化为 <code>user+&lt;tool_response&gt;</code>。</td>
           <td class="col-new">Live 以扁平 Realtime <code>direct_tools()</code> 结构化下发；Tag 优先走 <code>apply_chat_template(..., tools=tools)</code>，不满足再自动回退 <code>flatten()</code>。</td>
-          <td><span class="tag tag-up">提准确率</span><br>贴合模型微调原生格式，降低漏调与废话重试。</td>
+          <td><span class="tag tag-up">提准确率</span><br>已审计 fixture 命中 tools-aware 模板；漏调/废话改善仍为待测假设，禁止自动重试。</td>
         </tr>
         <tr>
           <td><strong>话轮归属与防过期</strong></td>
           <td class="col-old">话轮用会话级 <code>asyncio.Lock</code> 串行；实时靠 <code>server_vad</code>，无网关到原生请求快照的 <code>input_item_id</code> 绑定。</td>
           <td class="col-new">v3 端到端 <code>session.metadata.input_item_id</code>：核对回执后送音 → 按采样点归属锁存 → 不可变请求快照 → fail-closed 守卫 + 起播围栏拦截迟到旧结果。</td>
-          <td><span class="tag tag-up">防串话</span><br>全双工插话场景下确定性杜绝旧结果污染新话轮。</td>
+          <td><span class="tag tag-up">防串话</span><br>设计用于围栏拦截旧结果，有限定离线证据；未证明 live 插话/播放正确性。</td>
         </tr>
         <tr>
           <td><strong>异常与拒绝语义</strong></td>
           <td class="col-old">话轮链路 <code>FuncRegistry.invoke</code> 无 try/except，任一非法技能/参数即整轮 failed；<code>Script_1.md</code> 写了 <code>skill_exit</code> 却不在白名单（P0 错位）。</td>
           <td class="col-new">代码实查零白名单漂移；建立双通道确定性拒绝（网关 <code>NOT EXECUTED</code> 最多 3 次 + 应用层精简/带上下文 <code>status="rejected"</code>），严禁自动重试；<code>outcome_unknown</code> 扣留并由应用/UI 兜底。</td>
-          <td><span class="tag tag-up">高健壮</span><br>拒绝不再崩坏整轮，且模型不会编造超时成功。</td>
+          <td><span class="tag tag-up">高健壮</span><br>确定性拒绝/unknown 扣留已实现；模型不编造成功仍须评测。</td>
         </tr>
         <tr>
           <td><strong>Prompt 结构与治理</strong></td>
           <td class="col-old">8 层运行时拼接；<code>global_rules.md</code> 在「展厅区域说明」处被静默截断，丢失 2/3 业务护栏；剧本残留旧 JSON <code>response/actions</code> 示例。</td>
-          <td class="col-new">精简分层：稳定口语与证据层 + 单一 Schema 锁定路线模块 + 初始场景 + 执行器校验上下文；彻底清除旧 JSON 残留，明确事实边界与禁止暗中替换车型。</td>
-          <td><span class="tag tag-up">去技术债</span><br>消除规则冲突与隐式截断，护栏清晰可测。</td>
+          <td class="col-new">P1–P3 离线候选：稳定口语与证据层 + Schema 锁定路线模块 + 初始场景 + 校验上下文；明确事实边界与禁止暗换车型，尚非已激活的集成 Prompt。</td>
+          <td><span class="tag tag-up">去技术债</span><br>候选规格/拼装已离线验证；模型护栏效果未测。</td>
         </tr>
         <tr>
           <td><strong>实时桥接等待开销</strong></td>
           <td class="col-old">实时链路在 <code>response.done</code> 后固定 <code>sleep(0.5s)</code> 等 bridge 事件，防止误判为直接回答。</td>
           <td class="col-new">去掉 ASR 转写阻塞与 0.5s 固定宽限；针对 Tag 侧 <code>SYS_TOOL</code> 过渡语税制定两步演进（Step 1 快工具静默直调，Step 2 慢接口 350–400ms 异步补音）。</td>
-          <td><span class="tag tag-up">压尾延迟</span><br>消除固定空等，快查询趋近零废话直答。</td>
+          <td><span class="tag tag-up">压尾延迟</span><br>直调避免额外等待；静默体验收益待测。</td>
         </tr>
         <tr>
           <td><strong>延迟度量与评估体系</strong></td>
           <td class="col-old">静态文档无真机实测；<code>orchestrator</code> 指标起点不含本地 VAD <code>≈700ms</code> 尾窗；已知 <code>get_car.m4a</code> 存在漏调（<code>func_calls=[]</code>）。</td>
-          <td class="col-new">基于 24kHz <code>speech_end_sample</code>（含 VAD 尾窗）做四段拆解，设诊断基准（首音 &le;800ms / 有效答复 &le;1800ms）；30 用例按适用范围分三桶固定分母，做 C0/C1/C2 对照评测。</td>
+          <td class="col-new">基于 24kHz 标注做同 AudioContext source-to-render 测量；四段可加归因待契约。800.000/1800.000 ms 为未测诊断目标；30 用例分桶，C0/C1 须同路线匹配，C2 尚未启用。</td>
           <td><span class="tag tag-up">科学闭环</span><br>口径统一不自欺，避免漏调或错口径掩盖瓶颈。</td>
         </tr>
       </tbody>
@@ -334,7 +343,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
 
       <!-- Right: New Prompt -->
       <rect x="560" y="16" width="504" height="308" rx="10" fill="#edf6f2" stroke="#7ab8a3" stroke-width="1.4"/>
-      <text x="578" y="42" fill="#104e3d" font-size="14" font-weight="700">当前 S1B · 冻结精简策略 + 结构化动态上下文通道</text>
+      <text x="578" y="42" fill="#104e3d" font-size="14" font-weight="700">S1B 分层目标 · 精简候选离线完成，集成待验收</text>
 
       <rect x="578" y="58" width="468" height="38" rx="5" fill="#fff" stroke="#14634e"/>
       <text x="592" y="75" fill="#14634e" font-size="11.5" font-weight="600">Layer 1 · 稳定口语与证据策略（冻结）</text>
@@ -354,7 +363,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
       <rect x="578" y="234" width="468" height="30" rx="5" fill="#fff" stroke="#9fc4b5" stroke-dasharray="4,3"/>
       <text x="592" y="253" fill="#4b625b" font-size="11">Layer 5 · 可选对比少样本 C2（最多 4 例，仅在 C1 评测有残留误差时启用）</text>
 
-      <text x="578" y="294" fill="#104e3d" font-size="11.5" font-weight="600">优势：静态冻结保缓存、动态状态隔离、契约零漂移、可做 C0/C1 消融。</text>
+      <text x="578" y="294" fill="#104e3d" font-size="11.5" font-weight="600">状态：静态冻结已实现；候选拼装已验；缓存/模型收益待同路线 C0/C1 实测。</text>
     </svg>
     <figcaption>图 2 · Prompt 与上下文状态管理演进：从“每步重拼 + 覆写指令”升级为“冻结策略 + 独立校验通道”</figcaption>
   </figure>
@@ -378,17 +387,17 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
         <tr>
           <td><strong>计时尺子</strong></td>
           <td class="col-old"><code>orchestrator</code> 从音频提交后开始计时，排除了本地 VAD <code>≈700ms</code> 尾窗。</td>
-          <td class="col-new">严格从 24kHz <code>speech_end_sample</code> 起算（完整包含 VAD 尾窗），按四段拆解定位真实瓶颈。</td>
+          <td class="col-new">以 reviewed 24kHz 标注和同 AudioContext 帧测 source-to-render；backend 各 span 独立报告，未校准不得跨钟相减或宣称四段可加。</td>
         </tr>
         <tr>
           <td><strong>工具跳步与阻塞</strong></td>
           <td class="col-old">常需先切剧本再查车；话轮每步重发 WAV；实时 <code>response.done</code> 后固定睡 <code>0.5s</code>。</td>
-          <td class="col-new">1 跳直调 <code>mario_skill</code>，去掉 ASR 阻塞门禁与 0.5s 固定宽限，大幅压缩工具后有效回答总耗时。</td>
+          <td class="col-new">1 跳直调 <code>mario_skill</code>，去掉 ASR 阻塞门禁与 0.5s 固定宽限，避免额外步骤；有效回答端到端收益仍待 matched baseline。</td>
         </tr>
         <tr>
           <td><strong>过渡语税（当前短板与追平路径）</strong></td>
           <td class="col-old"><code>prompt</code> 协议未强制过渡语，且要求切剧本静默，无过渡语阻塞。</td>
-          <td class="col-new">当前 Tag <code>SYS_TOOL</code> 强制过渡语会带来 300–800ms 税；短期压至 &le;4 字，中期 Step 1 放开快工具静默直调即可完全消除并反超。</td>
+          <td class="col-new">当前 Tag 共享 <code>SYS_TOOL</code> 要求过渡语；300–800 ms 为未验证估计。静默候选须先定义 opt-in 选择和兼容性，不能承诺完全消除延迟或反超。</td>
         </tr>
       </tbody>
     </table>
@@ -397,19 +406,28 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
 
 <section id="boundaries">
   <h2>6. 客观边界与需要保留的旧项目经验</h2>
+  <div class="callout warning" id="known-gaps">
+    <strong>Known Gaps &amp; Pre-Implementation Blockers / 已知缺口：</strong>
+    <ul>
+      <li><strong>比较边界：</strong><code>s2s_sophon</code> 基线仅依据本地<a href="tool-call与prompt工程总结.html">参考总结</a>，未独立复核 external Mario source 或 live runtime；旧项目叙述不是当前运行证明。</li>
+      <li><strong>并发契约：</strong>应用 relay 取消仍未按目标隔离；普通原生输出缺 producer/transport 归属；取消 retirement/non-resurrection 与 incomplete-close draining 尚待决策。详见<a href="Direct_S1B_Concurrency_Upgrade_Plan.html#known-gaps">并发缺口</a>。</li>
+      <li><strong>计时与补音：</strong>同 AudioContext 测量不能直接变成跨钟四段可加归因；静默模式须 opt-in，异步补音须先有真实慢工具与播放契约。详见<a href="Sophon_S1B_Latency_And_Async_ToolCall_Plan_v1.html#known-gaps">延迟缺口</a>。</li>
+      <li><strong>Prompt 验收：</strong>C0/C1 须按 fixture/direct 路线分别匹配；同逻辑的两剧本不能证明 #16 语义采纳；P1–P3 完成不等于集成或模型质量通过。详见<a href="Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html#known-gaps">Prompt 缺口</a>。</li>
+    </ul>
+  </div>
   <div class="grid2">
     <div class="card old-box">
       <h3>客观边界：当前 S1B 尚未覆盖的部分</h3>
       <ul>
         <li><strong>业务覆盖广度：</strong>当前 S1B 是<strong>封闭的合成演示契约</strong>（2 个内存剧本 <code>Script_1</code>/<code>Script_4</code> + 1 个只读固定数据 <code>vehicle_query/DEMO_CAR</code>），尚未接入 <code>s2s_sophon</code> 已连好的 11 个展厅剧本与 13 个真实云端/机器人技能。</li>
-        <li><strong>真机实测尚未完成：</strong>v3 归属与标注刚通过本地 272 项离线验收，Linux CPU 回归、Tag 插件版本激活（1.6.2 vs. 1.5.0）与首次真机四段耗时实测仍待依次完成。</li>
-        <li><strong>慢接口异步补音待后续立项：</strong>当前仅针对毫秒级本地只读工具；未来接入真实慢外部 API 时，需按规划落地 350–400ms 异步短提示音与 5–8s 超时收紧。</li>
+        <li><strong>真机实测尚未完成：</strong>correlation Linux CPU gate 与 Prompt P1–P3 已记录离线完成；当前为 Warmup-R1-v1 修正/诊断，activation/readiness 按既有授权推进。Gate 2、live 延迟与完整四跳验收仍待完成，不重启离线批次。</li>
+        <li><strong>慢接口异步补音待后续立项：</strong>当前仅针对毫秒级本地只读工具；真实慢工具需求成立后，先设计播放/计时/清理契约，再评估补音及 timeout；350–400 ms 与 5–8 s 不是已验证或已授权运行时设置。</li>
       </ul>
     </div>
     <div class="card new-box">
       <h3>值得从 <code>s2s_sophon</code> 保留与借鉴的设计</h3>
       <ul>
-        <li><strong>静默切剧本机制：</strong>旧版不强制在切剧本前念过渡语的思路已被吸收为 S1B 下一阶段 Step 1（修改 Tag <code>SYS_TOOL</code> 放开快工具静默直调）。</li>
+        <li><strong>静默切剧本机制：</strong>旧版不强制在切剧本前念过渡语的思路已被吸收为 S1B 下一阶段 Step 1（待定义显式 opt-in 与共享策略兼容性，不直接替换全局 <code>SYS_TOOL</code>）。</li>
         <li><strong>等待型 vs. 发完即忘双通道语义：</strong>旧版 <code>pre_processor.py</code> 将技能清晰拆为 CLOUD 同步查询与 SKILL_ENGINE 机器人下发，并对“发完即忘”失败严格抛错、绝不伪造成功，未来 S1B 扩展真实写操作时可直接沿用。</li>
         <li><strong>代码级强约束兜底：</strong>如旧版导航前强制检查 <code>_pending_pose</code>，与当前 S1B “安全与状态守卫归运行时、不纯靠 Prompt”的原则完全一致。</li>
         <li><strong>事实/叙事分离压缩思路：</strong>旧版 legacy <code>luigi_compress_*</code> 的摘要压缩结构，可作为未来长对话上下文预算管理的直接参考。</li>
@@ -418,6 +436,17 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
   </div>
 </section>
 
+  <div class="callout" id="execution-sequence">
+    <strong>下一步顺序（不新增授权）：</strong>
+    <ol>
+      <li>将 HTML 状态与 canonical records 对齐，不重启已完成离线工作。</li>
+      <li>先解决取消作用域、原生 provenance、retirement/non-resurrection 与 incomplete-close draining 契约。</li>
+      <li>为这些新增修正补 direct-mode 与真实边界离线验收，不重跑整个已完成批次。</li>
+      <li>仅继续现有已授权的 activation/readiness 工作；保留受保护 baseline 与独立 gate。</li>
+      <li>获得适用授权并确认目标激活后，先跑 matched baseline，再一次只改变一个变量。</li>
+      <li>异步补音延后，直到真实慢工具需求与播放契约均已成立。</li>
+    </ol>
+  </div>
 <footer>
   <p>本文档基于当前分支代码只读审查、<code>2026-12-08-s2s-showroom-prompt-upgrade-v1.md</code>、<code>2026-12-08-conversation-latency-instrumentation-v1.md</code> 及 <code>s2s_sophon · Tool-Call 与 Prompt 工程总结</code> 整理。真机性能收益以 v3 激活后的受控 <code>s1_browser_smoke</code> 实测数据为准。</p>
 </footer>

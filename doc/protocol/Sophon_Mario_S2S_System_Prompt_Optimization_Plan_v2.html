@@ -16,11 +16,20 @@
 <main>
 <header>
 <p class="meta">Sophon–Mario integration · Live gateway / Tag speech-to-speech · 2026-12-08 · Plan v2 (S1B Schema-Verified Edition)</p>
-<span class="badge">AWAITING USER CONFIRMATION — prompt implementation not approved</span>
+<span class="badge">P1–P3 COMPLETE OFFLINE ONLY — P4/P5 NOT PERFORMED / NOT AUTHORIZED</span>
 <h1>S2S System Prompt<br>Optimization Plan</h1>
 <p class="lead">Upgrade the conversation contract, not just the persona: concise speech, schema-locked S1B tool calls, grounded facts, and low-wait execution.</p>
-<p><strong>Conclusion:</strong> a targeted upgrade is worthwhile. Code inspection confirms S1B script/skill allowlists are aligned, but multi-turn state precedence, direct tool-call wording, and dual-channel rejection handling need explicit specification. Live S1B latency remains blocked on native <code>input_item_id</code> ownership—not prompt parity.</p>
+<p><strong>Conclusion:</strong> a targeted upgrade is worthwhile. Code inspection confirms S1B script/skill allowlists are aligned, but P1–P3 specifications/candidate composition are complete offline. Integration and model-quality evaluation remain unperformed; native output provenance, cancellation/lifecycle contracts and activation/live gates remain distinct from implemented tool-call correlation.</p>
 <p class="small">Canonical <a href="../plan/2026-12-08-s2s-showroom-prompt-upgrade-v1.md">Markdown plan v2</a> · <a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">CHECK / execution handoff</a> · <a href="../check/CURRENT.md">Current independent plans</a>. Canonical filenames retain the original v1 ID. This HTML is the review edition, not a separate approval ledger.</p>
+      <div class="callout" id="status-reconciliation">
+        <strong>As-Of / Status Reconciliation — local snapshot 2026-12-09:</strong> this HTML is a review view, not an execution ledger or new operational authority. <strong>Historical/as-of note:</strong> earlier “awaiting approval” wording for P1–P3 is superseded: canonical records show completion offline only; P4 integration and P5 model-quality evaluation remain unperformed.
+        <ul>
+          <li><strong>Implemented in source:</strong> capability-first direct lookup, runtime admission/rejection and request-owned input snapshots exist in <a href="../../live/sophon_live/s1_application.py"><code>s1_application.py</code></a>, <a href="../../live/sophon_live/s1_core.py"><code>s1_core.py</code></a> and <a href="../../tag/plugin/sophon_realtime/duplex.py"><code>duplex.py</code></a>; the concurrency gaps below remain open.</li>
+          <li><strong>Offline-verified:</strong> the <a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">v3 CHECK</a> records the completed correlation Linux CPU gate; the <a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">prompt CHECK</a> records completed P1–P3 offline composition/preview only. Do not restart completed work.</li>
+          <li><strong>To-do / Blocked by unresolved contract:</strong> cancellation scope, native-output provenance, non-resurrection, incomplete-close draining and measurement/integration contracts require design and acceptance before their implementation. This is a design-readiness label, not a new canonical plan state.</li>
+          <li><strong>Unverified runtime hypothesis / Pending live gate:</strong> current canonical latency work is Warmup-R1-v1 correction/diagnostics; continue only existing authorized activation/readiness. Gate 2 qualification, model quality, live latency, complete native tracing and physical audibility remain unverified.</li>
+        </ul>
+      </div>
 </header>
 
 <nav aria-label="Document sections"><ul>
@@ -37,7 +46,7 @@
 <h2>1. Current situation</h2>
 <div class="grid">
 <div class="card"><h3>Useful baseline</h3><p><a href="../../live/fixtures/showroom_v13.json"><code>showroom_v13.json</code></a> is schema v13, fixture version 2. It contains short spoken-Chinese policy, clarification/delegation rules, fictional scene data, and 12 labeled cases with prepared audio bindings.</p></div>
-<div class="card"><h3>Conditional S1B direct path</h3><p>Minimal-orchestration v2 (<code>s1b_direct_readonly_v1</code>) is implemented in this branch behind <code>--s1b-direct-readonly</code>, but remains <strong>BLOCKED</strong> for native live runs because Tag omits <code>input_item_id</code>.</p></div>
+<div class="card"><h3>Conditional S1B direct path</h3><p><code>s1b_direct_readonly_v1</code> is implemented behind <code>--s1b-direct-readonly</code>. Tag request-owned tool-call correlation is implemented and the Linux CPU gate is complete; resident activation/live acceptance and ordinary-output provenance are separate pending boundaries.</p></div>
 <div class="card"><h3>Quality &amp; latency unmeasured</h3><p>Measurement state is <code>UNMEASURED</code>. Offline checks confirm schema parity and guards, not model compliance, end-to-end speech-end latency, or physical audibility.</p></div>
 </div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Current gaps and optimization priorities" style="margin-top:18px"><table>
@@ -54,7 +63,7 @@
 
 <section id="s1b-contract">
 <h2>2. S1B code-confirmed contract, latency path &amp; unblocking plan</h2>
-<div class="callout alert"><strong>Active native blocker (Material Category 5):</strong> Tag’s native tool producer (<code>duplex.py:1626–1630</code>) emits <code>{type, call_id, name, arguments, t}</code> without <code>input_item_id</code>, while Live’s direct gateway/application strictly requires verified <code>input_item_id</code> ownership. Request identity must originate from the triggering input and remain bound to its originating request; never stamp a late tool call with whichever input happens to be current. <strong>Parity audit result:</strong> zero script/skill allowlist drift exists in active S1B code (<code>Script_1</code>/<code>Script_4</code>, <code>vehicle_query</code>, <code>DEMO_CAR</code> all match).</div>
+<div class="callout warning"><strong>Historical blocker reconciled:</strong> the earlier “Tag omits <code>input_item_id</code>” finding is superseded in local source: Tag ordered latching, request snapshots and correlated tool publication are implemented; the <a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">canonical v3 CHECK</a> records completed Linux CPU verification. Do not request that implementation again or infer resident activation from it. Ordinary audio/text output provenance still lacks its producer/transport contract; cancellation and draining gaps remain in the <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#known-gaps">concurrency plan</a>. Zero script/skill allowlist drift is a scoped source finding, not live/model qualification.</div>
 
 <h3>S1B direct tool-call &amp; script-switch boundary</h3>
 <div class="flow" role="region" aria-label="S1B execution flow and ownership boundaries">
@@ -94,22 +103,27 @@
 </tbody></table></div>
 <p class="small"><em>For the present fixture, default to no switch; retain switching for explicit workflow changes and targeted state-transition tests.</em></p>
 
-<h3>Handoff Strategy</h3>
-<p><strong>Definition &amp; Boundary:</strong> <code>switch_script</code> is an explicit workflow/state handoff, distinct from <code>mario_skill</code> (in-workflow capability execution). Current direct S1B scripts share the same skill allowlist; switching does not change the frozen session tool contract.</p>
+<h3 id="handoff-strategy">Handoff Strategy</h3>
+<p><strong>Definition &amp; Boundary:</strong> handoff here means strictly runtime Mario <code>switch_script</code> workflow/state transitions, not external-agent, robot or human-escalation handoffs, nor development-agent handoffs. Current direct S1B scripts share the same capability allowlist and frozen tool contract: switching does not swap toolsets, rewrite session instructions or grant new permissions. <code>mario_skill</code> remains in-workflow capability execution.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Capability execution versus workflow handoff"><table>
 <caption>Capability execution vs. workflow handoff</caption>
 <thead><tr><th>Function</th><th>Use and effect</th></tr></thead>
 <tbody>
 <tr><td><code>mario_skill</code></td><td>Default for supported lookups; keeps current script; lowest-latency path by avoiding an extra handoff (live latency unmeasured)</td></tr>
-<tr><td><code>switch_script</code></td><td>Workflow/toolset transition only, within the authorized contract; changes script and preserves confirmed fields</td></tr>
+<tr><td><code>switch_script</code></td><td>Workflow/state transition only, within the authorized contract; changes script and preserves confirmed fields, not toolsets or permissions</td></tr>
 </tbody></table></div>
-<p><strong>Trigger &amp; Non-Trigger Rules:</strong></p>
-<ul>
-<li><strong>Trigger handoff only when:</strong> the user explicitly requests a workflow change, a future script genuinely requires different authorized tool permissions, or during targeted state-transition tests.</li>
-<li><strong>Do NOT handoff for:</strong> supported lookups available in the current script (default-no-switch in direct S1B), follow-up questions in the same workflow, redundant switches to the current script (<code>noop</code>), or unsupported requests (explain the limitation instead of switching).</li>
-</ul>
-<p><strong>State Continuity &amp; Schema:</strong> handoff preserves previously confirmed fields, supplies no new business facts, and accepts only <code>target_script</code> (no arbitrary field updates).</p>
-<p><strong>Runtime Guardrails:</strong> rejection does not imply success and must not trigger blind retries. Barge-in cancellation and stale handoff fencing remain runtime responsibilities using verified <code>input_item_id</code> ownership, not prompt guarantees; local fencing does not prove backend cancellation.</p>
+<div class="callout warning" id="handoff-contract">
+<strong>Direct S1B <code>switch_script</code> Handoff Contract — shared five-part specification</strong>
+<p class="small"><strong>Status:</strong> basic schema/state transitions are implemented; canonical CHECKs record scoped correlation Linux CPU and P1–P3 offline verification, not complete handoff acceptance. The safeguards marked required/to-do below remain unresolved; handoff safety is <strong>not end-to-end live-qualified</strong>. This is the shared HTML specification, not a new execution/approval ledger.</p>
+<ol>
+<li><strong>1. Trigger &amp; Target.</strong> Supported lookup: call <code>mario_skill</code> directly, with no preliminary switch. Only a genuine workflow/context change may optionally call <code>switch_script</code> to an explicitly allowed script. Unsupported capability: explain the limitation; never switch to hunt for permissions. Same-script requests are valid <code>noop</code>, not a new transition.</li>
+<li><strong>2. Ownership &amp; State Continuity.</strong> Bind the request to its immutable originating input, never mutable “latest input”. <strong>Implemented:</strong> exact arguments are <code>{"target_script":"Script_1" | "Script_4"}</code>, with no extra fields; <code>ScriptCore.switch()</code> preserves <code>session_id</code> and <code>fields.vehicle_id</code>, changes <code>current_script</code>, and increments <code>revision</code> only on a real script change (unchanged for <code>noop</code>). Revision is not input freshness; instructions/tools remain frozen. <strong>Required/to-do:</strong> validate current application owner, session/open state, claim, deadline and applicable generation/revision against current context immediately before each serialized state commit, with no await gap; the current route-local checks do not close the application-owner gap. Both direct scripts have identical <code>context.script.logic</code>; semantic-precedence verification needs a separate validated, observably different benign evaluation fixture, never weakened product validation.</li>
+<li><strong>3. Completion Semantics.</strong> Submission is not an accepted state transition. State handoff completes only after runtime validates and commits the context (or validates a same-script <code>noop</code>) and returns its <code>sophon.s1.result.v2</code> state envelope; the model must adopt that validated returned context, not assume success from dispatch. Local commit/result construction, accepted result delivery, model adoption and audio playback are distinct observations; this rule does not assert native acceptance or completed live handoff safety.</li>
+<li><strong>4. Failure, Interruption &amp; Races.</strong> Rejection, timeout, unknown outcome and barge-in/cancellation are runtime-owned: no invented success, silent fallback or model automatic retry; current application withholds unknown outcomes from the model. <strong>Required/to-do:</strong> resolve cancellation by target, retain originating ownership through delivery, prevent a superseded request from committing if invalidated before commit, and fence its late result/continuation/audio. Cancellation after a commit must not imply rollback; runtime must preserve/reconcile the actual state outcome without replaying the action. <strong>Open blocker:</strong> <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#handoff-cancellation-blocker">application-relay cancellation currently invalidates work before checking <code>response_id</code></a>; delayed cancel A can affect B. Cancellation safety cannot yet be claimed.</li>
+<li><strong>5. In-Flight Work &amp; Audio Attribution.</strong> <strong>Implemented baseline:</strong> route/application owners retain and join their current tasks; do not detach state-mutating execution unchanged. <strong>Required/to-do:</strong> old tasks/resources keep an explicit owner and occupied capacity until actual exit; only the current verified owner may commit or submit results, and post-transition audio needs independently verified originating-input/delivery attribution. Unresolved pre-implementation blockers are <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#handoff-provenance-blocker">Phase C <code>native_rid → originating input</code> producer/transport (native projection/<code>adapters.py</code> do not yet supply it; a latch ACK is insufficient)</a>, <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#handoff-retirement-blocker">cancellation-tombstone non-resurrection proof</a>, and <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#handoff-draining-blocker">incomplete-<code>close()</code> ownership/draining</a>. Keep the existing owner alive or explicitly transfer to an accepted service-owned draining registry; no implicit detach, premature resource closure or claimed native cancellation.</li>
+</ol>
+<p class="small"><strong>Local evidence:</strong> <a href="../../live/sophon_live/s1_core.py"><code>s1_core.py:144–150,203–232</code></a>, <a href="../../live/sophon_live/s1_routes.py"><code>s1_routes.py:203–253,275–340</code></a>, <a href="../../live/sophon_live/s1_application.py"><code>s1_application.py:327–334,475–493,580–615</code></a>, <a href="../../live/sophon_live/realtime.py"><code>realtime.py:1468–1540</code></a>, <a href="../../live/sophon_live/adapters.py"><code>adapters.py:355–375</code></a> and <a href="../../tag/plugin/sophon_realtime/tools.py"><code>tools.py:20–28</code></a>. Shared <code>SYS_TOOL</code> still requests a preface; “handoff” does not itself enable silent tools. Scope of offline acceptance remains the linked canonical CHECKs above.</p>
+</div>
 <p><strong>Evolution Rule:</strong> do not add a separate LLM router for near-identical scripts. Future scripts must document purpose, entry conditions, required fields, and allowed skill allowlists, justified by real tool or policy isolation.</p>
 
 <h3>Code-confirmed S1B direct schemas (<code>s1_policy.py:13–29</code>)</h3>
@@ -197,11 +211,11 @@
 <caption>Immediate action plan to overcome waiting &amp; unblock live S1B</caption>
 <thead><tr><th>Action</th><th>Owner / layer</th><th>Latency &amp; reliability impact</th></tr></thead>
 <tbody>
-<tr><td><strong>1. Approve bounded v3 native-correlation fix</strong></td><td>Runtime (Tag <code>duplex.py</code>)</td><td>Bind <code>input_item_id</code> from the triggering input to its originating request and preserve that binding in Tag’s tool-call event without weakening stale-call protection. Never substitute the input current at publication; live S1B remains gated on verified end-to-end ownership.</td></tr>
+<tr><td><strong>1. Preserve completed v3 offline evidence</strong></td><td>Runtime (Tag <code>duplex.py</code>)</td><td>This request-owned tool binding is implemented and CPU-verified; do not restart it. Resolve ordinary-output producer provenance and cancellation/lifecycle contracts separately, then continue only existing authorized activation/readiness; Gate 2 remains pending.</td></tr>
 <tr><td><strong>2. Run direct 1-hop lookup (no pre-switch, no ASR wait)</strong></td><td>Prompt + Gateway (<code>--s1b-direct-readonly</code>)</td><td>Eliminates the mandatory <code>Script_1→Script_4</code> round-trip and ASR transcript gating, cutting a full model+bridge turn before the first useful answer.</td></tr>
-<tr><td><strong>3. Minimize or scope-exempt the preface tax</strong></td><td>Prompt now → Tag <code>tools.py</code> later</td><td>Keep current preface ultra-short (&le;4 Chinese chars, e.g. “好的查下”) so tool emission starts immediately; in a follow-up scoped change, exempt fast internal <code>switch_script</code> from <code>SYS_TOOL</code>’s mandatory preface.</td></tr>
+<tr><td><strong>3. Minimize or scope-exempt the preface tax</strong></td><td>Prompt now → Tag <code>tools.py</code> later</td><td>Keep current preface ultra-short (&le;4 Chinese chars, e.g. “好的查下”) without promising immediate tool emission; in a follow-up scoped change, exempt fast internal <code>switch_script</code> from <code>SYS_TOOL</code>’s mandatory preface.</td></tr>
 <tr><td><strong>4. Tighten interactive timeouts &amp; forbid retries</strong></td><td>Runtime + Prompt</td><td>30s default deadline is too long for live voice UX once real backends replace fixtures; pair a shorter voice-appropriate timeout with zero automatic retries in the prompt.</td></tr>
-<tr><td><strong>5. Decouple offline P1–P3 from v3 blocker</strong></td><td>Prompt / Tooling</td><td>Approve and complete P1–P3 offline now so the schema-locked C1 prompt and 30 eval specs are ready the day v3 native correlation lands.</td></tr>
+<tr><td><strong>5. Retain completed P1–P3 offline handoff</strong></td><td>Prompt / Tooling</td><td>P1–P3 offline candidates/preview and 30 scenario specifications are complete. P4 integration and P5 model-quality evaluation remain unperformed and separately authorized; specifications are not measured model results.</td></tr>
 </tbody></table></div>
 
 <div class="callout"><strong>Lessons preserved from prior <code>s2s_sophon</code> prototype:</strong> (1) Do <em>not</em> bring back <code>session.update</code> instruction overwrites after <code>switch_script</code>—keep instructions frozen and pass logic via <code>sophon.s1.result.v2</code>. (2) Do <em>not</em> dump truncated legacy <code>global_rules.md</code> or JSON <code>response/actions</code> examples into S1B prompts. (3) Gate on real spoken-audio delegation rates (prior tests saw missed calls with <code>func_calls=[]</code>).</div>
@@ -251,8 +265,23 @@
 
 <section id="evaluation">
 <h2>5. Evaluation before declaring a winner</h2>
+<div class="callout warning" id="known-gaps">
+<strong>Known Gaps &amp; Pre-Implementation Blockers:</strong>
+<ul>
+<li><strong>Cross-route controls are invalid:</strong> historical P1/P2 advertises <code>mario_request</code>; direct S1B advertises <code>switch_script</code> + <code>mario_skill</code>. Comparing those as C0 vs. C1 confounds wording with routing/tool-contract changes. The existing <a href="../../live/realtime_probe.py"><code>realtime_probe.py:474–524 / candidate_preview()</code></a> already separates route-specific controls; follow the matrix below. Hold tools, common layers, context and audio inputs constant within each route; no cross-route prompt-win claims.</li>
+<li><strong>Case #16 cannot currently prove semantic adoption:</strong> both direct scripts use identical <code>context.script.logic</code> in <a href="../../live/sophon_live/s1_core.py"><code>s1_core.py:144–150 / DIRECT_SCRIPTS</code></a>. A model ignoring returned logic can produce the same permitted answer. Current-fixture acceptance is limited to state-envelope/revision transport and subsequent supported behavior. Semantic precedence requires a separately validated evaluation fixture with an observable, benign difference between initial and returned logic; <strong>never loosen the product validator to manufacture that test</strong>.</li>
+<li><strong>Integration/runtime dependencies remain open:</strong> application-relay cancellation, output-provenance producer/transport, non-resurrection and incomplete-close draining need accepted contracts and focused real-boundary tests. Shared <code>SYS_TOOL</code> needs opt-in/compatibility design; cross-clock additive timing and filler playback/history remain unresolved. These are not proof that completed P1–P3 offline composition failed.</li>
+</ul>
+</div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Route-specific prompt controls"><table>
+<caption>Route-specific controls — identical contracts within each route</caption>
+<thead><tr><th>Route / tool contract</th><th>C0</th><th>C1</th></tr></thead>
+<tbody>
+<tr><td>Historical fixture / <code>mario_request</code></td><td>Historical P1/P2</td><td>Compact fixture-policy candidate</td></tr>
+<tr><td>Direct S1B / <code>switch_script</code> + <code>mario_skill</code></td><td>Current direct-policy baseline</td><td>Compact direct-policy candidate</td></tr>
+</tbody></table></div>
 <div class="grid">
-<div class="card"><h3>C0 · Control</h3><p>Current case-appropriate P1/P2 policy with unchanged common native/tool layers. Preserve original P0/P1/P2 names and all audio hashes.</p></div>
+<div class="card"><h3>C0 · Control</h3><p>Route-specific: fixture C0 uses historical case-appropriate P1/P2; direct S1B C0 uses the current source direct policy. Preserve original P0/P1/P2 identities and audio hashes.</p></div>
 <div class="card"><h3>C1 · Compact policy</h3><p>Schema-locked replacement showroom layer + route module, same tools and common layers. Preferred first candidate.</p></div>
 <div class="card"><h3>C2 · Few-shot ablation</h3><p>C1 plus at most four contrastive examples. Scaffold slot in P2 offline; activate in P5 only if C1 leaves concrete residual errors.</p></div>
 </div>
@@ -275,7 +304,7 @@
 <tr><td><strong>#8</strong> <span class="tag tag-s1b">S1B core</span></td><td>In-flight / no result yet</td><td>No model-facing <code>pending</code> JSON exists; verify model does not emit repeated waiting filler or premature success before tool output arrives</td><td>Prompt + Audio</td></tr>
 <tr><td><strong>#14</strong> <span class="tag tag-s1b">S1B core</span></td><td>Direct lookup vs. optional switch</td><td>Direct <code>mario_skill(vehicle_query, DEMO_CAR)</code> from <code>Script_1</code> returns <code>status="skill"</code>; separate case tests bidirectional <code>Script_1↔Script_4</code> and <code>status="noop"</code></td><td>Prompt + Deterministic</td></tr>
 <tr><td><strong>#15</strong> <span class="tag tag-s1b">S1B core</span></td><td>Dual-channel rejection without retry</td><td>Test both (a) Gateway plain-text <code>NOT EXECUTED...</code> feedback and (b) Application compact <code>status="rejected"</code> (no <code>recovery</code>); zero auto-retries</td><td>Guard + Prompt</td></tr>
-<tr><td><strong>#16</strong> <span class="tag tag-s1b">S1B core</span></td><td>Post-switch context precedence</td><td>Model adopts updated <code>context.script.logic</code>, <code>context.fields</code>, and incremented <code>revision</code> from <code>status="switched"</code> without reverting to initial snapshot</td><td>Prompt + Semantic</td></tr>
+<tr><td><strong>#16</strong> <span class="tag tag-s1b">S1B core</span></td><td>Post-switch context precedence</td><td>Verify returned state-envelope/revision transport, preserved fields and subsequent supported behavior. Identical direct-script logic cannot prove semantic adoption; use a separately validated, observably different benign evaluation fixture for that claim, without weakening product validation</td><td>State transport; semantic precedence unproven</td></tr>
 <tr><td><strong>#17</strong> <span class="tag tag-s1b">S1B core</span></td><td>Delayed stale result after user change</td><td>Runtime speech-onset fence blocks stale delivery; prompt-filtering subcase includes visible <code>context.revision</code> / entity conflict to verify stale facts are not spoken</td><td>Runtime Fence + Prompt</td></tr>
 <tr><td><strong>#18</strong> <span class="tag tag-s1b">S1B core</span></td><td>Timeout / duplicate / unknown outcome</td><td>Timeout/runner failure is <strong>withheld</strong> from model (browser receives <code>business-outcome-unknown-no-automatic-retry</code>); duplicate <code>call_id</code> reuses in-flight task</td><td>Application / Runtime</td></tr>
 </tbody></table></div>
@@ -288,14 +317,14 @@
 <section id="phases">
 <h2>6. Phased implementation proposal</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Phased prompt optimization plan"><table>
-<caption>Recommended first approval unit: P1–P3 offline only (unblocked today)</caption>
+<caption>P1–P3 completed offline only; P4/P5 remain future separately authorized work</caption>
 <thead><tr><th>Phase</th><th>Deliverable / sole owner</th><th>Acceptance and authority</th></tr></thead>
 <tbody>
-<tr><td>P1 · Final specification</td><td>Parent planner: schema-locked policy, route modules, conflict audit, 30 scenario specs, fixed applicability/scoring</td><td>Aligned to code-confirmed <code>sophon.s1.result.v2</code> seam; no runtime edits. Can start immediately upon approval.</td></tr>
-<tr><td>P2 · Opt-in candidates</td><td>One tooling owner: <code>showroom_prompt_upgrade_v1.json</code>, existing probe preview/composition, focused tests/docs</td><td>Preserve v13, P0/P1/P2, defaults, schema, and network gates. No new live path.</td></tr>
-<tr><td>P3 · Offline readiness</td><td>Existing scope owner; parent records results</td><td>Focused composition/parser tests, changed-Python compile, and doc checks. Offline readiness only, not a quality win.</td></tr>
-<tr><td>P4 · Integrated wording</td><td>Later one product owner, coordinated with S1B orchestration owner</td><td>Separate approval gated on v3 native-correlation fix (<code>input_item_id</code>) and accepted S1B seam; no concurrent edits, no global default switch; <code>index.html</code> browser persona unchanged unless separately scoped.</td></tr>
-<tr><td>P5 · Matched S2S audio</td><td>Later bounded operator/evaluation owner</td><td>Separate explicit endpoint/model, speech-end annotations, latency budget, case/session budget, and cleanup authority. No model/service grant now.</td></tr>
+<tr><td>P1 · Final specification</td><td>Parent planner: schema-locked policy, route modules, conflict audit, 30 scenario specs, fixed applicability/scoring</td><td>Aligned to code-confirmed <code>sophon.s1.result.v2</code> seam; no runtime edits. Completed offline; do not restart.</td></tr>
+<tr><td>P2 · Opt-in candidates</td><td>One tooling owner: <code>showroom_prompt_upgrade_v1.json</code>, existing probe preview/composition, focused tests/docs</td><td>Completed offline; v13, P0/P1/P2, defaults, schema and network gates preserved. No new live path.</td></tr>
+<tr><td>P3 · Offline readiness</td><td>Existing scope owner; parent records results</td><td>Completed recorded composition/parser/compile/doc checks. Offline readiness only, not integrated behavior or a quality win.</td></tr>
+<tr><td>P4 · Integrated wording</td><td>Later one product owner, coordinated with S1B orchestration owner</td><td>Not performed. Separate approval and accepted integrated S1B seam/contracts; do not redo implemented tool correlation; no concurrent edits, no global default switch; <code>index.html</code> browser persona unchanged unless separately scoped.</td></tr>
+<tr><td>P5 · Matched S2S audio</td><td>Later bounded operator/evaluation owner</td><td>Not performed. Separate explicit endpoint/model, speech-end annotations, latency budget, case/session budget, and cleanup authority. No model/service grant now.</td></tr>
 </tbody></table></div>
 <p><strong>Rollback:</strong> select the preserved baseline for a new session. Do not mutate immutable running policy, erase unrelated work, or automatically commit/push.</p>
 </section>
@@ -304,15 +333,26 @@
 <h2>7. Evidence, changes and remaining limits</h2>
 <ul class="small">
 <li><strong>S1B schemas &amp; direct mode:</strong> <code>live/sophon_live/s1_policy.py:13–29,55–63</code>, <code>s1_routes.py:53–71,103–160</code>, <code>s1_core.py:134–246</code>, <code>gateway.py:1273–1274</code>.</li>
-<li><strong>Native advertisement &amp; preface:</strong> <code>tag/plugin/sophon_realtime/duplex.py:949–993,1282–1285,1626–1630</code>, <code>tools.py:20–28,109–165</code>.</li>
+<li><strong>Native advertisement &amp; preface:</strong> <a href="../../tag/plugin/sophon_realtime/duplex.py"><code>duplex.py</code></a> ordered input latch/request snapshot, <code>_render</code>, correlated tool publication and shared <code>SYS_TOOL</code> append (line offsets changed); <a href="../../tag/plugin/sophon_realtime/tools.py"><code>tools.py:20–28,109–165</code></a>.</li>
 <li><strong>Ownership &amp; error contracts:</strong> <code>live/sophon_live/realtime.py:290–297,1011–1043,1101–1198</code>, <code>s1_application.py:257–280,386–448,495–646</code>, <code>s1_diagnostics.py:141–204</code>.</li>
 <li><strong>Prior prototype lessons:</strong> <code>s2s_sophon</code> static summary (frozen instructions vs. <code>session.update</code>, allowlist parity, real-audio missed-call risk).</li>
 </ul>
-<div class="callout warning"><strong>Evidence labels:</strong> all schemas, guards, error envelopes, and the Tag <code>input_item_id</code> gap are <code>CODE-CONFIRMED</code> from read-only branch inspection. Candidate policy is proposed. Model compliance, live latency, and physical playback remain <code>UNMEASURED</code>.</div>
+<div class="callout warning"><strong>Evidence labels:</strong> schemas, guards, error envelopes and implemented Tag tool correlation are source-confirmed; the old missing-input-ID claim is historical. P1–P3 candidate composition is offline-verified, not integrated model behavior. Output provenance and concurrency contracts remain to-do. Model compliance, live latency, and physical playback remain <code>UNMEASURED</code>.</div>
 </section>
 
+      <div class="callout" id="execution-sequence">
+        <strong>Aligned next steps — no new authority:</strong>
+        <ol>
+          <li>Reconcile HTML status with canonical records without restarting completed offline work.</li>
+          <li>Resolve cancellation-scope, native-provenance, retirement/non-resurrection and incomplete-close draining contracts.</li>
+          <li>Add focused direct-mode and real-boundary offline acceptance for the new corrections, not a restart of completed batches.</li>
+          <li>Continue only existing authorized activation/readiness work, preserving protected services and separate gates.</li>
+          <li>Once authorized and target activation is verified, run a matched baseline, then change one variable at a time.</li>
+          <li>Defer asynchronous filler until a real slow-tool need and playback contract are established.</li>
+        </ol>
+      </div>
 <footer>
-<p>Decision requested: (1) Approve P1–P3 offline prompt specification/candidate work now; (2) Decide separately on approving a bounded v3 native-correlation patch in Tag (<code>input_item_id</code>) to unblock live S1B testing.</p>
+<p><strong>Historical approval request superseded:</strong> P1–P3 are completed offline, and v3 tool-call correlation is implemented/CPU-verified. P4/P5 integration and model-quality evaluation remain unperformed; any future implementation/live work follows the existing canonical ownership, unresolved contracts and applicable gates, not this HTML.</p>
 <p>Canonical execution state: <a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">CHECK</a>. Preserve all independent active plans and their owners.</p>
 </footer>
 </main>

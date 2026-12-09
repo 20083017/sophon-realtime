@@ -1,9 +1,29 @@
 # Current Plan
 
-## GPU3-DIAG-v2 - IN_PROGRESS: user-provided environment source, independent lq/workspace update
+## Warmup-R1-v1 - IN_PROGRESS: Linux product PASS; helper fixtures corrected, resume prerequisites
 
-- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual user permits trying old resident venv read-only; any needed update/use moves to exact /projectb/lq/workspace/sophon-realtime/tag/.venv. Safe independent seed-copy/relocation route replaces fresh wheel-closure requirement; no source-env writes/aliases or network downloads. Primary owns records, one execution owner will handle remote preparation/diagnostics.
-- Original approvedGPU3/ports/8K->conditional16K/native warmup and receipt-only teardown retained; resident/MPS/gateways/weights remain protected. Verify source/destination/link/RECORD independence and cloned identity before use. Prior cache guard outcome below retained as history; no interactive8-turn/ASR/browser/session-budget renewal.
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md), actual approval unchanged. Source52verified, Linux3.12.16 product93PASS/compile8; no model/controller/gateway/monitor launch,8K0/16K0. Before launch, helper negative binding/child-bytecode fixtures exposed2ordinary defects; primary corrected tests only, Windows-control56PASS/compile1, guard/controller unchanged.
+- Resume corrected Linux helper suite, refreshed observer/import/fork/owned cleanup probes, then ONE fresh-cache8K and strictly conditional16K/teardown. Startup budget UNUSED, no repeated approval needed, no Gate2. Protected workloads preserved; final GPU idle/ports absent was a snapshot, not reservation. Earlier history below superseded.
+
+## Warmup-R1-v1 - IN_PROGRESS: offline PASS; source/Linux/startup phase
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md), actual approval unchanged. Final Windows-test3.12.16 product93PASS/compile5, real producer/parser join4PASS; Windows-control3.14.7 helper54PASS/compile3. Exact contract reconciled,52explicit source paths frozen, native serializer source checked read-only. Historical expiry harness guard1error remains disclosed, not passed.
+- One operator proceeds through mandatory-exclusion source sync, isolated Linux offline/import/fork checks, ONE fresh-cache8K and only all-gates-pass conditional16K, receipt teardown. No new model attempt yet at this pointer. Resident1.5/MPS/gateways/weights and concurrent unrelated edits preserved. No Gate2, timeout increases or8K retries. Earlier pointers/history below are superseded.
+
+## Warmup-R1-v1 - APPROVED / IN_PROGRESS: offline product/helper fixes first
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual user explicitly approved proposed corrections and one fresh-cache8K startup onGPU3, conditional16K only on all8K gates, immediate stop on60s initial request stall, no Gate2. Approval recorded before code changes.
+- Product and private-tooling owners have separate file scopes/fixed warmup event contract. Primary owns canonical records/review; runtime operator only after offline acceptance. Original1.5/MPS/gateways/shared weights unchanged, exact newenv path includes lq/workspace. No blind retries/timeouts increases or skipping readiness. Earlier proposal/history below retained.
+
+## Warmup-R1-v1 - AWAITING_USER_CONFIRMATION: targeted correction + one isolated startup observation
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Diagnosis complete: selfHTTP POST10000.000ms response-side timeout triggered aborts; underlying backend stall unproven, retained request has abort records only/no stack. Proposed warmup-only budget/instrumentation, phase/audio-success readiness and helper raw-clock/failure fixes plus focused tests. Live timeout/strict_v3 unchanged; no fix claimed yet.
+- Actual GPU3 allocation/newenv authority retained; proposal needs correction-scope + ONE additional8K observation approval, optional original conditional16K only on strict pass. No code/upload/model attempt this diagnosis; no active child. Original8K remains stopped/cleaned; protected resident/MPS/gateways/weights unchanged. Earlier outcomes below retained.
+
+## GPU3-DIAG-v2 - BLOCKED(category7):8K loaded, warmup failed;16K UNRUN; teardown verified
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual user environment route completed: verified existing independent /projectb/lq/workspace/sophon-realtime/tag/.venv, rebased96wrappers, offlineTag1.6.2 update only;64229old non-bytecode files unchanged.48source verified, only2pinned assets uploaded. Primary validated final evidence, no active child.
+- One8K attempt loaded pinned workerTag1.6.2/TRT/nativeHTTP200, sampled peak53231MiB/minfree19641MiB; KV23744tokens. Warmup3TimeoutError/first realtime unavailable => no qualified idle/gateway/16K promotion. All owned runtime gone, diagnostic ports absent, GPU3used0 at final audit; protected workloads not operated on. Sampling gap metric invalid (rounded-clock operands), sampled peak only lower bound. Need warmup diagnosis/helper corrections and separately bounded retry authority; no further runtime or interactive sessions. Older entries below are retained history.
 
 ## GPU3-DIAG-v1 - APPROVED but BLOCKED(category3): offline-source guard STOP
 

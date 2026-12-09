@@ -77,7 +77,16 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
   <span class="badge">方案评审版 · 不替代既有 PLAN / CHECK 执行台账</span>
   <h1>S1B 延迟优化与异步 Tool-Call 演进方案</h1>
   <p class="lead">面向 <code>sophon-realtime</code> S2S 直调 <code>mario_skill</code> / <code>switch_script</code> 链路：用“1 跳直查 + 静默直调 + 运行时异步补音 + 模板对齐 + 四段式诊断”系统性压缩用户等待时间。</p>
-  <p><strong>核心判断：</strong>S2S 语音链路里真正吃掉 500–1500ms+ 延迟的不是协议解析（prompt vs. native 仅差毫秒级），而是<strong>多余跳步、ASR 阻塞门禁、<code>SYS_TOOL</code> 过渡语税</strong>以及潜在的<strong>在途任务阻塞</strong>。优化应严格按收益排序推进，先打通 v3 归属校验拿到真实分段耗时，再分两步落地静默直调与异步补音。</p>
+  <p><strong>核心判断：</strong>S2S 语音链路里可能影响等待时间、但收益尚未实测的方向包括<strong>多余跳步、ASR 阻塞门禁、<code>SYS_TOOL</code> 过渡语税</strong>以及潜在的<strong>在途任务阻塞</strong>。500–1500 ms+ 节省、300–800 ms 过渡语成本与解析差异均为未验证假设，不是瓶颈结论；先沿既有 warmup/readiness gate 获取合格基线，再单变量验证静默候选，补音继续延后。</p>
+  <div class="callout warning" id="status-reconciliation">
+    <strong>As-Of / 状态校准 · 2026-12-09 本地快照：</strong>本 HTML 是评审视图，不是执行台账；历史路线图不覆盖 canonical handoff，也不授予新操作权限。
+    <ul>
+      <li><strong>Implemented in source / 源码已实现：</strong>S1B 能力优先直调、运行时准入/拒绝与冻结请求归属；依据 <a href="../../live/sophon_live/s1_application.py"><code>s1_application.py</code></a>、<a href="../../live/sophon_live/s1_core.py"><code>s1_core.py</code></a> 与 <a href="../../tag/plugin/sophon_realtime/duplex.py"><code>duplex.py</code></a>。这不代表所有并发缺口已修复。</li>
+      <li><strong>Offline-verified / 离线已验证：</strong><a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">v3 CHECK</a> 已记录 correlation Linux CPU gate 完成；<a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">Prompt CHECK</a> 已记录 P1–P3 离线预览/拼装完成。不得重启这些已完成工作。</li>
+      <li><strong>To-do / unresolved contract：</strong>取消作用域、原生输出 provenance、retirement/non-resurrection、incomplete-close draining，以及测量/静默模式/补音契约仍须设计和验收；离线候选不等于已集成默认行为。</li>
+      <li><strong>Unverified runtime hypothesis / Pending live gate：</strong>canonical 当前为 Warmup-R1-v1 修正/诊断阶段；仅按已有授权继续 activation/readiness，尚无 Gate 2 资格或实测延迟/完整四跳/物理可闻性结论。</li>
+    </ul>
+  </div>
 </header>
 
 <nav aria-label="文档目录">
@@ -98,7 +107,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
   <div class="grid3">
     <div class="card">
       <h3>当前运行时状态</h3>
-      <p>S1B 直调模式（<code>s1b_direct_readonly_v1</code>）已在分支实现；v3 归属传输方案 <code>session.metadata.input_item_id</code> 已获批，正待完成有序锁存、请求快照冻结与离线联调验收。</p>
+      <p>S1B 直调模式（<code>s1b_direct_readonly_v1</code>）已在分支实现；v3 有序锁存/请求快照归属已在源码实现，correlation Linux CPU gate 已完成；Prompt P1–P3 亦已离线完成。当前为 Warmup-R1-v1 修正/诊断，按既有授权继续 activation/readiness，尚无 Gate 2 资格。</p>
     </div>
     <div class="card">
       <h3>暂定诊断基准（非阻塞门禁）</h3>
@@ -115,7 +124,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
     </div>
   </div>
   <div class="callout warning">
-    <strong>证据边界声明：</strong>所有 Schema、守卫、Tag <code>SYS_TOOL</code> 追加及 <code>apply_chat_template</code> / <code>flatten()</code> 分支均为代码只读确认（CODE-CONFIRMED）；端到端真机延迟、前缀缓存命中率与静默直调听感仍属待实测项（UNMEASURED）。
+    <strong>证据边界声明：</strong>Schema、守卫与共享 <code>SYS_TOOL</code> 为源码确认；canonical tokenizer audit 已对其 fixture 确认 tools-aware 渲染、零 fallback（CHECK-CONFIRMED），不外推 resident/history；端到端真机延迟、前缀缓存命中率与静默直调听感仍属待实测项（UNMEASURED）。
   </div>
 </section>
 
@@ -136,13 +145,13 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
         <tr>
           <td><span class="tag tag-p0">第一优先级</span></td>
           <td><strong>砍掉多余跳步与阻塞等待</strong></td>
-          <td>500–1,500 ms+</td>
-          <td>坚定走 <code>s1b_direct_readonly_v1</code> 1 跳直查（能力优先、默认不切脚本，去掉 ASR 阻塞门禁）；保持原生 <code>instructions</code> / <code>tools</code> 冻结以维持 vLLM Prefix Cache 命中；绝不回退旧版每步重发音频的循环或 <code>session.update</code> 覆写指令。</td>
+          <td>500–1,500 ms+（未验证假设）</td>
+          <td>坚定走 <code>s1b_direct_readonly_v1</code> 1 跳直查（能力优先、默认不切脚本，去掉 ASR 阻塞门禁）；真正上下文变更才按<a href="Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html#handoff-contract">共享五部分 switch_script handoff contract</a> 可选切换；保持原生 <code>instructions</code> / <code>tools</code> 冻结以支持稳定缓存前缀；这不证明 cache hits 或具体毫秒收益；绝不回退旧版每步重发音频的循环或 <code>session.update</code> 覆写指令。</td>
         </tr>
         <tr>
           <td><span class="tag tag-p1">第二优先级</span></td>
           <td><strong>消除 <code>SYS_TOOL</code> 过渡语税</strong></td>
-          <td>300–800 ms</td>
+          <td>300–800 ms（未验证假设）</td>
           <td>短期（Prompt 层）把过渡语压至 &le;4 字；中期拆两步升级：先对毫秒级工具放开<strong>静默直调</strong>，后续接入慢外部接口时再补<strong>运行时 350–400ms 异步提示音</strong>。</td>
         </tr>
         <tr>
@@ -164,7 +173,7 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
 
 <section id="async">
   <h2>3. 核心演进方案：静默直调 + 运行时异步补音</h2>
-  <p>在当前架构中，Tag 侧 <code>tools.py</code> 强制追加的 <code>SYS_TOOL</code> 要求模型“先说一句过渡语，再输出 <code>&lt;tool_call&gt;</code>”。由于大模型是单序列自回归生成，<strong>生成期无法并行</strong>——过渡语不吐完，工具就发不出去；同时，若本地工具几毫秒即返回，客户端仍在播放 600–800ms 过渡语，反而拖慢最终有效回答的起播。</p>
+  <p>在当前架构中，Tag 侧 <code>tools.py</code> 强制追加的 <code>SYS_TOOL</code> 要求模型“先说一句过渡语，再输出 <code>&lt;tool_call&gt;</code>”。由于大模型是单序列自回归生成，<strong>生成期无法并行</strong>——过渡语不吐完，工具就发不出去；同时，若本地工具几毫秒即返回，客户端仍可能在播放过渡语，拖慢最终有效回答起播；600–800 ms 仅是示意假设，须验证实际生成/播放边界。</p>
 
   <figure>
     <svg viewBox="0 0 1040 310" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif">
@@ -222,22 +231,22 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
     <figcaption>图 1 · 从“先说过渡语再调工具”演进为“静默直调 + 运行时超时异步补音”的时序对比</figcaption>
   </figure>
 
-  <h3>两步走拆解（先易后难，低风险拿大头收益）</h3>
+  <h3>两步候选实验（收益未验证；补音不与静默测试合并）</h3>
   <div class="grid2">
     <div class="card">
-      <h3>Step 1 · 放开快工具静默直调 <span class="tag tag-p2">低难度 · 高收益</span></h3>
+      <h3>Step 1 · 放开快工具静默直调 <span class="tag tag-p2">待定契约 · 收益未测</span></h3>
       <ul>
-        <li><strong>改动范围：</strong>仅独立立项修改 Tag <code>tools.py</code> 中的 <code>SYS_TOOL</code> 规则，在 S1B 直调模式下允许模型首 token 直接输出 <code>&lt;tool_call&gt;</code>，不再强制先念过渡语。</li>
-        <li><strong>适用现状：</strong>当前 <code>switch_script</code> 与本地 <code>vehicle_query</code> 均为毫秒级返回，工具回注后直接出最终答案即可，用户体感即为“秒回”。</li>
+        <li><strong>改动范围：</strong>Tag <code>tools.py</code> 的 <code>SYS_TOOL</code> 是共享策略，修改它不自动限定于 S1B。须先定义显式 opt-in 选择机制、默认兼容行为及兼容性测试，再在授权范围实现静默候选；不能只替换共享字符串。</li>
+        <li><strong>适用现状：</strong>当前 <code>switch_script</code> 与 <code>vehicle_query</code> 均为本地 state/fixture 操作，无慢外部 I/O；这不是已测端到端毫秒数据；工具本身快不代表模型续答或客户端 render “秒回”。</li>
         <li><strong>验证重点：</strong>用真机音频验证去掉过渡语指令后，模型是否真正做到零废话出标签、且不增加漏调率。</li>
       </ul>
     </div>
     <div class="card">
       <h3>Step 2 · 运行时 350–400ms 异步补音 <span class="tag tag-p1">中难度 · 慢接口阶段引入</span></h3>
       <ul>
-        <li><strong>引入时机：</strong>仅在后续接入真实外部查车/库存/预约接口（耗时常超 500–1500ms）时启用。</li>
-        <li><strong>核心机制：</strong>工具派发时启动定时器；若 350–400ms 内返回则取消定时器零废话直答；超时则由运行时独立音频通道播放 0.4–0.6 秒极短预录提示音（如“好的，稍等”）。</li>
-        <li><strong>Prompt 配合：</strong>提示音不写入对话历史，模型拿到工具结果后直接说事实，严禁再重复客套“让您久等了”。</li>
+        <li><strong>引入时机：</strong>延后直到真实慢工具需求被证明，且播放/并发契约已设计和验收；外部延迟、350–400 ms 阈值和 0.4–0.6 s 补音时长均为待测候选。</li>
+        <li><strong>候选机制（未实现，须先接受播放契约）：</strong>工具派发时启动定时器；若 350–400ms 内返回则取消定时器零废话直答；超时则由运行时独立音频通道播放 0.4–0.6 秒极短预录提示音（如“好的，稍等”）。</li>
+        <li><strong>Prompt 配合：</strong>“提示音不写入对话历史”只是待接受的 history/playback 策略，不是现成运行时能力；须明确用户听到的补音与模型历史的关系，且补音不得计入 useful-answer latency。</li>
       </ul>
     </div>
   </div>
@@ -269,12 +278,12 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
         <tr>
           <td><strong>插话时在途的只读查询（<code>vehicle_query</code>）</strong></td>
           <td><strong>允许后台跑完，过期丢弃，不阻塞新话轮</strong></td>
-          <td><strong>严禁</strong>用会话级单任务锁（<code>busy</code>）让过期只读任务卡死新话轮；允许新话轮并发进入，旧任务返回后比对 <code>input_item_id</code> 过期直接丢弃。外部接口超时应从 30s 压至 <code>5–8s</code>。</td>
+          <td><strong>严禁</strong>用会话级单任务锁（<code>busy</code>）让过期只读任务卡死新话轮；允许新话轮并发进入，旧任务返回后比对 <code>input_item_id</code> 过期直接丢弃。<code>5–8s</code> 是待需求/实测确认的 timeout 候选，不改变当前默认，也不证明远端取消；不能直接 detach 现有会写 context 的执行路径。</td>
         </tr>
         <tr>
           <td><strong>插话时在途的状态变更 / 写操作</strong></td>
           <td><strong>提交前二次校验 <code>input_item_id</code></strong></td>
-          <td>涉及 <code>switch_script</code> 或未来预约/写入时，落盘或更新 <code>context</code> 前必须二次核对 <code>input_item_id</code> 是否仍是当前话轮；过期只记诊断日志，绝不污染新对话状态。</td>
+          <td><code>switch_script</code> 须遵守<a href="Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html#handoff-contract">五部分 handoff contract</a> 的 Trigger &amp; Target、Ownership &amp; State Continuity、Completion Semantics、Failure/Interruption/Races 和 In-Flight Work/Audio Attribution。提交前同步验证 immutable origin 与当前 owner/context，序列化写入；迟到旧结果须围栏拦截，提交后的取消不能被声称为回滚。这些是待落实要求，不是已完成安全保证。当前两剧本共享 allowlist/frozen tools，切换不换 toolset、不重写 instructions、不授予权限。Silent tools / deferred async filler 也必须服从相同 state-commit、interruption 与 post-transition audio-attribution 规则，不得以降延迟绕过；取消作用域、native provenance、non-resurrection 与 incomplete-close draining 仍为 <a href="Direct_S1B_Concurrency_Upgrade_Plan.html#known-gaps">open blockers</a>。此处 handoff 仅指 runtime workflow/state，不定义外部 agent、robot 或 human escalation。</td>
         </tr>
       </tbody>
     </table>
@@ -310,27 +319,37 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
         </tr>
         <tr>
           <td><strong>静默直调稳定度</strong></td>
-          <td>较弱，模型易受闲聊惯性影响顺嘴带“好的”</td>
-          <td><strong>更稳</strong>，贴合微调期零 <code>content</code> 直接吐工具的分布</td>
-          <td>稳定，但与原生模板相比解析耗时仅差毫秒级</td>
+          <td>未测；手工格式是否增加闲聊/漏调须 matched comparison</td>
+          <td><strong>待验证假设</strong>：模板是否改善零前言调用须同路线对比</td>
+          <td>稳定性及解析耗时差异均未在本目标测量</td>
         </tr>
         <tr>
           <td><strong>漏调与废话风险</strong></td>
-          <td>较高（旧项目曾出现 <code>func_calls=[]</code> 直接回答）</td>
-          <td><strong>显著降低</strong>，减少因漏调/格式错触发的整轮重来</td>
-          <td>低</td>
+          <td>旧参考有 <code>func_calls=[]</code> 个案，不构成本目标风险率</td>
+          <td><strong>未测</strong>；须报告漏调/误调，不能自动整轮重试</td>
+          <td>未测</td>
         </tr>
       </tbody>
     </table>
   </div>
   <div class="callout">
-    <strong>实操建议：</strong>Tag 侧已经写好了“优先原生模板、失败回退 <code>flatten()</code>”的双分支代码，无需重写框架。只需做一次只读检查，确认当前部署模型是否命中原生模板；若仅因模板标签名不同掉进 <code>flatten()</code>，对齐检测条件即可。
+    <strong>实操建议：</strong>Tag 侧已经写好了“优先原生模板、失败回退 <code>flatten()</code>”的双分支代码，无需重写框架。复用已完成 audit：其 fixture 已命中 tools-aware 渲染且没有 fallback，不能预设 fallback 是主瓶颈；resident/history 仍需适用证据。若其他样本因模板标签名不同掉进 <code>flatten()</code>，须先验证完整 tools/calls/results 渲染语义与兼容性，不能仅改标签检测条件。
   </div>
 </section>
 
 <section id="diagnosis">
-  <h2>6. 四段式真机延迟诊断模型</h2>
-  <p>在 v3 <code>input_item_id</code> 通过离线验收并获批真机诊断后，严格基于已批准的 <code>speech_end_sample</code> 将总延迟拆解为 4 段，精准定位瓶颈，不靠猜测改 Prompt：</p>
+  <h2>6. 四段式真机延迟诊断模型（待测量契约）</h2>
+  <div class="callout warning" id="known-gaps">
+    <strong>Known Gaps &amp; Pre-Implementation Blockers / 尚待接受的测量与集成契约：</strong>
+    <ul>
+      <li><strong>四段尚不可加：</strong><a href="../../live/s1_browser_latency.py"><code>s1_browser_latency.py:23–43</code></a> 仅在验证同一 AudioContext origin/rate 后按整数帧求 source-to-render；该测量与 backend bottleneck attribution 必须分开。逐个定义 event 的 observation boundary、producer、clock_domain 与 clock instance/origin，区分 engine audio-ready、gateway successful send、browser receipt、actual first source-sample render；未有 verified calibration/mapping 时仅独立报告各 within-origin span，不跨域/跨 origin 相减，不宣称四段可加。</li>
+      <li><strong>证据完整性：</strong>时间记录须有 <code>ts_utc</code> 与所属时钟的 <code>mono_ms</code>/<code>render_clock_ms</code>；由原始高精度读数或整数帧算 duration 后再按三位小数报告。四跳 <code>session_id</code>/<code>turn_id</code>/<code>generation_id</code>/<code>delivery_id</code> 须注明 producer/lifetime 和已验证 mappings；未绑定须显式 unknown/unbound。保留 engine owner 的真实 speculative-release 快照，缺失则 <code>speculative_release: unknown</code>，并保留 incomplete native tracing 与 physical audibility unverified；first generated/sent/received/rendered 不是同一边界。</li>
+      <li><strong>静默 opt-in 尚未设计：</strong><a href="../../tag/plugin/sophon_realtime/tools.py"><code>tools.py:20–28 / SYS_TOOL</code></a> 由 Tag 共享追加；先确定选择机制和默认兼容性测试，不能假定修改此文件就只影响 S1B。</li>
+      <li><strong>“独立音频通道”契约不足：</strong>真实慢工具需求成立后，先定义 timer start/cancel、delivery identity、整数 sample accounting、barge-in invalidation、disconnect cleanup，以及 result 在 filler 启动/播放时到达的 race handling。复用单一播放 owner 并明确 queue/history/playback 策略；用 <code>sample_start</code>/<code>sample_end</code>/<code>consumed_samples</code> 配对 <code>sample_rate_hz</code>，声明半开区间/source sample domain 并区别 device rate，underrun silence 不推进 source consumption；补音绝不计入 useful-answer latency，不借此声称查询更快。</li>
+      <li><strong>收益只是 hypotheses：</strong><a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">canonical CHECK 的 Audit B</a> 已观察其 fixture tools-aware 渲染且零 fallback；不得预设 fallback 是主瓶颈。冻结 instructions 支持 cache stability，不证明 cache hits 或具体毫秒节省。matched comparisons 必须同路线/工具/context/audio，报告 missed/spurious calls、factual failures、first acknowledgement vs. first useful post-tool render、latency distribution 与 incomplete measurements，以及可观察的 cache behavior。</li>
+    </ul>
+  </div>
+  <p>v3 correlation Linux CPU gate 已完成。下表仅为待定义的瓶颈假设，不是已成立的四段可加测量规格；<code>speech_end_sample</code> 支持同 AudioContext 整数帧 source-to-render 测量，但不让 browser/gateway/native-engine 不同钟域的时间戳变得可相减。</p>
   <div class="table-scroll">
     <table>
       <thead>
@@ -380,26 +399,26 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
       </thead>
       <tbody>
         <tr>
-          <td><strong>Phase A · 当前并行</strong></td>
-          <td>① 运行时线完成 v3 <code>session.metadata.input_item_id</code> 离线实现与标注集成；<br>② Prompt 线推进 P1–P3 离线规格与候选包。</td>
-          <td>v3 已批（离线）；P1–P3 待批（离线）</td>
-          <td>Live+Tag 归属单测全绿；离线 Prompt 拼装与 Schema 校验通过。</td>
+          <td><strong>Phase A · 已完成离线基线</strong></td>
+          <td>v3 correlation Linux CPU gate 与 Prompt P1–P3 离线预览/拼装均已记录完成；保留其证据，不重新立项。</td>
+          <td>已接受的离线范围；不等于 live 授权</td>
+          <td>canonical CHECK 为准；新并发修正另补 direct-mode/真实边界离线验收。</td>
         </tr>
         <tr>
           <td><strong>Phase B · 基线诊断</strong></td>
-          <td>跑通一次受控 S1B 真机诊断，产出四段耗时画像；同步完成 <code>chat_template</code> 命中与 <code>RouteSession</code> 并发锁只读审计。</td>
+          <td>当前先按既有 Warmup-R1-v1 授权继续修正/diagnostic activation/readiness；复用已完成 tokenizer audit。新 live baseline 须另有适用授权和目标进程激活证明，先落实测量契约。</td>
           <td>需单独批准真机部署与诊断运行（注意核对 Tag 1.6.2 vs 1.5.0 版本）</td>
-          <td>拿到 <code>turn1–3.wav</code> 真实分段毫秒数据，明确最大瓶颈段。</td>
+          <td>有效同钟 source-to-render 与各 within-origin span 分别报告；未连通边界不得拼成四段总和。</td>
         </tr>
         <tr>
           <td><strong>Phase C · 静默直调</strong></td>
-          <td>单独审批修改 Tag <code>tools.py</code>（<code>SYS_TOOL</code>），在 S1B 直调模式放开快工具静默调用，并做 C0 vs. C1 真机音频对比。</td>
+          <td>先设计 shared SYS_TOOL 的显式 opt-in/兼容性并做离线验收；获得适用授权且激活后，以同路线 baseline 单变量比较静默候选。</td>
           <td>需单独审批 Tag 原生规则变更</td>
           <td>漏调/误调无退化，0 严重事实/越权错误，有效回答首音延迟显著下降。</td>
         </tr>
         <tr>
           <td><strong>Phase D · 异步补音</strong></td>
-          <td>接入真实慢外部技能前，在运行时落地 350–400ms 异步短提示音、顺序队列衔接、插话清队与 5–8s 外部超时。</td>
+          <td>延后直到真实慢工具需求与播放/并发/history 契约成立；再评估补音、阈值与 timeout，不提前承诺实现或体验收益。</td>
           <td>接入真实外部 API 前立项</td>
           <td>慢查询无冷场、撞车无爆音、插话即时掐断且不阻塞新话轮。</td>
         </tr>
@@ -410,10 +429,10 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
 
 <section id="agent-prompt">
   <h2>8. 附：可直接发给 Coding Agent 的只读排查提示词</h2>
-  <p class="small">在等待 v3 离线验收或准备 Phase B 前，可直接将下方只读提示词发给 Agent，一次性查清 <code>chat_template</code> 命中情况与 <code>RouteSession</code> 在途只读任务的并发锁行为：</p>
+  <p class="small">v3 离线验收及 tokenizer Audit B 已完成；下方保留为历史只读问题模板，不是重复检查、远程读取或 live 操作指令。仅当源码/目标有新差异且获适用授权时再追踪 <code>chat_template</code> 命中情况与 <code>RouteSession</code> 在途只读任务的并发锁行为：</p>
   <pre><code>Perform a read-only inspection (no file edits, no live services or model sessions) covering two latency/concurrency questions on our S1B path, citing exact file paths and line numbers:
 
-1. Tag `chat_template` vs. `flatten()` branch (`tag/plugin/sophon_realtime/duplex.py:949–993`, `tools.py:109–165`):
+1. Reuse canonical tokenizer Audit B first; it observed tools-aware rendering without flatten for its fixture. Historical Tag `_render` / `tools.flatten` question (line offsets may have changed):
    - Inspect the configured/installed S2S model's `tokenizer_config.json` (or chat template definition) to determine whether `apply_chat_template(messages, tools=tools)` outputs literal `&lt;tools&gt;` and succeeds, or falls back to manual `flatten()`.
    - If it falls back to `flatten()`, report the exact reason (missing `tools` support, exception, or different tag name).
 
@@ -422,6 +441,17 @@ footer{padding-top:22px;color:var(--muted);font-size:.88rem}
    - Confirm whether state-mutating calls (`switch_script`) re-verify current `input_item_id` before mutating `context`.</code></pre>
 </section>
 
+  <div class="callout" id="execution-sequence">
+    <strong>下一步顺序（不新增授权）：</strong>
+    <ol>
+      <li>将 HTML 状态与 canonical records 对齐，不重启已完成离线工作。</li>
+      <li>先解决取消作用域、原生 provenance、retirement/non-resurrection 与 incomplete-close draining 契约。</li>
+      <li>为这些新增修正补 direct-mode 与真实边界离线验收，不重跑整个已完成批次。</li>
+      <li>仅继续现有已授权的 activation/readiness 工作；保留受保护 baseline 与独立 gate。</li>
+      <li>获得适用授权并确认目标激活后，先跑 matched baseline，再一次只改变一个变量。</li>
+      <li>异步补音延后，直到真实慢工具需求与播放契约均已成立。</li>
+    </ol>
+  </div>
 <footer>
   <p>本文档为 S1B 延迟优化与异步 Tool-Call 专项演进方案（评审视图），与 <code>2026-12-08-s2s-showroom-prompt-upgrade-v1.md</code> 及 <code>2026-12-08-conversation-latency-instrumentation-v1.md</code> 保持边界对齐，不自动授予任何代码修改、部署或线上运行权限。</p>
 </footer>
