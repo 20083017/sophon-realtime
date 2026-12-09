@@ -715,6 +715,76 @@ WAVs cannot prove that context. Measurements remain UNMEASURED; prepared audio
 is neither recognized-text ground truth nor proof of better model behavior.
 
 
+### Opt-in showroom policy preview (offline P2/P3)
+
+`fixtures/showroom_prompt_upgrade_v1.json` is a separate fictional candidate
+pack. Nothing selects it by default. `--candidate` is **composition only** in
+this existing probe, not a new live path, tool dispatcher or deployment option.
+
+| Candidate | `--candidate-route` | Exact control / supported preview |
+| --- | --- | --- |
+| C0 | `fixture` (default) | Unchanged case-appropriate P1/P2 `session.update`, including the historical `mario_request(task)` tool. |
+| C1 | `fixture` | Compact capability-first common policy plus fixture delegation module; same baseline, tools, audio settings and conditional scene as fixture C0. |
+| C0 | `s1b-direct` | Actual `RouteSession` direct-readonly policy, prefixed by the same explicit Chinese native-default baseline as direct C1; exact flat `direct_tools()` including descriptions. Not the legacy Mario prompt. |
+| C1 | `s1b-direct` | Compact common policy plus closed direct module; same baseline, tools and initial context as direct C0. |
+| C2 | either | INACTIVE scaffold, empty examples; selection is rejected. No activation option. |
+
+```bash
+# Existing probe, no socket or network-budget reservation.
+"$WINDOWS_TEST_PYTHON" -I -B live/realtime_probe.py --out "$PREVIEW_OUT" \
+  --candidate C1 --case-id resolved_rear
+# Separate route: explicit operator-supplied snapshot label, not a runtime ID.
+"$WINDOWS_TEST_PYTHON" -I -B live/realtime_probe.py --out "$DIRECT_PREVIEW_OUT" \
+  --candidate C0 --candidate-route s1b-direct --preview-session-id "$PREVIEW_SESSION_LABEL"
+```
+
+Fixture previews accept the 12 historical `--case-id` labels. A confirmed
+`fixture-scene-1` selects P2 for C0; other cases select P1. Omitting the case
+retains the historical fixed resolved-scene preview. C1 includes exactly the
+same conditional scene, never treating identity as configuration evidence.
+Direct previews reject historical case labels (their vehicle is not DEMO_CAR)
+and require `--preview-session-id` matching `[A-Za-z0-9_-]{1,128}`. It labels only
+an operator-supplied, unbound **initial Script_1 snapshot**; no runtime identity,
+turn, tool result, playback or Script_4 execution is synthesized.
+
+Direct capability is only `mario_skill` with `skill=vehicle_query` and
+`params={vehicle_id: DEMO_CAR}`. Both in-memory scripts permit that read-only
+synthetic available/seats query directly; neither requires a preceding switch.
+`switch_script` remains optional context selection for a real authorized change,
+not a new capability. No price, configuration, booking or navigation is added.
+Application route, script and executable skill are distinct. These Realtime
+function definitions are **flat**, not Tag Chat-Completions `function` wrappers;
+no normalization, schema change or cross-route quality comparison is implied.
+C1 retains the native short pre-call acknowledgement (one neutral phrase of at
+most four Chinese characters); no silent-switch guarantee. Compact admission
+rejections may omit context, so retain prior validated context. Post-admission
+`invalid_skill_result` may include validated context but supplies no facts or
+success. No automatic retries. Revision tracks context mutation, not utterance
+currency; runtime fences old results. Application-owned timeout/unknown outcomes
+are withheld from the model; prompting cannot inspect hidden envelopes or
+implement cancellation.
+
+Candidates reject `--connect`, URL/TLS options, WAV, ASR/black-box modes, receipts,
+proof-output, historical `--variant` and explicit `--tail` **before** reading
+those inputs or creating output/budget artifacts. Candidate route/snapshot flags
+without `--candidate` also fail. `run_probe` independently rejects C0/C1/C2 even
+for handshake-only calls. Errors use stderr and exit 2, with no partial preview.
+Successful stdout remains one run-directory path; its JSON `manifest.json`
+contains the composed update, route, source/control labels, zero network
+sessions and layer hashes. Pure `candidate_preview(...)` returns this manifest
+without output writes; `candidate_pack(path)` exposes the bounded strict parser.
+
+Hashes cover the explicit Chinese baseline, canonical tools, conditional scene,
+showroom layer, composed client instructions and canonical candidate pack; direct
+previews also hash actual direct source files. `native_tool_rule_source_sha256`
+is the **whole local native tools source file**, not an extracted/effective
+server rule. Canonical JSON hashes use sorted keys, compact separators and UTF-8.
+These freeze local source only, not runtime composition, build, language override,
+BackOffice, activation or server acceptance. Sizes are characters/UTF-8 bytes;
+`token_count` is null, not an invented estimate. No tokenizer is installed.
+Historical P0/P1/P2/defaults, audio bindings and existing network gates remain
+unchanged. Offline checks do not measure prompt quality, latency, ASR or speech.
+
 ### Direct black-box fictional fixture diagnostic
 
 `realtime_probe.py --black-box-fixture --case-id resolved_rear --variant P2

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Direct S1B Concurrency &amp; Barge-In Upgrade Plan</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      margin: 0;
+      padding: 32px 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      border-left: 6px solid var(--primary);
+    }
+    h1 { margin: 0 0 8px 0; font-size: 26px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 15px; }
+    .badges { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+    }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #a7f3d0; }
+
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+    h2 {
+      margin: 0 0 16px 0;
+      font-size: 19px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 { margin: 18px 0 8px 0; font-size: 16px; color: var(--primary); }
+    p { margin: 0 0 12px 0; }
+    ul, ol { margin: 0 0 14px 0; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .callout {
+      padding: 14px 18px;
+      border-radius: 8px;
+      margin: 14px 0;
+      border-left: 4px solid var(--warn);
+      background: var(--warn-bg);
+      font-size: 14px;
+    }
+    .callout.danger { border-left-color: var(--danger); background: var(--danger-bg); }
+    .callout.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; font-weight: 600; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .phase-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      background: #fcfdff;
+    }
+    .phase-card h3 { margin-top: 0; }
+    .priority-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .p1 { background: #fee2e2; color: #991b1b; }
+    .p2 { background: #dbeafe; color: #1e40af; }
+    .p3 { background: #e2e8f0; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Direct S1B Tool-Call Concurrency &amp; Barge-In Upgrade Plan</h1>
+      <p class="subtitle">Code-Confirmed Audit Findings &amp; Phased Remediation Roadmap (Application, Route Executor, Realtime Gateway, Client)</p>
+      <div class="badges">
+        <span class="badge danger">Do Not Detach RouteSession.execute() Unchanged</span>
+        <span class="badge warn">Phase A: Correctness &amp; Queue Purge First</span>
+        <span class="badge ok">Plan Only &bull; No Runtime Sign-Off</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Executive Summary &amp; Core Audit Conclusion</h2>
+      <div class="callout danger">
+        <strong>Key Finding:</strong> <code>vehicle_query</code> is read-only only at the underlying fixture-function level (<code>synthetic_vehicle_query</code>). Its route wrapper (<code>_apply()</code>) calls <code>record_vehicle()</code>, which mutates <code>context.fields.vehicle_id</code> and increments revision. Detaching the current <code>mario_skill</code> task unchanged is unsafe.
+      </div>
+      <p>Additionally, the current <code>synthetic_vehicle_query</code> has no slow external I/O, and <code>RouteSession</code> enforces a single-active-operation gate (<code>_active</code>). Therefore, a full read-only detach pool offers minimal immediate value until real slow I/O is introduced. Immediate priority is fixing <strong>code-confirmed concurrency, queue-asymmetry, and fencing defects</strong> in Phase A.</p>
+      <h3>Architecture Principles</h3>
+      <ul>
+        <li><strong>Single Source of Truth:</strong> Gateway issues an immutable <code>session_id</code> and a session-scoped, monotonically increasing <code>active_req_seq</code>; downstream tool calls and responses inherit an immutable <code>origin_seq</code> from their originating request.</li>
+        <li><strong>Strict Layer Separation:</strong> The protocol layer handles causal ownership and stale fencing; the runtime layer handles serialized state commits and queue cleanup. The detach pool remains deferred until real slow I/O justifies it.</li>
+        <li><strong>No Retroactive Stamping:</strong> Unbound or late outputs without a verified producer mapping must never be stamped with the current <code>active_req_seq</code>. These are proposed contracts, not claims of current runtime capability.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. Code-Confirmed Diagnostic Summary</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 18%;">Component</th>
+            <th style="width: 30%;">Current Behavior</th>
+            <th style="width: 34%;">Verified Bottleneck / Gap</th>
+            <th style="width: 18%;">File Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Tool Worker &amp; Queue</strong></td>
+            <td>Single <code>execute_tools()</code> worker (queue cap 8); awaits execution, delivery, and browser error sends.</td>
+            <td><code>fence_results()</code> does not purge <code>tool_queue</code>; stale proposals drain sequentially after active cleanup, each awaiting a browser error send.</td>
+            <td><code>s1_application.py</code>:202, 475, 544–553</td>
+          </tr>
+          <tr>
+            <td><strong>Gateway Proposal Queue</strong></td>
+            <td><code>RealtimeSession._invalidate_input()</code> immediately drains its separate <code>_tool_queue</code> and cancels the guard task.</td>
+            <td>Asymmetric cleanup: gateway queue draining does <strong>not</strong> clear the application's <code>tool_queue</code>.</td>
+            <td><code>realtime.py</code>:696–706</td>
+          </tr>
+          <tr>
+            <td><strong>Barge-In &amp; Route Generation</strong></td>
+            <td><code>speech_started</code> advances <code>current_input</code> and <code>input_epoch</code>.</td>
+            <td>Route-core generation does not advance on barge-in. <code>_eligible()</code> can still see the old route generation as valid during pre-entry scheduling.</td>
+            <td><code>s1_application.py</code>:327–334<br><code>s1_routes.py</code>:275–303</td>
+          </tr>
+          <tr>
+            <td><strong>Context Mutation</strong></td>
+            <td><code>switch_script</code> and <code>record_vehicle()</code> mutate context synchronously after <code>_eligible()</code>.</td>
+            <td>Neither mutation rechecks current application <code>input_item_id</code> / <code>input_epoch</code> immediately before mutating state.</td>
+            <td><code>s1_routes.py</code>:275–303<br><code>s1_core.py</code>:226–240</td>
+          </tr>
+          <tr>
+            <td><strong>Native Result Injection</strong></td>
+            <td>Gateway checks ownership before flush and after <code>engine.tool_result()</code>.</td>
+            <td><code>_flush_outputs()</code> awaits <code>_begin()</code> between the initial check and native submission without rechecking ownership immediately before write.</td>
+            <td><code>realtime.py</code>:1329–1355</td>
+          </tr>
+          <tr>
+            <td><strong>Native Cancel Scope</strong></td>
+            <td>Adapter preserves cancellation <code>rid</code>.</td>
+            <td>Realtime cancel branch ignores <code>rid</code> and cancels <code>self.resp</code>; a late cancel for response A can kill current response B.</td>
+            <td><code>adapters.py</code>:377–383<br><code>realtime.py</code>:1608–1611</td>
+          </tr>
+          <tr>
+            <td><strong>Client Stale Fencing</strong></td>
+            <td>Browser stops known playback owners on <code>speech_started</code>.</td>
+            <td>No authoritative input/route epoch in Live output contract; responses created before barge-in whose first audio arrives later, plus transcript/tool deltas, lack retirement checks.</td>
+            <td><code>realtime.py</code>:1402–1589<br><code>static/s1.js</code>:11–35</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>3. Tool Classification (Execution Boundary)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Tool / Operation</th>
+            <th>Classification</th>
+            <th>Handling Rule</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>synthetic_vehicle_query("vehicle_query", {"vehicle_id": "DEMO_CAR"})</code> (function alone)</td>
+            <td><strong>Strictly Read-Only</strong></td>
+            <td>Returns a fixed synthetic-facts dict with no context write, external I/O, or billing. Safe candidate for Phase B pure fetch lane.</td>
+          </tr>
+          <tr>
+            <td><code>mario_skill &rarr; vehicle_query</code> (current complete route operation)</td>
+            <td><strong>Stateful wrapper</strong> around pure computation</td>
+            <td>Do not detach unchanged. Split into pure fetch (Phase B detachable) + serialized, owner-fenced context commit (<code>record_vehicle</code>).</td>
+          </tr>
+          <tr>
+            <td><code>switch_script</code></td>
+            <td><strong>Stateful / Write</strong></td>
+            <td>Keep serialized permanently. Enforce synchronous application-owner fence immediately before <code>ScriptCore.switch()</code>.</td>
+          </tr>
+          <tr>
+            <td><code>mario_request</code> (S1A)</td>
+            <td><strong>Stateful / External HTTP Inference</strong></td>
+            <td>Exclude from read-only detach pool (reserves planner allowance; remote billing/cancellation not guaranteed).</td>
+          </tr>
+          <tr>
+            <td>Booking / Payment / Inventory</td>
+            <td><strong>Not implemented</strong></td>
+            <td>Keep strictly outside any read-only pool in future implementations.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>4. Phased Upgrade Roadmap</h2>
+      <div class="grid-3">
+        <div class="phase-card">
+          <span class="priority-tag p1">Priority 1 &bull; Now</span>
+          <h3>Phase A: Minimal-Diff Guards &amp; Queue Purge</h3>
+          <ul>
+            <li><strong>A1. Split Ownership Contracts:</strong>
+              <ul>
+                <li><em>Application &rarr; Route:</em> Pass an immutable originating ownership token; synchronously validate it against the current application owner, open state, claim and deadline immediately before <code>ScriptCore.switch()</code>, <code>record_vehicle()</code> and result commit, with no <code>await</code> gap. Preserve this token when Phase C adds causal ownership fields.</li>
+                <li><em>Gateway:</em> Recheck the retained call's gateway-local ownership and delivery eligibility immediately before each adapter / <code>engine.tool_result()</code> invocation, including after <code>await _begin()</code>; application claim/deadline validation stays with its owner.</li>
+                <li><em>Guarantee:</em> Prevents stale local submission only; it does not retract an in-flight remote/native request or prove native acceptance.</li>
+              </ul>
+            </li>
+            <li><strong>A2. Queue Purge Lifecycle &amp; Accounting:</strong> On barge-in, purge stale pending items from <code>tool_queue</code> immediately without awaiting active cleanup. Require one defined stale outcome per <code>call_id</code>, including duplicates, with truthful <code>diagnostics.unsettled</code> accounting; balance <code>task_done()</code> across success, rejection, cancellation and purge. Purged calls cannot be re-enqueued or executed later. Coalesce browser errors without erasing per-call diagnostic accounting.</li>
+            <li><strong>A3. Serialize State Writes:</strong> Keep <code>switch_script</code> and context writes serialized.</li>
+            <li><strong>A4. Scoped Cancellation, Tombstones &amp; Browser Scope:</strong> Resolve cancellation via the verified <code>native_rid &rarr; local response</code> mapping and invalidate only the matching owner; never fall back to <code>self.resp</code> or globally invoke <code>_invalidate_input()</code> for an old response A, disrupting active B's generation, pending results or guard. Retain short-lived, bounded, session-scoped cancellation tombstones for valid IDs whose first payload has not arrived. Define duplicate/missing/invalid scope explicitly; legacy tests expecting unscoped cancellation require an explicit compatibility decision. In both <code>static/s1.js</code> and <code>static/index.html</code>, track responses from <code>response.created</code> and retire known pre-interruption IDs across audio, transcript and tool presentation; unseen-output provenance remains Phase C work.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card">
+          <span class="priority-tag p2">Priority 2 &bull; When Slow I/O Arrives</span>
+          <h3>Phase B: Bounded Read-Only Detach Pool</h3>
+          <ul>
+            <li><strong>Split Execution:</strong> Separate pure fact fetch (no <code>ScriptCore</code> mutation, no LLM/TTS submission) from a serialized commit lane.</li>
+            <li><strong>Supervised Detach:</strong> Invalidate obsolete ownership, purge pending queue and best-effort cancel obsolete fetches. Start a new fetch without awaiting old cleanup only when actual slot capacity is available; retain obsolete tasks in a supervised registry until exit.</li>
+            <li><strong>Result Deadline:</strong> <code>result_deadline_ms = 2000</code> from fetch admission disallows state commit, result submission and speech output from that fetch after expiry. This is an eligibility deadline, not a guarantee that remote work or already-submitted speech is stopped.</li>
+            <li><strong>Actual Task Lifetime:</strong> Cancellation-resistant fetches remain supervised and hold slot capacity until actual exit; an asyncio timeout or cancellation request does not free a slot.</li>
+            <li><strong>Shutdown Policy:</strong> <code>close()</code> revokes all commit/speech eligibility, requests cancellation and joins cooperative tasks. If a finite cleanup wait expires, report cleanup incomplete and retain supervised ownership and occupied slots for noncooperative tasks until actual exit; never silently abandon them, report cleanup complete, or close borrowed resources.</li>
+            <li><strong>Guardrails &amp; Saturation:</strong> <code>max_in_flight = 2</code> actual fetches per session (normally 1 active + 1 draining; both may become obsolete). If both slots are occupied, explicitly reject new fetch admission for capacity without automatic retry; do not imply zero-wait start or release an occupied slot. Cache stays off initially (optional 15s TTL, max 16 entries for pure facts only).</li>
+            <li><strong>Rollback:</strong> Opt-in per-session execution strategy switch.</li>
+          </ul>
+        </div>
+
+        <div class="phase-card">
+          <span class="priority-tag p3">Priority 3 &bull; Independent Protocol Track</span>
+          <h3>Phase C: Protocol-Level Epoch Fencing</h3>
+          <ul>
+            <li><strong>Protocol-Level Causal Ownership Contract:</strong> Gateway owns <code>(session_id, active_req_seq, origin_seq)</code>. The session identity is immutable; <code>active_req_seq</code> is the current session-scoped request sequence, while <code>origin_seq</code> is an immutable copy belonging to the originating request, not a value refreshed at delivery.</li>
+            <li><strong>Request:</strong> Gateway advances <code>active_req_seq</code> once for each accepted new request and captures its <code>origin_seq</code> before downstream dispatch. Tool calls and results retain that session/origin token; client-supplied sequence values cannot override Gateway authority.</li>
+            <li><strong>Response &amp; Producer Mapping:</strong> At response creation, Gateway establishes and retains the session-scoped <code>native_rid &rarr; origin_seq</code> mapping from the verified originating request, never merely from payload arrival time or the then-current sequence. Response creation, tool events, text/audio deltas and completion inherit that immutable mapping and originating <code>input_item_id</code> where verified. Delivery requires a matching session, <code>origin_seq == active_req_seq</code> and a non-retired response.</li>
+            <li><strong>Barge-In:</strong> Gateway advances <code>active_req_seq</code> before dispatching the interrupting request, fences older origins and broadcasts the new sequence with <code>speech_started</code>. That request uses this advancement; later commit/dispatch does not increment it a second time.</li>
+            <li><strong>Scoped Cancel:</strong> Require <code>target_response_id</code>, resolve it to the session-scoped local/native response mapping and tombstone only that target, including valid IDs cancelled before first payload. A delayed cancel for A must not advance B's <code>active_req_seq</code> or invalidate B's work. Bound tombstone storage/lifetime and fail closed when retirement/mapping proof is unavailable; missing/invalid scope never implies the current response. Any legacy unscoped behavior requires explicit version/compatibility selection.</li>
+            <li><strong>Unbound-Output Policy:</strong> Without a verified producer mapping, explicitly mark <code>origin_seq: null</code> / <code>unbound</code> and drop the output from execution, playback and presentation (any diagnostic quarantine is bounded and metadata-only). Never retroactively stamp it with current <code>active_req_seq</code>; an unseen late native response is not proof of a new request. Specify additive/versioned compatibility before enabling strict consumers.</li>
+            <li><strong>Separate Runtime State:</strong> <code>active_req_seq</code> / <code>origin_seq</code> express protocol causality and remain distinct from <code>route_generation</code>, context revision and application-local epochs; equal numbers do not establish a mapping. Phase A's local fences and known-response retirement do not depend on Phase C activation.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. Required Verification &amp; Acceptance Tests</h2>
+      <div class="callout ok">
+        <strong>Determinism Requirement:</strong> All concurrency tests must use controlled <code>asyncio.Event</code> barriers—never timing-sensitive <code>sleep()</code> calls—to deterministically reproduce and verify interleavings.
+      </div>
+      <h3>Phase A Tests (7 Required)</h3>
+      <ol>
+        <li>Ownership changes after admission but before <code>switch_script</code> entry &rarr; zero context mutation.</li>
+        <li>Skill suppresses cancellation and returns stale facts &rarr; no <code>record_vehicle</code> mutation or result submission.</li>
+        <li>Fill <code>tool_queue</code> (including duplicates) then barge in &rarr; stale proposals purged immediately without awaiting active cleanup or per-item browser sends; one stale outcome per <code>call_id</code>, truthful <code>diagnostics.unsettled</code>, balanced <code>task_done()</code> on every exit path, no re-enqueue/re-execution, and a new valid proposal progresses when cleanup permits.</li>
+        <li>Barge in during upstream result send &rarr; no subsequent stale continuation. Reuse <a href="../../live/tests/test_s1_application.py"><code>test_stale_during_output_send_withholds_continuation</code></a> rather than duplicating it.</li>
+        <li>Invalidate ownership during gateway <code>_begin()</code> &rarr; no stale native <code>engine.tool_result()</code> submission.</li>
+        <li>Scoped native cancel for A while B is current &rarr; B's generation, pending results, guard and eligibility remain unchanged. Also cover cancel-before-first-payload tombstones, duplicate cancellation and the explicit missing/invalid-scope compatibility decision.</li>
+        <li>Old response created before barge-in, first audio/transcript/tool delta arrives after barge-in &rarr; <code>static/s1.js</code> and <code>static/index.html</code> reject playback and presentation using retirement tracked from <code>response.created</code>.</li>
+      </ol>
+
+      <h3>Phase B Tests (7 Required)</h3>
+      <ol>
+        <li>New pure query starts before old cancellation cleanup finishes when slot capacity is available.</li>
+        <li>Cancellation-suppressing old fetch cannot mutate context, inject output, or trigger speech.</li>
+        <li>Repeated barge-ins never exceed <code>max_in_flight = 2</code> actual fetches; when both slots remain occupied by obsolete/cancelling tasks, new admission receives explicit capacity rejection without retry or premature slot release.</li>
+        <li>Duplicate calls still share the originating operation.</li>
+        <li>Old task completion cannot clear or poison newer operation state.</li>
+        <li>Session close prevents all later commits and accounts for all owned tasks; noncooperative cleanup remains supervised with occupied slots and an explicit incomplete-cleanup outcome, without closing borrowed resources.</li>
+        <li>The 2000 ms result deadline produces one defined application/UI outcome without retry; a cancellation-resistant fetch returning after expiry cannot commit, submit output or gain speech eligibility and retains its slot until actual exit.</li>
+      </ol>
+      <p><strong>Phase C Acceptance:</strong> Verify Gateway-only sequence issuance and session isolation; request-origin inheritance across response/tool/text/audio/completion events; one advancement per barge-in request; A-targeted cancellation and tombstones preserving B; and an old-unseen versus genuinely new response with verified producer mapping. Unbound outputs must retain <code>origin_seq: null</code> and be dropped, never stamped current; cover the selected compatibility/version behavior and independence from <code>route_generation</code>.</p>
+    </section>
+  </div>
+</body>
+</html>

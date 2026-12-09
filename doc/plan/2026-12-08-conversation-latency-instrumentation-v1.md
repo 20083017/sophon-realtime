@@ -1,9 +1,355 @@
 # S1B minimal orchestration, async ASR and latency evidence — v3
 
-State: BLOCKED (category3: current-source selected-Linux verification needs source-transfer authority; local Step2 PASS). Date: 2026-12-08.
+State: IN_PROGRESS (GPU3-DIAG-v2 environment-source amendment: user permits existing environment as read-only source; any updates only in exact new lq/workspace venv; original GPU3 startup/teardown boundaries retained).
 Primary sophon-plan owns this plan, CHECK, CURRENT and handoff. Profiles: Tag producer plus Live gateway/S1 application/browser; Windows-control tooling separately. Filename retains the initial v1 ID; **v3 governs; v2 below is retained historical evidence**.
 
-## Step2 final local handoff — implementation retained, Windows offline PASS
+## GPU3-DIAG-v2 - user-directed environment-source amendment (2026-12-09)
+
+Actual user instruction: "/projectb/zm/workspace/sophon-realtime/tag/.venv try use this folder and if you need to update this, please update /projectb/lq/workspace/sophon-realtime/tag/.venv and use the later one."
+
+This is the real authorization for the changed environment source/destination, not an automated approval or a waiver to modify resident resources. Read the old environment without changes. Since observed installedTag1.5 differs from required1.6.2, any necessary repoint/package/script/activation changes and diagnostic runtime must use the exact NEW /projectb/lq/workspace/sophon-realtime/tag/.venv. Do not confuse it with earlier proposed /projectb/lq/sophon-realtime/tag/.venv. Existing1.6.2 plugin target/run/config/source roots remain as specified below; no source-tree relocation is inferred. Original actualGPU3 allocation, isolated ports,8K->conditional16K/native warmup and receipt-owned teardown approval remain unchanged.
+
+B decision: try the user-provided installed stack as read-only seed/reference instead of requiring a fully re-resolved cached-wheel environment. Safe independent copying/relocation is an implementation of the supplied old->new environment instruction. Before copying inspect symlinks/hardlinks/base interpreter/pyvenv.cfg/bin wrappers/editable .pth/RECORD references; ensure destination ancestors remain under lq, no target symlink/alias/hardlinks to resident environment and no unrelated existing destination overwritten. Never mutate/chmod/repoint source, use system-site-packages, or symlink the new venv to the resident one. Existing base Python may be read-only shared only if distinct from resident site packages and identity is explicit; do not install a different interpreter. All copied mutable packages/scripts/metadata must be independent inside the new target. Preserve evidence if a partial copy fails; do not destructive-clean unrelated paths.
+
+Rebase only necessary copied console/activation/config references and offline-repoint copied Tag metadata to pinned1.6.2 target using cloned interpreter/backend. Audit uninstall RECORD/.pth targets so no command can delete/alter files in the source environment. No network dependency resolution, no invented runtime package alias/METADATA fix, no full reinstall of TensorRT/Torch. The previously reported CUDA-runtime distribution-name discrepancy remains a metadata observation, not a proven ABI blocker; retain and check actual cloned-library/import/startup compatibility without claiming pip dependency metadata is clean. If independence/relocation/build/runtime prerequisites cannot be verified, STOP with exact evidence, not another broad cache search.
+
+One server execution owner owns remote new-env/source asset/config/helper/receipt operations; primary owns only this plan/CHECK/CURRENT and handoff. Validate clone interpreter/prefix/shebangs/import origins independently, no old Tag editable finder/state leaks. Disable external bytecode writes and use run-owned PYTHONPYCACHEPREFIX to avoid copied stale pycs obscuring imported source identity. Fresh GPUUUID/idle/ports and loaded-source attestation still required before qualifying startup. Carry the original bounded attempts/memory thresholds/health-only scope and teardown, never operate resident1.5/MPS/gateways/weights. No interactive8-turn/ASR/browser test or downloads authorized. This human amendment supersedes the earlier no-resident-package-reuse restriction only for independent read-only-seeded copying; all old reports below remain historical evidence.
+
+Exact launch amendment: every VENV executable/HOME-safe PATH in the v1 payload now uses /projectb/lq/workspace/sophon-realtime/tag/.venv. Runroot and source target unchanged; add PYTHONPYCACHEPREFIX under the private run cache. No source transfer outside mandatory exclusions and no model-weight copies. Continue unchanged authorized phases once safe preparation succeeds without routine re-confirmation; material identity/isolation failures stop affected work.
+
+## GPU3-DIAG-v1 - isolated strict_v3 / 8K then16K deployment plan (2026-12-09)
+
+### Actual execution outcome - STOP at offline-source guard (category3)
+
+The approved operator completed3bounded read-only cache/source-metadata SSH batches, each exit0, then stopped as explicitly required. GPU3 allocation and actual user approval remain valid; they are not the blocker. No complete compatible independent offline construction route was verified. No .venv, asset transfer, remote config/helper/log preparation, model/service launch or owned runtime group was created. Phase1/2 and all startup/VRAM/identity/health acceptance remain UNRUN, not failed model loads.
+
+Concrete unresolved gap: cached tensorrt-cu13-libs10.13.3.9 METADATA requires `nvidia-cuda-runtime-cu13` without a version constraint; no matching artifact was found in the bounded inventory. Cached `nvidia-cuda-runtime==13.0.96` is a different distribution name. Important: tag/install.sh deliberately installs the TensorRT trio with --no-deps. Therefore this metadata gap is NOT proof of runtime/ABI incompatibility, an absent libcudart binary, or global offline impossibility. The cached alternate provider's compatibility AND a complete artifact-integrity/transitive construction route were not established. Do not fabricate a package alias, conflate distribution names or bypass the user's verified-route guard.
+
+Evidence coverage:812uv expanded distribution metadata records; uv wheels-v6/v8 and sdists-v9/v11, pip wheels/http-v2/http,1647ZIP-wheel candidates,870compressed-tar candidates; depth8/12000files-per-root/deadline bounds, no reported scan truncation. Named lq/projectb wheelhouse and common conda candidates absent; inspected allowlisted cache overrides absent. This is not whole-host absence and source-format/integrity/complete dependency verification remained bounded/incomplete. Core cached candidates include vllm0.30, omni0.30, duplexjev0.3, torch2.13, TensorRT10.13.3.9 and compressed-tensors0.17; discovery does not prove installability. Primary independently checked relevant private inventory snippets against installer --no-deps behavior; no new remote work was performed by the primary.
+
+Smallest prerequisite: establish a complete verified compatible offline route, either with the missing declared runtime artifact or a demonstrated dependency-complete/ABI-compatible route following the repository's --no-deps pattern using the cached runtime. Providing one artifact alone does not prove the rest of the closure. No download, resident environment reuse or compatibility substitution was attempted or authorized. Existing approval is retained; any unchanged resumption still begins at this guard, with launch-immediate GPU/port checks and owned teardown later. Protected service health was not probed or claimed. Primary owns blocker/handoff; no active child.
+
+### Actual GPU3-DIAG-v1 execution approval - 2026-12-09
+
+Human said "Confirmed and approved to proceed with GPU3-DIAG-v1" and explicitly allocated physicalGPU3/PCI00000000:61:00.0 to this isolated diagnostic. Approved lq-only offline preparation including the pinned VAD/warmup transfers, startup-only8K->conditional16K execution and bundled native self-warmup. Required: verify an offline package/wheel source BEFORE creating the independent venv; if absent/incomplete STOP prep, no downloads or resident-environment reuse/modification. Reverify GPU3 idle and ports9101/9801/8782 immediately before launch; teardown all owned diagnostic processes via captured receipts after measurements. This is actual approval of the presented version and its unchanged phases, not a generated confirmation. It resolves the earlier GPU allocation/deployment authority blocker; technical offline/payload/identity prerequisites remain to verify.
+
+Primary owns plan/CHECK/CURRENT and final handoff. A single server execution owner will own the remote lq scope, transfer/environment/config/launcher/monitor/receipts and bounded operations. Offline-source guard comes FIRST: inspect relevant cache/wheelhouse metadata without imports or source reuse from the resident venv. No venv/assets/model startup before the valid offline route is demonstrated; on failure preserve bounded evidence and STOP as the user expressly requires. Runtime/base Python may be inspected read-only, but resident packages/environment may not be copied/linked/used as the diagnostic serving environment. Shared cached distribution artifacts may be read as an offline source, with all new extracted/cache/build/output files confined to lq. No package/network fallback, install.sh, source-sync bypass or model weight copies.
+
+GPU3 allocation is now user-confirmed; freshly observed conflicting usage/port/path/source identities still block launch. Any startup/identity failure retains the planned stop/no-extra-restart boundary. Approval does not cover interactive8-turn/ASR/browser/business-model evaluation or renewed session budgets. All preceding root protections and other plan states remain intact.
+
+### Initial planning context (retained; execution approval above now governs)
+
+Actual user request: "Proceed with an isolated single-GPU diagnostic deployment plan for Tag 1.6.2 (`strict_v3`) on GPU 3, using a two-stage context strategy (8K first for VRAM fit verification, then 16K to support 8-turn voice + tool-calling conversations)." Current authority covers the plan and read-only Phase0 verification. User explicitly requires STOP if GPU ownership or deployment approval remains pending. Phase1/2 are conditional on launch authorization, not approved by an agent-generated plan. No inference/browser/eight-turn session authority is inferred from startup/health verification. This isolated proposal replaces, rather than resumes, the earlier resident-stop/repoint approach. Resident1.5/native/MPS/gateways remain strictly do-not-touch; no maintenance interruption of them is requested.
+
+Profile: Tag1.6.2 + Live gateway, selected LinuxCPython3.12.16; existing interpreter used read-only for control during Phase0. Primary sophon-plan owns this plan/CHECK/CURRENT and final handoff. One server operator owns Phase0 bounded read-only GPU/ports/environment checks; no child delegation. After real authorization, a single coordinated execution owner owns the lq run scope; local helper implementation, if necessary, is assigned one owner and focused checks before operation. Existing Tag/Live product code, strict-v3 default, tools/schema/prompt/annotations and showroom work stay unchanged.
+
+### GPU3-DIAG-v1 Phase0 evidence / confirmed STOP
+
+Read-only operator finished exactly3SSH batches, all exit0. GPU3 PCI00000000:61:00.0, total73415/free72872/used0MiB, Default compute mode, no compute-app PID. Actual allocation receipt must bind freshly verified fullUUID before launch, not a repository rule. Accessible Slurm/PBS/LSF commands/indicators absent; this does NOT establish ownership or absence of an external reservation. Candidate9101/9801/8782 had no TCP listener or UDP socket in the observed namespace, including IPv4/IPv6; no bind/reservation performed and TOCTOU remains.
+
+Target lq paths had no linked escape, but intended tag/.venv (interpreter/pyvenv.cfg) is absent. Target config/silero_vad.onnx and plugin deploy/warmup.wav are absent. Both templates and pyproject1.6.2 are present; no full source/runtime verification implied. External serving metadata is not an isolated ready backend. Root mode bits suggest write access; ACL/quota/actual writes were not probed.
+
+Phase0 gate BLOCKED/category3: actual owner/allocation and deployment/resource approval unresolved; isolated environment/assets incomplete. No remote config/environment/asset/monitor/launcher/runtime receipt created. Config is an in-memory/local-plan draft only, honoring the read-only gate. Required later source assets: VAD2327524bytes SHA1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3; warmup201004bytes SHAf07c0fa65862aafff653cb1d6c9df84496a28a370e7732ca1de8cf3939a21c18. No shared weights need copying. Verify a complete offline environment construction route; do not infer it from free disk/external metadata.
+
+Smallest next confirmation: actual authorizedGPU3 allocation and approval of GPU3-DIAG-v1 isolated source/offline-environment preparation plus startup-only8K->conditional16K verification (including bundled native self-warmup). No resident restart/old maintenance-window decision is requested. No interactive8-turn conversation/browser/ASR/model evaluation or business/session-budget renewal is included. Approval covers unchanged phases continuously; unmet prerequisites/identity failures still stop affected execution.
+
+### Isolation / design decisions (B)
+
+- Run root proposal: /projectb/lq/sophon-realtime/diagnostics/tag162-gpu3-v1; independent interpreter proposal: /projectb/lq/sophon-realtime/tag/.venv; plugin target /projectb/lq/sophon-realtime/tag/plugin. Model root remains existing shared read-only weights. Do not symlink an external venv and call it isolated; never repoint/mutate the old serving environment. No network downloads, model copies or shared cache cleanup. An offline complete dependency environment and full package payload must be available/verified BEFORE launch. If absent, STOP and report; no implicit pip repair or blind venv relocation. Source preparation uses mandatory-exclusion source-sync only after explicit authority, never starts services.
+- Bind native/bridge/testgateway on loopback candidate ports9101/9801/8782; only a read-only availability snapshot during Phase0, recheck immediately before startup. No killing a conflicting listener. Bind physicalGPU3 by its freshly verified UUID, then use logicaldevice0 for ALL three stages and thinker tensor_parallel_size1. Do not confuse physicalGPU3 with devices3 inside a one-device visible set. No MPS daemons/settings/control commands; sanitized environment must not inherit CUDA_MPS_*.
+- One admitted diagnostic user/session: duplex max_sessions1. Keep max_num_seqs4 perstage for internal turn-check/speculative/reply work, not four admitted sessions; max_num_seqs1 would change internal scheduling. Keep base stage memory budgets0.62/0.08/0.08, precision/quantization, tools and model unchanged. Start thinker8192; Phase2 changes ONLY thinker max_model_len to16384. Reduced scheduler limit is fixed for both phases. Future8-turn conversations still require measured token/audio/tool-history fit and separate live authorization; 16K alone is not proof eight arbitrary turns fit.
+- Reuse existing launcher flow defaults4steps/CFG0/ONNX read-only, but explicitly bound single-stream flow profile MAXB1 and TRT workspace4GiB as this diagnostic configuration. These are proposed resource limits, not proven engine-build settings; no silent fallback to PyTorch/another quantization/model if engine build fails. Graph/eager defaults otherwise unchanged. Source supports these environment controls. Record these choices so this is never presented as an unchanged80GB/128K baseline.
+- All run HOME/TMP/XDG/HF/Torch/Inductor/Triton/CUDA/VLLM/FlashInfer/TensorRT cache and log/config/receipt paths under run root; disable bytecode, Hub networking and voice scan. Existing weights/voices are read-only. Never fetch missing assets. Gateway `--asr ''`, Mario off, loopback-only, strict adapter default plus closed `--s1b-direct-readonly` policy; no nonexistent strict_v3 CLI flag. GET /health is basic gateway HTTP readiness, not model readiness, native latch proof, full trace or quality.
+
+### Phase0 - read-only verification and draft only
+
+Reverify GPU3 idle/free and visible scheduler/reservation indicators; owner authorization must be real, not inferred from idle/default compute mode/no scheduler. Check candidate ports without binding. Verify lq target/path safety, payload/config/VAD and independent environment prerequisites. Prepare config DIFF and exact unexecuted launch draft here; do NOT write it remotely while the read-only/ownership gate remains uncleared. If ownership or deployment/resource authority is unresolved, report evidence and STOP before remote writes/model/service startup. File materialization and missing-source/offline-environment preparation are explicitly conditional actions in the later approval, not performed by Phase0.
+
+### GPU3-DIAG-v1 config draft (not written remotely)
+
+Derived only from tag/config/sophon_realtime_tag_1gpu.yaml; all unrelated keys retained. Resolve the VAD source path only after exact file/hash verification. PhysicalGPU3 is selected outside YAML by CUDA_VISIBLE_DEVICES=<verified GPU3 UUID>; every YAML devices value remains logical0.
+
+```diff
+ duplex_session:
+-  max_sessions: 32
++  max_sessions: 1
+-  server_vad_model_path: __HERE__/config/silero_vad.onnx
++  server_vad_model_path: /projectb/lq/sophon-realtime/tag/config/silero_vad.onnx
+@@ stage_id: 0
+-    max_num_seqs: 32
++    max_num_seqs: 4
++    tensor_parallel_size: 1
+     max_model_len: 8192
+     devices: "0"
+@@ stage_id: 1
+-    max_num_seqs: 32
++    max_num_seqs: 4
+@@ stage_id: 2
+-    max_num_seqs: 32
++    max_num_seqs: 4
+```
+
+Phase2 diff is exactly thinker max_model_len8192 ->16384, with all other resolved config/environment values and source identities fixed. Save separate8k/16k config files, not overwrite the archived8k config. No YAML/protocol strict_v3 field is invented; strict_v3 is the existing unchanged adapter/native-latch contract.
+
+### GPU3-DIAG-v1 authorized-execution phases (pending real launch approval)
+
+Phase0 completion/preparation: obtain actual GPU3 owner/allocation and approval for this exact isolated scope. Recheck GPUUUID/idle/ports/path containment before effects. Verify offline lq environment dependency closure/backend and full15-file plugin/source identities, VAD/config/warmup resource; use scoped mandatory-exclusion source transfer only if approved. No downloads or mutation of the resident environment/weights. If offline environment/assets are missing or no trustworthy resident import attestation method is available, report concrete prerequisite rather than claim ready. Actual source identity must bind each fresh serving PID/start identity to interpreter, imported Tag1.6.2 path and pinned bytes; unrelated shell imports/metadata/health cannot attest it. Approve/create new run-owned launcher/monitor helpers and exercise their rejection/cleanup paths offline before operating, if needed. No helper is claimed implemented by this document.
+
+Phase1 (one8K attempt): launch only new run-owned group onGPU3, native/bridge loopback, bounded1800s native lifetime including startup; --init-timeout1200 and --stage-init-timeout1200 within outer lease. Monitor before spawning through engine build and readiness, then60s idle without external audio sessions. Startup includes the package's bundled native self-warmup/model work only if explicitly included in launch approval; this is not an interactive eight-turn/model/browser session. Record whether TensorRT actually built/loaded from the private cache, rather than assuming it did. If self-warmup is deferred/disabled or engine compilation is not observed, mark the relevant peak boundary unverified and do not promote based on an unobserved build.
+
+Start isolated test gateway only after native readiness, --asr '' and Mario disabled; no ASR model load/warmup, browser or input audio. Bounded GET native/health and testgateway/health checks only, each with finite timeout. Capture owner-specific PID/PGID/SID/start-ticks/interpreter/cwd/argv receipts and fresh resident import identity, and retain config/source hashes. HTTP200 is basic health only. Do not restart/reconfigure existing8780/8781 or attach their clients to this test.
+
+VRAM observations: GPU3 total/used/free MiB from bounded nvidia-smi query after its return, target sampling500.000ms; report actual coverage/gaps. Each timed row has ISO UTC ts_utc, backend_monotonic mono_ms rounded3decimals, clock_origin for collector lifetime and increasing sample_seq; no cross-clock latency arithmetic. Distinguish GPU3 device total usage from attributable new-process memory; shared/unknown allocation invalidates exclusivity, not relabeled ours. `sampled_startup_peak_used_mib` is max observed used memory over prelaunch-through-readiness, a lower bound on true transient peak, not a hardware high-water mark. Report GPU3 prelaunch baseline, minimum startup free, idle-window min/max/median used/free and timestamped build/readiness boundaries. No inference latency or complete four-hop trace claim.
+
+Promotion to Phase2 only if8K starts without OOM/CUDA/TensorRT fallback errors, source identity/health confirmed, no external allocation appears, and sustained idle free>=6144MiB with sampled startup minimum free>=4096MiB. These proposed conservative thresholds reserve the theoretical2GiB increment plus margin; they are not proven startup guarantees. Check actual vLLM cache token/block capacity can support at least16384tokens per request and internal request scheduling. Fixed gpu_memory_utilization generally preallocates a KV pool: changing max_model_len may leave actual reserved VRAM unchanged. Do not promise a2GiB observed increase. Insufficient/unverified capacity stops promotion rather than silently changing quantization/budgets/context or retrying.
+
+Phase2 (one16K attempt, no repeated confirmation for unchanged approved phase): stop only the newly owned native group after receipt/member revalidation; keep all protected groups untouched. Relaunch new native group with16k config, same1800s cap, unchanged cache/precision/limits/flow profile. Re-attest new resident identity and repeat observed peak/build/cache/60s-idle/health checks; existing isolated gateway may remain only within its own bounded lease and its basic health is not backend attachment proof. Record8K/16K comparison including cache reuse/build differences and sampled-peak limits. On failure stop owned work, preserve evidence and report; no automatic further restart, fallback model or environment repair. Finalize receipts/stop new owned gateway/native/monitor, retain logs/configs/environment/cache for inspection; do not delete files or clear shared caches. Global operation cap3600s; no new session-budget allocation or eight-turn conversation.
+
+Acceptance/handoff: exact config/ports/command/version identities; both phases' actual metrics and startup-error/readiness outcomes; protected original identities not acted on; all owned processes stopped or explicitly bounded with actual expiry; exact receipt-guarded stop commands. If16K incomplete, do not mark DONE. Eight-turn live tool correctness, long-history fit, latency/physical playback/barge-in remain separate Gate2 acceptance and authorization.
+
+### GPU3-DIAG-v1 exact launch payload draft - UNEXECUTED / prerequisites required
+
+Run-owned directories, complete source and offline independent interpreter must first exist and pass safety checks; none is created by this draft. Execution owner launches in a NEW SESSION with bounded lease, private0600 logs, captures actual leader PID/PGID/SID/start-ticks and membership in run-owned receipts. The command below is the exact native payload, not permission to bypass that controller/owner gate. Do not execute a raw detached launch without receipts/cleanup. GPU_UUID must equal the confirmed GPU3 allocation, freshly checked against nvidia-smi; UUID is resolved at execution rather than committed into repository rules.
+
+```bash
+RUN=/projectb/lq/sophon-realtime/diagnostics/tag162-gpu3-v1
+VENV=/projectb/lq/sophon-realtime/tag/.venv
+MODEL=/projectb/models/Sophon-Realtime-32B-Tag
+PHASE=8k
+GPU_UUID="$(nvidia-smi -i 3 --query-gpu=uuid --format=csv,noheader)"
+cd "$RUN"
+env -i PATH="$VENV/bin:/usr/bin:/bin" LANG=C.UTF-8 HOME="$RUN/home"   PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1   TMPDIR="$RUN/tmp" TEMP="$RUN/tmp" TMP="$RUN/tmp" XDG_CACHE_HOME="$RUN/cache"   HF_HOME="$RUN/cache/hf" HF_HUB_CACHE="$RUN/cache/hf/hub" HF_MODULES_CACHE="$RUN/cache/hf/modules"   HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TORCH_HOME="$RUN/cache/torch"   TORCHINDUCTOR_CACHE_DIR="$RUN/cache/inductor" TRITON_CACHE_DIR="$RUN/cache/triton"   CUDA_CACHE_PATH="$RUN/cache/cuda" VLLM_CACHE_ROOT="$RUN/cache/vllm"   FLASHINFER_WORKSPACE_BASE="$RUN/cache/flashinfer" COSYVOICE3_TRT_CACHE="$RUN/cache/trt"   CUDA_VISIBLE_DEVICES="$GPU_UUID" SOPHON_MODEL="$MODEL" SOPHON_PORT=9101   SOPHON_BRIDGE_PORT=9801 SOPHON_SELF_URL=http://127.0.0.1:9101   SOPHON_VOICE_SCAN=0 SOPHON_DEBUG_WAV=0 SOPHON_LOG_LEVEL=INFO SOPHON_WARMUP=1   SOPHON_FLOW_STEPS=4 SOPHON_FLOW_CFG=0 COSYVOICE3_TRT=1 COSYVOICE3_BATCH_FLOW=1   SOPHON_FLOW_ONNX="$MODEL/talker/flow.decoder.estimator.fp32.onnx"   SOPHON_FLOW_MAXB=1 SOPHON_TRT_WORKSPACE_GB=4   timeout --signal=TERM --kill-after=30s 1800s   "$VENV/bin/vllm" serve "$MODEL" --omni --host 127.0.0.1 --port 9101   --trust-remote-code --init-timeout 1200 --stage-init-timeout 1200   --deploy-config "$RUN/config/deploy-$PHASE.yaml"
+```
+
+Capture stdout/stderr under `$RUN/logs/native-$PHASE.log` through the execution owner. Phase2 uses PHASE=16k, new receipt and only the16k config delta; no other command/environment changes. Workspace/profile bounds4GiB/MAXB1 are explicit proposed tuning, not measured compatibility or silent retry. Sanitized env contains no CUDA_MPS_* and never starts/controls MPS. Native default self-warmup is deliberately visible in approval scope, not hidden as a metadata-only check.
+
+Gateway payload (same private HOME/cache/TMP/offline mappings, but CUDA_VISIBLE_DEVICES empty and SOPHON_LIVE_MARIO=0; cwd `/projectb/lq/sophon-realtime/live`; its own new-session/receipt/finite lease):
+
+```bash
+timeout --signal=TERM --kill-after=30s 1800s "/projectb/lq/sophon-realtime/tag/.venv/bin/python" -B   -m sophon_live.gateway --host 127.0.0.1 --port 8782   --engine ws://127.0.0.1:9101/v1/realtime --bridge http://127.0.0.1:9801   --asr '' --s1b-direct-readonly --mode debug
+```
+
+No interactive session/browser is launched. Basic metadata checks after authorized startup:
+
+```bash
+curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9101/health
+curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8782/health
+```
+
+Stop/cleanup payloads are conditional on controller verification of fresh owned receipt PID/PGID/SID/start identity and every current group member, plus explicit rejection of all protected PIDs/groups. With the verified integer NATIVE_PGID/GATEWAY_PGID from this run ONLY, exact signal argv is `kill -TERM -- "-$NATIVE_PGID"` and `kill -TERM -- "-$GATEWAY_PGID"`. Wait at most30000.000ms for group exit and own ports release; if cooperative stop fails, report it and apply only an expressly approved owned-group escalation, never broad matching/port clearing. Do not substitute hardcoded residentPGID317902. Stop only the run-created monitor after final sample. Retain all configs/logs/receipts/cache/env; no rm/stash/cleanup of shared files. At planning time there are NO owned process groups to stop and no concrete PIDs to fabricate. Final records must replace these variables with actual validated owned receipts after execution; absent receipts block signals.
+
+## Latest requested assessment - one-GPU feasibility (read-only, 2026-12-09)
+
+Actual user request: "I'd like to deploy on one gpu, please check this for me". This authorizes the bounded feasibility check, not deployment, installation, a new GPU reservation, modifying launch configuration, stopping native or inference. Retain /projectb/lq task-write boundary and all protected-service constraints. Earlier Gate1 stop/repoint sequence remains blocked, not automatically replaced or approved by this assessment.
+
+CODE/ENV-CONFIRMED: local Tag1.6.2 has a three-stage one-GPU template (all devices0; stage budgets0.62/0.08/0.08; thinker context8192). Pipeline routes thinker/, talker/ and code2wav onto configured stages. Docs describe80GB cards; this host reports73415MiB total per72GB Blackwell card, so documented80GB qualification does not establish this host's single-GPU runtime success. Actual shared thinker checkpoint is FP8 compressed-tensors with BF16 exceptions:17 indexed safetensors headers checked,1807 indexed tensors present,31205621760bytes F8_E4M3 plus4717678816bytes BF16 =35923300576bytes (~33.46GiB). File headers only; no tensors loaded or conversion required/proposed. Aggregate talker file sizes include multiple formats and are not a runtime VRAM measurement.
+
+Current deployed YAML uses thinkerTP2/devices0,1, gpu_memory_utilization0.75 and max_model_len131072; speech stages use logicaldevice1. This cannot be collapsed merely by changing visible devices. For64layers/8KVheads/head_dim128/K+V/BF16, KV is262144bytes pertoken: one8192-token sequence2GiB; one131072-token sequence32GiB, before weights, speech stages and workspaces. Single-GPU short-context baseline is a feasible candidate, not a verified128K replacement. Template stage-budget sum0.78 is not proof of peak memory fit. TensorRT builder permits default16GiB workspace; first-build/transient peaks and cache containment must be considered rather than silently assumed safe.
+
+GPU3 was idle in the2026-12-09T03:17:02.086402+00:00 snapshot (72872MiB free); no owner/exclusive reservation inferred. Subject to separate approved GPU ownership/deployment/configuration, an isolated one-GPU target instance on non-conflicting native/bridge/gateway ports could avoid restarting the protected resident1.5 service. Bridge port is explicitly configurable via SOPHON_BRIDGE_PORT. No port availability or launch was tested. Do not invoke tag/start.sh/stop.sh or create/modify MPS. Source/env/rollback/log/cache paths must remain lq-contained, including COSYVOICE3_TRT_CACHE (source otherwise defaults to home cache). This is a proposal, not a ready execution plan or authorization. Different GPU topology/context is not a matched128K/two-GPU latency baseline.
+
+## Latest resource constraint and read-only capacity check (2026-12-09)
+
+User clarified that our remote task-owned files/writes should be constrained to /projectb/lq, then conditionally indicated a restart would be acceptable if sufficient space exists. This is not a filled service-owner/maintenance-window whitelist or approval for an unspecified replacement environment. Gate1 remains BLOCKED/category3. The earlier exact sequence is incompatible with this boundary: its rollback scratch path and serving-venv repoint lie outside it. Neither has been executed. Proposed environment relocation/construction needs a concrete offline approach within the authorized boundary; do not blindly copy a venv, modify the external one, or infer install/stop authority from free capacity.
+
+Read-only selected-host capacity check at2026-12-09T03:11:19.676283+00:00: selected filesystem available2744417308672bytes; serving venv allocated12571049984bytes; RAM available560943386624bytes. Existing native workers occupy physical GPU4 (PID319038:56438MiB) and GPU5 (PID319039:56660MiB, stage1 PID322744:7500MiB, stage2 PID324027:2720MiB). Snapshot GPU4free16416MiB/GPU5free5961MiB; replacement is not a parallel second instance. Existing MPS PID249259 was mapped to physicalGPU0. Free capacity does not reserve shared GPUs or prove target startup requirements. No worker signalled and no resource allocated. Candidate lq environment/snapshot directories were absent, not created. Model weights remain existing shared read-only resources; no copy/download authorized.
+
+Primary owns constraint/capacity handoff. These observations support sufficient filesystem headroom, not completed activation or guaranteed GPU startup. Keep Gate2 separate and untouched.
+
+## Latest Gate 1 request - temporary native1.6.2 activation (2026-12-09)
+
+Actual user decision: "Grant separate Gate 1 (Activation-Only) authorization to temporarily redeploy the resident S2S service ... from Tag 1.5.0 to Tag 1.6.2 ... for a bounded v3 baseline live test, with full rollback to Tag 1.5.0 after Gate 2 completes."
+
+The user specified a pre-stop private argv/cwd/environ/PID/PGID snapshot, exact-hash completion of the missing warmup resource, native-group-only TERM, offline editable repoint, exact-snapshot relaunch in a new session, resident identity verification, retention of rollback material and STOP before Gate2. This is real authorization for the stated Gate1 objective/resources, not Gate2 inference/ASR/browser authority or permission to touch MPS/gateways/shared workloads. The new request takes precedence over the earlier keep-resident-untouched decision only within its explicit scope and completed safety prerequisites. Legacy compatibility implementation remains unstarted; its source blockers are retained below.
+
+State: BLOCKED/category3 before remote execution. The submitted whitelist still contains literal placeholders for owner/restart approval and confirmed maintenance window. The protected-service rule explicitly says placeholders or unknown ownership block operations. The assistant cannot fill these with its own identity, assume downtime acceptance for dependent gateway clients, or treat a generated record as owner approval. Smallest missing user input: actual responsible owner/authority plus explicit confirmed maintenance window (bounded or until Gate1 completes). No new technical/phase-by-phase approval is demanded beyond these missing required values.
+
+After resolution, existing native/source identities and group membership must be freshly verified before effects. Snapshot must preserve exact argv/cwd/env privately, validate nonempty JSON, reject unsafe/symlinked paths and prevent disclosure of environment secrets; parent directory private and JSON mode0600. The user-selected temporary rollback directory is a specifically requested resource, not permission for unrelated system scratch writes. Native-only effects, bounded waits, protected-process preservation and rollback retention remain mandatory. A fresh shell import/metadata/ports alone cannot establish resident loaded-source identity or Gate2 readiness; any unverified resident identity must be reported, not inferred. Gate2 and its budgets remain separate and unstarted.
+
+Owner primary sophon-plan: record actual request and reconcile this plan/CHECK/CURRENT; no execution child launched while whitelist incomplete. Remote snapshot/resource transfer/stop/repoint/relaunch/identity checks all NOT RUN. No runtime source, policy or unrelated plan changes authorized or made by this record update.
+
+## Approved additive extension - legacy Tag 1.5 baseline, v1 (2026-12-09)
+
+Actual user decision: "Keep the resident Tag 1.5.0 service (PID 317902, ports 9100/9800) untouched, codify this Tag 1.5.0 policy into `AGENTS.md` and `.claude/workflows/sophon-workflow.md`, and add an explicit opt-in Tag 1.5.0 compatibility mode in Live so we can run zero-restart baseline live latency diagnostics while preserving all v3 code for future Tag 1.6.2+ upgrades."
+
+The same message authorizes rules + read-only 1.5/1.6.2 comparison + opt-in Live adapter + offline verification only. NO restart, install/repoint, Tag edits, transfers or live model/ASR/browser runs. STOP before Live edits on another blocking S1B dispatch/result incompatibility. This records the supplied human implementation decision, not generated approval. Existing dirty rules/records and showroom work predate this extension and must be preserved. Original v3 activation remains HOLD independently.
+
+### Execution disposition - BLOCKED/category5 at the user-required comparison gate
+
+Read-only comparison disproved the assumption that only the v3 input latch/receipt differs. No Live code was edited. In resident1.5 duplex.py:618-619, `_announce` executes on thinker completion before the speculative hold/drop gate at633-639; its bridge proposal at1042-1053 has no native request ID/release state. Target1.6.2 separately fences publication at1723-1724 and publishes on trusted release at1503-1506. Sequential human turns do not remove speculation inside one utterance.
+
+Resident `_bridge_result` at1055-1067 ignores call_id for attachment, appends output to history[-1], and has no replay deduplication; announcement can precede reply history registration at1016-1024. Target at1783-1810 instead validates call/key, replay and current ownership. Thus resident HTTP200/{ok:true} is not the call-specific receipt expected by current Live. Resident tools.py:56-81 also salvages/coerces JSON and loses duplicate-key evidence, unlike target56-106. Optional /say and speech-control capabilities are absent; these are additional limitations, not the decisive blocker.
+
+Consequence: the proposed latch bypass/current-turn inference cannot preserve the existing S1B publication/result contract using the observed bridge fields. Canonical material category5 (foundational compatibility assumption disproved); owner primary sophon-plan; smallest next decision is a separately scoped weaker diagnostic contract or another authorized approach. No Tag modifications/restart or broader integration is inferred. P2-P4 implementation/legacy verification/live-command readiness remain unstarted. Rule additions are policy permission/constraints, not a claim the mode exists. Existing v3 activation HOLD and showroom states are unchanged.
+
+### B design / owners / acceptance
+
+Explicit alternate ownership contract, no native protocol change: retain default `strict_v3` latch/receipt behavior; add only explicitly selected `legacy_tag_1_5`, never auto-detect/fallback. Infer unattributed tool ownership from the active sequential turn only; reject conflicting or ambiguous/overlapping ownership. This weaker baseline evidence never qualifies native v3 barge-in/freshness. Mark legacy events and persisted records `gateway_inferred_1_5`; preserve schema/allowlist validation, clock domains and incomplete native provenance. Read parser/config/diagnostic consumers; use existing owners, no new telemetry framework.
+
+Primary sophon-plan owns AGENTS/workflow, this plan/CHECK/CURRENT and canonical handoff. Read-only server operator owns remote source comparison. Only after it clears, one product owner implements affected Live adapter/configuration/diagnostic consumers, focused tests and narrowly additive usage docs. No Tag edits; preserve showroom fixtures/probe/tests/spec/plan/CHECK and unrelated work. Live README additions must preserve earlier content.
+
+Profile: Live gateway/Tag baseline; bound Windows-test CPython3.12.16 local CPU tests, windows-control3.14 for control helpers. Current-source Linux tests/upload are not authorized; prior Linux107PASS belongs to v3, not this extension.
+
+Continuous phases under actual approval:
+1. Read-only source diff of S1B dispatch/result path; STOP on other blocking incompatibility before Live implementation. Policy/records may advance independently.
+2. Explicit legacy branch/configuration and baseline evidence labels; preserve strict code paths and enforce stated sequential limits.
+3. RED/GREEN fake-peer tests, affected existing strict/default regressions, compile changed Python, scoped git diff --check and protected-byte checks; targeted in-scope corrections.
+4. Stop after offline acceptance; report checks/limits and exact unexecuted bounded isolated-gateway/live-test proposal. No source transfer/live execution or budget renewal.
+
+Acceptance: diff prerequisite cleared with evidence; strict receipt/wire/unbound rejection unchanged on exercised traces; legacy simulated1.5 peer needs no latch receipt, completes closed S1B tool/result path, and marks events/records; ambiguity/overlap and explicit owner mismatches fail closed; CLI default/explicit/invalid modes checked; all changed Python compiled; focused tests/whitespace pass; protected content unchanged. No measured latency, resident activation, physical playback or native-v3 qualification claim.
+
+## Final Linux CPU/source gate — PASS, 2026-12-09
+
+The authorized source-transfer/CPU-verification/read-only-audit batch is COMPLETE. Primary accepted actual operator receipts and independently reconciled source pins, result bundle and script transport hashes. No active child remains. **The v3 offline CPU/source gate is cleared; the activation gate is NOT operationally cleared or authorized.** This is not a measured latency/full-duplex/model qualification.
+
+### Transfer and current-source identity
+
+Existing mandatory-exclusion source-sync helper; narrow **51-file** CPU dependency union, **15 uploaded = 8 additions +7 reconciled replacements**, 36 unchanged, zero unresolved conflicts. Preview explicitly selected all seven reviewed replacements; no force/fallback/whole-tree mirror. Always excluded root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`, `CLAUDE.md`, `doc/`, `book/` plus existing private/environment/generated/model exclusions. Showroom plan/fixtures/probe/tests/README were not selected. Three required checked-in synthetic WAVs already matched, so **zero WAV bytes uploaded**. `s1_browser_smoke.py` was a required source dependency, not launched as a diagnostic.
+
+Approved manifest SHA-256: `5743f381dd386347df3ae6d750a3b133c57d1f58921b32c5d0c7c62d5065ac04`. All51 selected remote identities verified before tests, after tests and after audits. Parent independently matched every51 manifest entry to current local raw file bytes; no stale remote-source substitution. The CPU union is NOT a complete activation-package manifest.
+
+### Environment, commands and actual outcomes
+
+**linux-test / Linux / exact bound CPython3.12.16**; executable/version/prefix checked separately from required imports. NumPy2.3.5 differs from shared2.5.5, unchanged/disclosed; aiohttp3.14.5, websockets17.4, httpx0.29.0 observed. Windows control driver: registered `py -3.14`, CPython3.14.7. No installation or dependency repair.
+
+Actual transfer commands (machine paths omitted, expanded argv retained privately):
+
+```text
+py -3.14 -I <private-operator>/operator.py preview
+  --replace live/cases/s1b-tool-flow-v1/manifest.json
+  --replace live/s1_browser_scenario.py
+  --replace live/s1_browser_smoke.py
+  --replace live/sophon_live/adapters.py
+  --replace live/sophon_live/realtime.py
+  --replace live/tests/test_realtime_vad_segmentation.py
+  --replace tag/plugin/sophon_realtime/duplex.py
+py -3.14 -I <private-operator>/operator.py upload
+py -3.14 -I <private-operator>/operator.py verify
+```
+
+Each exited **0**. `operator.py` calls the existing source-sync preview/upload/verify APIs, not an alternate copier. Strict expected SSH identity/host keys, no forwarding/multiplexing, bounded commands. Linux commands execute with bound interpreter, source cwd and contained task environment via SSH stdin. Symbolic rendering of actual CPU invocation: `cd <remote_source_root> && env <contained task variables> <linux-test-python> -B -`, stdin=`cpu.py`. Exact argv/environment and transported UTF-8/LF script SHA are in `remote-operator/cpu.command.json`; script SHA `f0d1d47a5f2ccb0b192bb8c332c183054773d8efe040031c14450c0315ab709c`. This was an executed driver, not an unrun suggested `-m unittest` command.
+
+Exact executed selection excerpt (native discovery first, no manual sys.path edit):
+
+```python
+patterns = ['test_s1b_native_correlation.py', 'test_s1b_native_roundtrip.py',
+            'test_s1_input_ingress.py', 'test_s1b_direct_readonly.py',
+            'test_s1_browser_annotations.py', 'test_realtime_vad_segmentation.py']
+loader = unittest.TestLoader()
+suite = unittest.TestSuite()
+for pattern in patterns:
+    suite.addTests(loader.discover('live/tests', pattern=pattern))
+result = unittest.TextTestRunner(stream=log, verbosity=2).run(suite)
+```
+
+| CPU module | PASS |
+| --- | ---: |
+| Native correlation | 29 |
+| Native producer roundtrip | 2 |
+| Input ingress | 27 |
+| Direct-readonly guards | 27 |
+| Browser annotations | 18 |
+| Adjacent pinned VAD segmentation | 4 |
+| **Total** | **107** |
+
+**107 tests, zero failures/errors/skips, exit0.** The first five requested modules account for103; four adjacent segmentation regressions verify the approved manifest-pin consumer. All10 v3 changed Python files compiled by the actual `py_compile.compile(source, cfile=<task>/pycache/<relative-file>.pyc, doraise=True)` loop, exit0. Source pins checked before and after. Interpreter, imports, compile, tests, audits A/B, final source verification and successful final collection each exit0; initial corrected driver/collector failures remain attributed below.
+
+Compiled files:
+- `live/sophon_live/adapters.py`
+- `live/sophon_live/realtime.py`
+- `tag/plugin/sophon_realtime/duplex.py`
+- `live/s1_browser_scenario.py`
+- `live/s1_browser_direct.py`
+- `live/tests/test_s1_input_ingress.py`
+- `live/tests/test_s1b_native_correlation.py`
+- `live/tests/test_s1b_native_roundtrip.py`
+- `live/tests/test_s1_browser_annotations.py`
+- `live/tests/test_realtime_vad_segmentation.py`
+
+Exact uploaded files (all other union entries unchanged):
+- `live/cases/s1b-tool-flow-v1/manifest.json` — reviewed replacement
+- `live/s1_browser_direct.py` — addition
+- `live/s1_browser_latency.py` — addition
+- `live/s1_browser_scenario.py` — reviewed replacement
+- `live/s1_browser_smoke.py` — reviewed replacement
+- `live/sophon_live/adapters.py` — reviewed replacement
+- `live/sophon_live/realtime.py` — reviewed replacement
+- `live/tests/test_diagnostic_viewer.py` — addition
+- `live/tests/test_realtime_vad_segmentation.py` — reviewed replacement
+- `live/tests/test_s1_browser_annotations.py` — addition
+- `live/tests/test_s1_browser_latency.py` — addition
+- `live/tests/test_s1_input_ingress.py` — addition
+- `live/tests/test_s1b_native_correlation.py` — addition
+- `live/tests/test_s1b_native_roundtrip.py` — addition
+- `tag/plugin/sophon_realtime/duplex.py` — reviewed replacement
+
+### Audit A — installed Tag and activation boundary
+
+**ENV-CONFIRMED:** installed editable **sophon-realtime-tag1.5.0** maps to a different project root than the transferred **1.6.2** package. Distribution direct_url.json, editable finder and launcher agree. The transferred tree is NOT the installed import path. Exact machine paths/executable mapping remain privately in `remote-operator/audit-a.json` and `audit-a-activation-procedure.json`, not repository configuration. Resident in-memory implementation is UNVERIFIED; upload did not activate it.
+
+Candidate next activation procedure, NOT executed:
+
+1. Separately authorize mutation of the external serving editable binding and one controlled protected native restart. Establish the actual service owner and exact approved restart command first; neither was established by this audit.
+2. Verify a COMPLETE target Tag package/deployment manifest, local build backend and rollback identity. The51-file CPU union alone is not full activation payload acceptance. pip26.3/setuptools80.10.2 observed; wheel distribution absent, which alone does not prove a required repair. No install/build/activation attempted.
+3. Only under that approval, candidate offline editable-repoint command:
+
+```text
+<installed-native-python> -m pip install --no-index --no-deps --no-build-isolation -e <verified-transferred-tag-plugin>
+```
+
+Exact expanded argv is privately saved, not executed. Repointing changes editable metadata/disk, NOT resident imports; then the established owner must execute its separately approved controlled restart and fresh-process source identity verification. No honest exact service restart line is available yet; do not guess one. Replacing exact installed sources is an alternative requiring full reconciliation/restart/approval too; copying duplex.py would not turn metadata1.5.0 into1.6.2 evidence.
+
+**Do not use tag/start.sh as an activation-only shortcut:** it can stop an old PID, start MPS/server, poll/warm up and invoke client_example.py, exceeding this CPU/audit grant. Native/ASR/model/browser testing remains separately gated after activation. No environment or service mutation occurred here.
+
+### Audit B — actual tokenizer and native renderer branch
+
+**CHECK-CONFIRMED** on real local **Qwen2Tokenizer**, not just standalone Jinja. Configured model mapping was traced through stage-0 thinker tokenizer into native session/plugin configuration. Local-only built-in tokenizer (`local_files_only=True`, `trust_remote_code=False`, HF/Transformers offline), no weights/model/ASR/inference/network. `thinker/tokenizer_config.json` contains a single-string implicit-default chat_template matching thinker/chat_template.jinja; no named default/tool_use selection.
+
+Template SHA-256 `3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4`. Actual `apply_chat_template(messages, tools=normalized_tools, ...)` succeeded and emitted literal `<tools>` **AND both actual switch_script/mario_skill signatures and contract parameters**. No-tools control emitted neither tags nor signatures. Actual render SHA `e3227160acef5613317bc6bf5d1bd1ce544f649c96d568a4338cabb7dad2a533`.
+
+AST-extracted installed `_render` (750–759) and transferred `_render` (1070–1079) each made **one tools-aware apply call, zero flatten calls**, matching rendered bytes. Fallback triggers on an exception OR successful output missing literal `<tools>`; **neither happened for the audited fixture**. This is not a claim that every possible history avoids fallback, that flatten causes observed slowness, or that the resident tokenizer/model/live effective prompt matches this disk audit.
+
+### Concurrency audit disposition
+
+Local source findings remain unchanged: bare RouteSession returns busy while active; direct application has one queued worker, cancels/fences old input and waits for cancellation cleanup, not parallel skills. A non-cooperative runner can prolong cleanup/next-tool admission. switch_script checks closed/generation/deadline, NOT live application input_item_id at mutation. No-await switch does not establish application-owner equivalence. No stale-switch interleaving/latency was executed or proved by that audit; no fix authorized or made. Linux direct-readonly checks add current-source evidence for existing cancellation/old-output witnesses, not universal scheduling guarantees.
+
+### Containment, corrections and parent acceptance
+
+All new remote logs/tmp/home/library caches/compiled outputs remained under the bound task-owned artifact directory; external venv untouched. Installed editable/config/template/source/launcher audit-target hashes unchanged. Final tmp/localappdata/source-sync staging empty. Only an exact empty task-owned TorchInductor scratch directory needed extra cleanup; no unrelated process killed/service signaled/data deleted. Test async/executor cleanup completed. Evidence retained.
+
+Private import/GBK/quoting errors and collector scratch assertions were corrected without product/test/gate edits. Retained final_collect_v2/v3 receipts have exit1 for scratch detection; successful **final_collect.command.json exit0** independently agrees with its transported script SHA and all16 bundled JSON/log objects. Parent initially compared Windows CRLF script bytes with the stdin-transport hash (exit1); corrected checker verifies actual decoded UTF-8/LF stream, exit0. Raw repository source hashes were NOT normalized/weakened. Nonfatal Transformers rope warning/asyncio slow-task notice are not failures or latency measurements. Oversized local handoff staging commands also failed shell parsing before execution; split commands succeeded, no partial product writes.
+
+Parent verified all51 current local manifest pins, exclusions/showroom nonselection,107PASS/compile10, successful receipts/script/bundle and containment. Final parent check exit0: all68 protected local source/showroom/WAV hashes and all51 current-source union pins unchanged, non-v3 CURRENT sections byte-identical, canonical paths/references/command excerpt valid, scoped three-record git diff --check exit0 (nonfatal newline warnings only). Evidence: final-parent-checks.json / final-canonical-diff.log. Private leaf `v3-linux-verification-20261209-tf380cxp`: operator `remote-operator/redacted-report.json`, manifest-approved.json, cpu-tests.log/results, command receipts, audit-a.json, audit-a-activation-procedure.json, audit-b-render.json, final_collect.command.json/stdout, containment-cleanup.json. Parent `parent-linux-handoff-validation.json`, parent-source-check.json, local-concurrency-audit.json. Exact expanded machine/SSH/activation values remain private.
+
+### Next gate — CPU/source PASS; activation HOLD(category3)
+
+Previous Linux current-source resource blocker RESOLVED; authorized verification/audit batch COMPLETE. Overall native activation held: separate editable/install/restart authority, complete activation-package/build verification and established protected-service owner/control command missing. Generated state/upload/CPU success is not authority. No model/ASR/session/service/browser-smoke operation, local product/showroom/prompt/schema/default edit or Git lifecycle. Targets800.000/1800.000 ms remain provisional and UNMEASURED.
+
+Proposed exact NEXT approval line (NOT current approval or an executed command):
+
+> Approve a bounded v3 activation-only gate: verify/sync the complete Tag 1.6.2 package with mandatory exclusions, confirm the serving build backend and protected-service owner/restart command, then repoint the editable package offline and perform one owner-approved native restart/reload. Verify fresh-process source identity. No ASR load, inference/test session, browser smoke, prompt/default change or unrelated service operation.
+
+Exact editable candidate recorded above/private; an exact runnable restart command cannot honestly be supplied until owner/control binding exists. Preserve concurrency/mutation caveat; stronger application-owner guarding is a separate product correction. Later live diagnostic needs fresh bounded window/session authority/reserved capacity; no renewal of expired allowances or reconfirmation of approved targets/annotations/transport. Stop here.
+
+## Linux CPU verification and read-only audits — actual approval 2026-12-09
+
+Actual user decision: “Authorize bounded source transfer (with mandatory exclusions) to the configured linux-test environment (CPython 3.12.16) to run current-source CPU regression verification” for this v3 correlation/annotation delta. Also authorized read-only installed Tag reconciliation, configured tokenizer/chat-template versus flatten audit, and RouteSession barge-in/context-mutation concurrency audit. This supersedes only the prior transfer/CPU-test resource stop; previous offline acceptance and runtime limits remain intact.
+
+No installation, activation/restart/live service/model/ASR session or s1_browser_smoke. No product/audit-target source edits. Transfer uses the existing mandatory-exclusion helper and selected private binding/artifact root, never another server. Showroom plan/files and unrelated work remain excluded/unchanged. Primary owns this plan/CHECK/CURRENT and local concurrency audit; one server operator owns remote transfer, focused CPU verification and installed-plugin/template reads; no overlapping writers or child delegation. Stop after verification, report exact next activation authority/procedure without executing it.
+
+## Read-only RouteSession barge-in / context audit — 2026-12-09
+
+**CODE-CONFIRMED, not a measured concurrency/latency run.** This audit changes no source and adds no tests:
+
+- Bare `RouteSession.execute` rejects a distinct call/new input with `busy` while `_active` is set (`s1_routes.py:218–219`); it does not queue or run two skills concurrently. A matching duplicate shares its originating task (`203–211`). A passed deadline alone does not free admission; the old task must reach cleanup. The active check occurs before adopting a new input/generation (`234–243`).
+- The actual direct application has ONE `execute_tools` worker and a bounded queue (`s1_application.py:202,427–448,544–565,626–628`). Barge-in speech updates `current_input`/epoch then `fence_results()` cancels the owned execution and invalidates pending delivery (`386–395,475–487`). New proposals queue behind old cancellation/join; the default application does NOT deliberately run concurrent skills or call a still-busy RouteSession from a second worker. Epoch/item are checked before execution and after completion (`548–550,578–585`).
+- Cancellation of the awaited route call cancels and joins its claim (`s1_routes.py:246–253`); the worker resumes after cleanup, marking the old delivery stale (`s1_application.py:587–594`). This relies on cancellation-cooperative borrowed skill implementations. `asyncio.wait_for` may await cancellation cleanup: nominal timeout is not a hard cleanup/next-turn latency bound. No runtime/GPU/business cancellation completion or absence of head-of-line delay is proved.
+- **`switch_script` does NOT explicitly re-verify the application's current `input_item_id` immediately before context mutation.** `_eligible` checks only closed state, route generation and deadline (`s1_routes.py:275–290`); admission checked the input earlier. The switch block has no await, so eligibility-to-switch is atomic with respect to ordinary cooperative event-loop scheduling, but it is not an application-owner callback or epoch equality check. `ScriptCore.switch` checks target/action and mutates context/revision, not current audio ownership (`s1_core.py:226–231`).
+- Application barge-in changes app ownership before a later new call advances route generation. Therefore do not equate route generation or context.revision with immediately current audio ownership. A scheduling gap before cancellation is observed must not be called impossible from these source guards alone; an actual stale-switch interleaving was NOT executed/proved here. Result fencing does not roll back a context mutation. Preserve this as an explicit audit caveat for the activation/live gate, not an authorized product correction or a claim that GPU cancellation succeeded.
+
+Existing source witnesses: direct-readonly `test_new_speech_cancels_owned_skill_and_fences_old_result` covers cooperative cancellation/old-output fencing; `test_s1_routes.py::test_concurrent_duplicate_shares_skill_and_busy_rejects_new_input` specifies the bare route busy branch. These were READ here, not rerun locally. Required selected-Linux direct-readonly checks remain with the sole server operator. Private bounded finding: `local-concurrency-audit.json` under this batch's evidence leaf.
+
+## Historical Step2 local handoff — 2026-12-08 Windows offline PASS
 
 Approved metadata transport AND approved annotation integration are implemented; no design/annotation reapproval is pending. Original category5 source-level blocker is resolved by the ordered, exact-buffer native adapter and immutable request snapshots, CHECK-CONFIRMED in Windows memory/AST tests. Native model/runtime activation is NOT confirmed. Current remaining boundary is category3: required current-source selected-Linux product verification cannot be performed under the retained no-upload limit. Do not promote old Linux/v2 tests or installed editable Tag1.5.0 into evidence for this local1.6.2-source delta. This blocks overall DONE/activation, not retention of the passing offline fix.
 

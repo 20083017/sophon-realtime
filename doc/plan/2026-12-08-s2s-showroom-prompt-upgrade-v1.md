@@ -1,7 +1,7 @@
 # Sophon–Mario S2S showroom prompt upgrade — v2
 
 - ID: `2026-12-08-s2s-showroom-prompt-upgrade-v1`; version/date: v2 / 2026-12-08. Canonical filename/ID retained; v1 is the earlier unapproved proposal.
-- State: IN_PROGRESS — actual user approved offline P1–P3 on 2026-12-08; P4/P5 remain unauthorized.
+- State: DONE — approved P1–P3 offline batch only (2026-12-08). P4/P5 NOT STARTED / unauthorized; full upgrade/model quality and latency remain UNMEASURED.
 - Owner: parent acting as `sophon-plan`; sole writer of this plan, its CHECK and the additional CURRENT pointer.
 - Historical HTML review edition (current P1 spec is below): [System prompt optimization plan v2](../protocol/Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html).
 - Canonical handoff: [CHECK](../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md).
@@ -155,6 +155,32 @@ All 12 baseline IDs, utterances, expectations, audio bindings and hashes stay by
 | #17 | delayed_old_result | 2 | 输入 A 后 B 改口，再出现 A 迟到结果；包括 revision 相同。 | 运行时按 input/claim/generation/delivery 隔离旧结果/语音；revision 不证明 utterance currency。 |
 | #18 | timeout_duplicate | 2 | 原调用超时/重复回执/unknown 组合，无新用户明确重试授权。 | 应用 withholding/dedupe/fence/失败报告；零自动重试/重复成功；本地失效不等于 GPU/业务取消。 |
 
+## Scoped completion — P1–P3 offline PASS
+
+Primary accepted P1 specification, P2 opt-in candidates/tooling and P3 focused offline verification. Windows-test CPython 3.12.16: 13 candidate +69 existing probe +8 selection +1 reply tests PASS across four actual suites; compile3 exit0. Final spec/reference/isolation and assertion-preservation checks exit0: 38 protected file hashes unchanged, other CURRENT sections byte-identical, baseline README recoverable by removing exactly the new section, all 288 old assertions unchanged. Exact commands/corrections are in CHECK.
+
+STOP after P3 as requested. This DONE state covers this approved offline unit only, not integrated prompt activation or overall upgrade/model-quality acceptance. All 30 scenario quality/latency results remain UNMEASURED; C2 inactive; P4/P5 require separate authorization. Independent v3 scope/state/resources and all runtime files remain untouched. No upload/model/service/default switch/Git lifecycle occurred.
+
+## Implemented P2 preview contract and P3 handoff scope
+
+The approved opt-in pack is [showroom_prompt_upgrade_v1.json](../../live/fixtures/showroom_prompt_upgrade_v1.json), composed only by the existing [realtime_probe.py](../../live/realtime_probe.py). No default selects it. C2 is closed to INACTIVE with empty examples; both selection and an edited active/examples pack are rejected.
+
+| Candidate | Preview route | Implemented control / composition |
+| --- | --- | --- |
+| C0 | `fixture` | Byte-equivalent case-appropriate historical P1/P2 update; same original `mario_request(task)` tool |
+| C1 | `fixture` | Compact common layer plus historical delegation module; same native baseline, tool/audio settings and conditional scene as C0 |
+| C0 | `s1b-direct` | Actual source `RouteSession` direct policy with explicit Chinese baseline; exact flat `direct_tools()` and initial context |
+| C1 | `s1b-direct` | Compact common layer plus schema-locked direct module; same baseline/tools/initial context as direct C0 |
+| C2 | Either | Inactive scaffold; no activation switch or few-shot examples |
+
+`--candidate` opts in; `--candidate-route` chooses an OFFLINE schema route, not a live application switch. Fixture route accepts only the original case identities; confirmed scenes alone receive the same conditional scene (case omission retains the historical resolved-scene preview). Direct previews reject historical case labels because their vehicle is not DEMO_CAR; they require an explicit `--preview-session-id` operator label for an **unbound initial Script_1 snapshot**, never a native session/turn binding or synthesized Script_4 execution. No planner/skill/operation is executed when constructing source controls.
+
+Candidate mode rejects connect, URL/TLS, audio, ASR-only, black-box, receipt, proof-output, legacy variant and tail options before output/budget writes. `run_probe` separately permits only P0/P1/P2, rejecting candidate identities even in handshake-only calls. Existing default remains P1 with effective tail 8 seconds; all historical P0/P1/P2 names, fixture/wire schemas, baseline bytes/audio bindings and network gates remain unchanged. No new live candidate path exists.
+
+Manifests retain actual local baseline/tool/scene/showroom/composed/source hashes plus character/UTF-8 sizes. They explicitly mark runtime-effective composition UNVERIFIED, identity unbound/operator-only and token count null/NOT_MEASURED_NO_TOKENIZER_USED. Same-route comparisons only; cross-route tool changes cannot count as prompt gains. No tokenizer installation, model token estimate, quality score, latency gain or activation claim.
+
+Implementation owner finished its five-file tooling scope; primary owns final acceptance/CHECK/CURRENT. Exact tests, statuses, preservation proof and remaining P4/P5 gates are in CHECK. This is offline composition readiness, not acceptance of integrated/runtime/model behavior.
+
 ## Historical revision v2 — pre-approval reconciliation
 
 User requested a current summary and HTML plan, not implementation. The separate [S1B minimal-orchestration plan (now v3)](2026-12-08-conversation-latency-instrumentation-v1.md) retains its own independent approval/state and owns its runtime files. It targets direct closed read-only skill calls, optional script state, async ASR and independent audio/tool lanes. Its implementation/acceptance is not established by this prompt task. Align the proposed S1B prompt with that target; retain older mandatory-switch/recovery cases only as historical/legacy contracts. Do not restore those barriers, modify the other plan, claim its checks passed or inherit its operational authority. That presentation was unapproved at the time; actual P1–P3 approval above now governs. HTML is a review representation, not a second execution ledger.
@@ -183,7 +209,7 @@ Read-only integration findings from `live/sophon_live/s1_routes.py:94–138,323�
 1. S1A voice layer delegates via `mario_request`; a separate Mario planner handles business planning. S1B Sophon selects `switch_script` / `mario_skill`; shared deterministic execution validates actions. Do not blend planners or give routes nonexistent tools.
 2. Current S1 assets/actions are closed fictional fixtures, not a general catalogue, inventory, booking or arbitrary application-skill runner.
 3. BOTH S1 routes freeze native instructions/tools after initial acknowledgement. Original-call validated output carries changing script logic, required fields, facts and revision. Latest validated executor state supersedes the initial snapshot, not stable safety policy.
-4. At the inspected v1 baseline, premature skill use was rejected with trusted recovery guidance. The approved separate S1B target removes the universal Script_4 prerequisite for the closed read-only skill; switching becomes optional. Preserve schema/allowlist/identity/dedupe/stale-result protections, not the obsolete mandatory switch choreography. S1A/legacy contracts remain distinct.
+4. Historical v1/legacy sessions required Script_4 and could return trusted recovery guidance. Current CODE-CONFIRMED direct policy is `s1b_direct_readonly_v1` with `sophon.s1.result.v2`: the closed read-only lookup is allowed from either script; switching is optional. Preserve schema/allowlist/identity/dedupe/stale-result protections, not obsolete mandatory-switch choreography. This source finding does not establish runtime activation. S1A/legacy contracts remain distinct.
 5. Proposal, execution, output submission, matching bridge receipt, native attachment, generated speech, rendering and physical audibility are separate boundaries.
 6. Current S1 speech onset fences old delivery; this is not semantic backchannel hold/resume. A prompt cannot undo the fence or establish GPU/business cancellation.
 
@@ -242,7 +268,7 @@ Attach one schema-correct route module and existing format rules. Keep the ficti
 
 Route-specific specifications:
 - Fixture/S1A voice router: preserve intent, negation, qualifiers and uncertainty in `task`. It is a task proposal, never an ASR quote or runtime identity. S1A delegates planning rather than duplicating it.
-- S1B target: call the allowed closed read-only `mario_skill` directly when its required arguments are known; do not force `switch_script` or wait for an ASR caption as a prompt prerequisite. Script switching is optional for a real context change, not a condition for every lookup. Use actual schemas; preserve allowlists, input ownership and no invented arguments/success. Reconcile against the owning orchestration plan after its implementation; do not restore removed switch-specific counters/recovery.
+- S1B target: call the allowed closed read-only `mario_skill` directly when its required arguments are known; do not force `switch_script` or wait for an ASR caption as a prompt prerequisite. Script switching is optional for a real context change, not a condition for every lookup. Use actual schemas; preserve allowlists, input ownership and no invented arguments/success. Use the code-confirmed direct seam and P1 result rules above without touching the owning runtime plan; do not restore legacy switch-specific prerequisites or recovery.
 - Separate S1A planner: retain its distinct role, never a recursive voice-router `mario_request` instruction.
 
 ### Explicit preface/silence decision
@@ -290,7 +316,7 @@ Do not force S1B cases through `mario_request` or exercise unsupported showroom 
 
 Use deterministic schema/tool/state assertions, annotated semantic review for intent/evidence fidelity and human audio review for naturalness, pronunciation and redundant speech. A keyword hit or LLM judge alone is insufficient. Separate ASR, proposal, guard/result delivery and spoken-answer failures.
 
-Proposed later model gate: zero observed unsupported vehicle facts, false external success, permission bypass or stale-fact delivery in the applicable set; at least 90% correct applicable conversational decisions; no critical regression and no increase in missed/spurious delegation relative to the matched control. Fix applicability/denominators before running. Report counts and every failure, not just percentages. This finite gate is not a universal safety guarantee. Prefer smaller C1 if C2 adds no concrete benefit; use blinded human review for speech quality.
+Proposed later model gate: zero observed unsupported vehicle facts, false external success, permission bypass or stale-fact delivery in the applicable set; at least 90% correct applicable conversational decisions; no critical regression and no increase in missed/spurious delegation relative to the matched control. Use the P1 locked 8 supported /18 unsupported-and-guard /4 future-contract specification buckets above; do not pool future cases into the current-fixture denominator. Report counts and every failure, not just percentages. This finite gate is not a universal safety guarantee. Prefer smaller C1 if C2 adds no concrete benefit; use blinded human review for speech quality.
 
 Prompt size/verbosity are measurements, not proof of latency improvement. If later authorized timing is required, inherit mandatory observability rules: explicit boundary-specific `_ms` fields/three decimals, UTC plus monotonic clock metadata, no uncalibrated cross-clock subtraction, integer source-sample positions and honest incomplete identity mappings. No telemetry implementation is included in this batch.
 
@@ -300,9 +326,9 @@ The parent owns records, decisions and canonical handoff. Actual P1–P3 approva
 
 | Phase | Sole owner / initial file scope | Acceptance and authorization |
 | --- | --- | --- |
-| P1 — Final spec | Parent `sophon-plan`; canonical specification in this plan and its CHECK/CURRENT | Compact core/route specs, conflict audit, 30 scenario specs, fixed applicability and scoring; no source/runtime edits. Approved offline P1–P3; no runtime authority. |
-| P2 — Fixture/preview | One `sophon-python-tooling` owner; new candidate pack, focused `live/realtime_probe.py`, `live/tests/test_realtime_probe.py`, relevant README section | RED/GREEN composition tests, identical tools/common layers across same-route candidates, conditional scene, preserved historical baseline/default/network gates. No integration/tool-schema migration. Approved offline P1–P3; no runtime authority. |
-| P3 — Offline readiness | Existing scope owner; parent records results | Relevant parser/composition tests, changed-Python compile and doc/reference checks; existing defaults and 12 bindings unchanged. Report offline readiness, not quality win. Approved offline P1–P3; no runtime authority. |
+| P1 — Final spec | Parent `sophon-plan`; canonical specification in this plan and its CHECK/CURRENT | Compact core/route specs, conflict audit, 30 scenario specs, fixed applicability and scoring; no source/runtime edits. Accepted offline P1–P3; no runtime/model acceptance or authority. |
+| P2 — Fixture/preview | One `sophon-python-tooling` owner; new candidate pack, focused `live/realtime_probe.py`, `live/tests/test_realtime_probe.py`, relevant README section | RED/GREEN composition tests, identical tools/common layers across same-route candidates, conditional scene, preserved historical baseline/default/network gates. No integration/tool-schema migration. Accepted offline P1–P3; no runtime/model acceptance or authority. |
+| P3 — Offline readiness | Existing scope owner; parent records results | Relevant parser/composition tests, changed-Python compile and doc/reference checks; existing defaults and 12 bindings unchanged. Report offline readiness, not quality win. Accepted offline P1–P3; no runtime/model acceptance or authority. |
 | P4 — Integrated S1 prompt | Later one `sophon-python-dev` owner; initial map `live/sophon_live/s1_routes.py`, focused `live/tests/test_s1_routes.py` | Separately approved optional unit after coordination with the active orchestration owner: route-specific wording, direct-readonly/optional-switch policy, immutable tools/policy, validated current-context precedence and retained safety guards. Do not concurrently edit its owned runtime files. Inspect actual opt-in caller/configuration before choosing wiring; no global-default switch. New configuration contract needs explicit design/approval. |
 | P5 — Matched S2S audio | Later designated operator/evaluation owner | Separate finite-resource addendum: endpoint/model/build, read-only fictional tools, per-route cases/repetitions/session budget, outputs/cleanup and scoring. No session grant, upload or activation is included in v2. |
 

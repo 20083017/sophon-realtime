@@ -812,6 +812,10 @@ class BlackBoxFixture(unittest.IsolatedAsyncioTestCase):
             async def send(self,raw):
                 await super().send(raw)
                 if json.loads(raw)['type']=='response.create':
+                    # Simulate a later server delivery, not same-tick queueing:
+                    # Windows monotonic can tick at 15.625 ms. Keep the strict
+                    # post-result timestamp assertion meaningful and unchanged.
+                    await asyncio.sleep(0.02)
                     for ev in [event('response.created',response={'id':'r2'}),
                                event('response.output_audio.delta',response_id='r2',delta='AAA='),
                                event('response.done',response={'id':'r2','status':'completed'})]:

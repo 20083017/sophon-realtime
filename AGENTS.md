@@ -42,6 +42,14 @@
 - 不要通过删除测试、注释断言、跳过检查来制造“通过”结果。
 - 如果仓库没有自动化测试，也要至少做最小可证明验证。
 - 若无法运行验证，必须明确说明原因、范围和风险。
+- 所有 live test（ASR、模型推理、浏览器 smoke、延迟测量）必须针对新激活的目标代码；测试前必须核实驻留进程实际加载的包路径和源码身份，禁止使用陈旧 editable install，除非明确授权为 baseline 对照。严格遵守[规范工作流](.claude/workflows/sophon-workflow.md#live-test-activation-and-protected-service-restarts)的 Gate 1（仅激活）→ Gate 2（live test），不得混跑。
+
+### Tag 1.5.0 驻留 baseline 与双模式边界
+
+- 当前已观察到的驻留 S2S 服务为 Tag 1.5.0；保持其原样。未经单独授权，禁止重启、editable repoint、操作原生 PID 317902（9100/9800）、CUDA MPS 或现有 gateways 8780/8781。这些标识是观察快照，不是长期进程身份或操作授权；后续操作前必须重新核实，连接值仍保存在用户本地配置中。
+- Live 默认始终为 `strict_v3`：保留 Tag 1.6.2+ 原生 `session.metadata.input_item_id` latch/receipt 校验，不得因 receipt 缺失而静默降级。仅显式选择 `legacy_tag_1_5` 才可针对已核实的驻留 Tag 1.5.0 进行顺序 baseline 诊断；只能推断当前顺序 turn 的归属，不能声称原生关联或 freshness。
+- `legacy_tag_1_5` 的事件、诊断记录及对应 CHECK 必须带有 `gateway_inferred_1_5`，并标明 Tag 1.5.0 baseline diagnostic。该证据不能作为 native v3 barge-in/freshness、完整四跳关联或新代码激活验收。
+- 这是上文显式 baseline 对照例外的限定用法，不是绕过 Gate 1 的新代码测试许可。任何 live baseline 仍须单独获得有界测试授权，核实 baseline 身份并使用独立测试 gateway；不得触碰现有 gateway 或将 baseline 成果升级为 v3 sign-off。本批仅允许规则/Live 本地修改、只读兼容性比较及离线验证，不授权 live/model/ASR/browser 执行。
 
 ## 6. 文档更新规则
 
@@ -55,6 +63,7 @@
 - 不要把测试账号、伪造凭据或内部地址写入仓库。
 - 涉及用户输入、文件操作、命令执行、网络请求时，优先考虑安全边界。
 - 不要弱化鉴权、授权、输入校验、速率限制或其他保护机制。
+- 服务重启前必须补全并核实规范工作流中的受保护服务/干净重启白名单及 owner 授权；仅操作白名单内的本项目进程，禁止触碰共享基础设施或其他用户进程，禁止用 `tag/start.sh` 替代激活重启。
 
 ## 8. 提交结果时的输出要求
 

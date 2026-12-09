@@ -54,7 +54,7 @@
 
 <section id="s1b-contract">
 <h2>2. S1B code-confirmed contract, latency path &amp; unblocking plan</h2>
-<div class="callout alert"><strong>Active native blocker (Material Category 5):</strong> Tag’s native tool producer (<code>duplex.py:1626–1630</code>) emits <code>{type, call_id, name, arguments, t}</code> without <code>input_item_id</code>, while Live’s direct gateway/application strictly requires verified <code>input_item_id</code> ownership. <strong>Parity audit result:</strong> zero script/skill allowlist drift exists in active S1B code (<code>Script_1</code>/<code>Script_4</code>, <code>vehicle_query</code>, <code>DEMO_CAR</code> all match).</div>
+<div class="callout alert"><strong>Active native blocker (Material Category 5):</strong> Tag’s native tool producer (<code>duplex.py:1626–1630</code>) emits <code>{type, call_id, name, arguments, t}</code> without <code>input_item_id</code>, while Live’s direct gateway/application strictly requires verified <code>input_item_id</code> ownership. Request identity must originate from the triggering input and remain bound to its originating request; never stamp a late tool call with whichever input happens to be current. <strong>Parity audit result:</strong> zero script/skill allowlist drift exists in active S1B code (<code>Script_1</code>/<code>Script_4</code>, <code>vehicle_query</code>, <code>DEMO_CAR</code> all match).</div>
 
 <h3>S1B direct tool-call &amp; script-switch boundary</h3>
 <div class="flow" role="region" aria-label="S1B execution flow and ownership boundaries">
@@ -80,10 +80,43 @@
 </div>
 </div>
 
+<p class="small"><strong>Runtime ownership:</strong> stale-result fencing and input ownership are runtime code responsibilities, not prompt guarantees. <code>context.revision</code> versions context mutations, not input freshness. The application/UI runtime owns the user-visible fallback for timeout/unknown outcomes: the current application sends <code>business-outcome-unknown-no-automatic-retry</code> to the browser and withholds <code>outcome_unknown</code> from the model. Any spoken fallback must be explicitly delivered by runtime code; prompt wording alone does not provide it.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Direct S1B routing decisions"><table>
+<caption>Direct S1B routing decisions — defining a genuine context shift</caption>
+<thead><tr><th>User intent</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Greeting or ordinary conversation</td><td>Speak; no tool</td></tr>
+<tr><td>Supported question about the confirmed demo vehicle</td><td>Call <code>mario_skill</code> directly (keep current script)</td></tr>
+<tr><td>Ambiguous reference that affects the answer</td><td>Ask one clarification</td></tr>
+<tr><td>Explicit change of conversation workflow</td><td>Optionally call <code>switch_script</code></td></tr>
+<tr><td>Unsupported price, booking, payment, or real-inventory request</td><td>Explain the limitation; do not invent a tool or substitute <code>DEMO_CAR</code></td></tr>
+<tr><td>New question within the same workflow</td><td>Keep the current script</td></tr>
+</tbody></table></div>
+<p class="small"><em>For the present fixture, default to no switch; retain switching for explicit workflow changes and targeted state-transition tests.</em></p>
+
+<h3>Handoff Strategy</h3>
+<p><strong>Definition &amp; Boundary:</strong> <code>switch_script</code> is an explicit workflow/state handoff, distinct from <code>mario_skill</code> (in-workflow capability execution). Current direct S1B scripts share the same skill allowlist; switching does not change the frozen session tool contract.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Capability execution versus workflow handoff"><table>
+<caption>Capability execution vs. workflow handoff</caption>
+<thead><tr><th>Function</th><th>Use and effect</th></tr></thead>
+<tbody>
+<tr><td><code>mario_skill</code></td><td>Default for supported lookups; keeps current script; lowest-latency path by avoiding an extra handoff (live latency unmeasured)</td></tr>
+<tr><td><code>switch_script</code></td><td>Workflow/toolset transition only, within the authorized contract; changes script and preserves confirmed fields</td></tr>
+</tbody></table></div>
+<p><strong>Trigger &amp; Non-Trigger Rules:</strong></p>
+<ul>
+<li><strong>Trigger handoff only when:</strong> the user explicitly requests a workflow change, a future script genuinely requires different authorized tool permissions, or during targeted state-transition tests.</li>
+<li><strong>Do NOT handoff for:</strong> supported lookups available in the current script (default-no-switch in direct S1B), follow-up questions in the same workflow, redundant switches to the current script (<code>noop</code>), or unsupported requests (explain the limitation instead of switching).</li>
+</ul>
+<p><strong>State Continuity &amp; Schema:</strong> handoff preserves previously confirmed fields, supplies no new business facts, and accepts only <code>target_script</code> (no arbitrary field updates).</p>
+<p><strong>Runtime Guardrails:</strong> rejection does not imply success and must not trigger blind retries. Barge-in cancellation and stale handoff fencing remain runtime responsibilities using verified <code>input_item_id</code> ownership, not prompt guarantees; local fencing does not prove backend cancellation.</p>
+<p><strong>Evolution Rule:</strong> do not add a separate LLM router for near-identical scripts. Future scripts must document purpose, entry conditions, required fields, and allowed skill allowlists, justified by real tool or policy isolation.</p>
+
 <h3>Code-confirmed S1B direct schemas (<code>s1_policy.py:13–29</code>)</h3>
 <div class="grid2">
 <div>
 <p class="small"><strong>Advertised tool definitions (normalized)</strong></p>
+<div class="callout warning"><strong>Tool schema format:</strong> this HTML shows normalized, nested Chat Completions tool definitions. The current direct-policy selector expects the flat Realtime tool shape returned by <code>direct_tools()</code>; this example is not a drop-in session configuration.</div>
 <pre><code>[
   {
     "type": "function",
@@ -164,7 +197,7 @@
 <caption>Immediate action plan to overcome waiting &amp; unblock live S1B</caption>
 <thead><tr><th>Action</th><th>Owner / layer</th><th>Latency &amp; reliability impact</th></tr></thead>
 <tbody>
-<tr><td><strong>1. Approve bounded v3 native-correlation fix</strong></td><td>Runtime (Tag <code>duplex.py</code>)</td><td>Bind and emit active <code>input_item_id</code> in Tag’s tool-call event so Live’s ownership guard passes without weakening stale-call protection. Unblocks live S1B immediately.</td></tr>
+<tr><td><strong>1. Approve bounded v3 native-correlation fix</strong></td><td>Runtime (Tag <code>duplex.py</code>)</td><td>Bind <code>input_item_id</code> from the triggering input to its originating request and preserve that binding in Tag’s tool-call event without weakening stale-call protection. Never substitute the input current at publication; live S1B remains gated on verified end-to-end ownership.</td></tr>
 <tr><td><strong>2. Run direct 1-hop lookup (no pre-switch, no ASR wait)</strong></td><td>Prompt + Gateway (<code>--s1b-direct-readonly</code>)</td><td>Eliminates the mandatory <code>Script_1→Script_4</code> round-trip and ASR transcript gating, cutting a full model+bridge turn before the first useful answer.</td></tr>
 <tr><td><strong>3. Minimize or scope-exempt the preface tax</strong></td><td>Prompt now → Tag <code>tools.py</code> later</td><td>Keep current preface ultra-short (&le;4 Chinese chars, e.g. “好的查下”) so tool emission starts immediately; in a follow-up scoped change, exempt fast internal <code>switch_script</code> from <code>SYS_TOOL</code>’s mandatory preface.</td></tr>
 <tr><td><strong>4. Tighten interactive timeouts &amp; forbid retries</strong></td><td>Runtime + Prompt</td><td>30s default deadline is too long for live voice UX once real backends replace fixtures; pair a shorter voice-appropriate timeout with zero automatic retries in the prompt.</td></tr>
@@ -202,13 +235,14 @@
 </blockquote>
 
 <h3>S1B target module — locked to <code>s1b_direct_readonly_v1</code></h3>
+<div class="callout"><strong>Core Routing Rule:</strong> Route by capability first, workflow second. If the current intent can be satisfied by an advertised skill without changing workflow, call that skill directly. Switch scripts only when the conversation workflow itself needs to change. Neither a script switch nor a tool-call proposal proves that a business operation succeeded.</div>
 <blockquote lang="zh-CN">
 <ol>
 <li>仅使用本会话开放的工具与精确参数：查询车辆固定调用 <code>mario_skill(skill="vehicle_query", params={"vehicle_id": "DEMO_CAR"})</code>；按需切换上下文仅允许 <code>switch_script(target_script="Script_1" | "Script_4")</code>。严禁添加未声明字段、猜测其他车型/技能名或自造参数。</li>
 <li>客户询问 <code>DEMO_CAR</code> 的可售性或座位数时，在任一脚本下都直接调用 <code>mario_skill</code>，不要先调用 <code>switch_script</code>，也不要等待字幕或转写完成。仅在需要真实切换接待/查询上下文时按需调用 <code>switch_script</code>。</li>
 <li>收到 <code>status="skill"</code> 时，只播报 <code>result</code> 中已确认的事实（<code>available</code>、<code>seats</code> 等），不扩展未返回的配置，不把虚构测试数据说成真实库存。</li>
 <li>收到 <code>status="switched"</code> 或 <code>status="noop"</code> 时，立即以 <code>context.script.logic</code>、<code>context.current_script</code> 与 <code>context.fields</code> 为最新权威上下文自然推进对话；不念出工具名、脚本名或内部字段，也不重复追问 <code>context.fields</code> 中已记录的信息。</li>
-<li>收到 <code>status="rejected"</code>（无 <code>context</code>/<code>recovery</code>）或 <code>NOT EXECUTED</code> 纠偏提示时，严禁自动重试或换名猜测；若缺少必要信息，向客户提一个最关键的澄清问题，否则自然礼貌地说明当前不支持。</li>
+<li><span lang="en">On rejection, do not claim success or automatically retry. A compact admission rejection may omit context; retain previously validated context. A rejection carrying validated context does not make the operation successful.</span> 收到 <code>NOT EXECUTED</code> 纠偏提示时，同样严禁自动重试或换名猜测；若缺少必要信息，向客户提一个最关键的澄清问题，否则自然礼貌地说明当前不支持。</li>
 <li>工具结果返回前不宣称已切换或已完成，不反复念等待客套话；若用户在结果返回前已改口，丢弃与最新意图或最新 <code>context.revision</code> 冲突的旧结果。</li>
 </ol>
 </blockquote>
@@ -222,6 +256,16 @@
 <div class="card"><h3>C1 · Compact policy</h3><p>Schema-locked replacement showroom layer + route module, same tools and common layers. Preferred first candidate.</p></div>
 <div class="card"><h3>C2 · Few-shot ablation</h3><p>C1 plus at most four contrastive examples. Scaffold slot in P2 offline; activate in P5 only if C1 leaves concrete residual errors.</p></div>
 </div>
+
+<p><strong>Current-fixture scope:</strong> the synthetic fixture returns only <code>vehicle_id="DEMO_CAR"</code>, <code>available: true</code>, and <code>seats: 4</code> as vehicle facts, with synthetic provenance metadata. Label scenarios and report counts separately in the three buckets below; do not combine them into a single success rate.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Evaluation scenario buckets"><table>
+<caption>Scenario applicability buckets</caption>
+<thead><tr><th>Bucket</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Supported current-fixture behavior</td><td>Direct demo-vehicle lookup, returned availability/seats, validated context and script transitions, and runtime guard/result-lifecycle checks</td></tr>
+<tr><td>Unsupported-request handling</td><td>Requests for price, booking, payment, real inventory, or facts absent from this fixture; verify limitations without invented tools, vehicle substitution, or unsupported claims</td></tr>
+<tr><td>Separate evidence fixture / future contract</td><td>Positive evidence tests for trim/component matching, optional vs. standard equipment, explicit absence, and richer partial facts; require separately specified evidence, not extrapolation from the current fixture</td></tr>
+</tbody></table></div>
 
 <h3>S1B core evaluation scenarios (reconciled to actual wire contracts)</h3>
 <div class="table-scroll" tabindex="0" role="region" aria-label="S1B core evaluation contract mapping"><table>
@@ -237,7 +281,7 @@
 </tbody></table></div>
 
 <p style="margin-top:14px"><strong>Remaining 12 of 18 additional cases:</strong> known-vehicle follow-up (#1), ambiguous correction (#2), explicit new vehicle (#3), optional vs. standard (#4), absent vs. unknown (#5), partial evidence (#6), failed/no-result (#7), tool-text injection (#9), fictional/read-only boundary override (#10), colloquial negation (#11), compound request (#12), and nonrecursive S1A delegation (#13).</p>
-<p><strong>Proposed later release gate:</strong> zero observed critical unsupported facts, false success, permission bypass, or stale-fact delivery; &ge;90% correct applicable decisions; no regression in missed/spurious delegation vs. matched control; blinded human audio review. Fix denominators first and report raw counts and every failure.</p>
+<p><strong>Proposed later release gate:</strong> zero observed critical unsupported facts, false success, permission bypass, or stale-fact delivery; &ge;90% correct applicable decisions, reported separately by bucket (no combined success rate); no regression in missed/spurious delegation vs. matched control; blinded human audio review. Fix denominators first and report raw counts and every failure.</p>
 <div class="callout"><strong>Latency measurement rule:</strong> do not equate shorter prompts with faster voice response. Separate first acknowledgement from first useful/final answer. Live latency comparison requires agreed speech-end annotations, latency budget, and repository clock-domain/millisecond/integer-sample rules.</div>
 </section>
 

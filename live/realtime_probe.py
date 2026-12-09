@@ -423,6 +423,126 @@ def session_update(variant='P1', *, case_id=None):
                   'output': {'format': {'type': 'audio/pcm', 'rate': 24000}}}}}
 
 
+def validate_candidate_pack(data):
+    """Validate the closed offline pack before composing or creating output."""
+    expected = {'C0': {'status': 'CONTROL'}, 'C1': {'status': 'PREVIEW_ONLY'},
+                'C2': {'status': 'INACTIVE', 'examples': []}}
+    if (type(data) is not dict or set(data) != {
+            'schema', 'fictional', 'candidates', 'common_instructions', 'route_instructions'}
+            or data['schema'] != 'sophon-showroom-prompt-upgrade-v1'
+            or data['fictional'] is not True or data['candidates'] != expected
+            or type(data['route_instructions']) is not dict
+            or set(data['route_instructions']) != {'fixture', 's1b-direct'}):
+        raise ProbeError('Invalid closed showroom candidate pack; C2 must remain INACTIVE without examples.')
+    for value in (data['common_instructions'], *data['route_instructions'].values()):
+        try:
+            valid = (type(value) is str and bool(value.strip())
+                     and len(value.encode('utf-8')) <= 16384
+                     and not any(ord(c) < 32 and ord(c) not in (9, 10, 13) or ord(c) == 127 for c in value))
+        except UnicodeError:
+            valid = False
+        if not valid:
+            raise ProbeError('Candidate instructions must be nonempty bounded UTF-8 text.')
+    return data
+
+
+def candidate_pack(path=None):
+    """Read only the opt-in pack; a path is accepted for offline parser checks."""
+    if path is None:
+        path = Path(__file__).with_name('fixtures') / 'showroom_prompt_upgrade_v1.json'
+    return validate_candidate_pack(replay.parse_json(replay.read_bounded(path, 65536)))
+
+
+def _direct_preview_sources():
+    # The actual stdlib-only policy/constructor, not a copied schema or a live
+    # gateway import. Construction allocates in-memory state only; never execute.
+    name = '_sophon_probe_direct_preview'
+    root = Path(__file__).with_name('sophon_live')
+    for leaf in ('__init__.py', 's1_core.py', 's1_policy.py', 's1_routes.py'):
+        replay.checked_path(root / leaf)
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, root / '__init__.py',
+                                                     submodule_search_locations=[str(root)])
+        package = importlib.util.module_from_spec(spec)
+        sys.modules[name] = package
+        spec.loader.exec_module(package)
+    routes = importlib.import_module(name + '.s1_routes')
+    core = importlib.import_module(name + '.s1_core')
+    return routes, core
+
+
+def candidate_preview(candidate, *, route='fixture', case_id=None, preview_session_id=None):
+    """Compose an offline manifest; no socket, operation, budget or output write.
+
+    Fixture C0 is byte-equivalent to case-appropriate P1/P2. Direct C0 uses
+    the source S1B direct policy plus the same explicit Chinese baseline as C1.
+    Direct snapshot identity is supplied by the caller, never runtime-bound.
+    """
+    if type(candidate) is not str or candidate not in ('C0', 'C1', 'C2'):
+        raise ProbeError('Unknown offline candidate.')
+    if candidate == 'C2':
+        raise ProbeError('C2 is INACTIVE; examples and activation are not authorized.')
+    if type(route) is not str or route not in ('fixture', 's1b-direct'):
+        raise ProbeError('Unknown offline candidate route.')
+    if route == 'fixture' and preview_session_id is not None:
+        raise ProbeError('Fixture preview has no session snapshot identity.')
+    if route == 's1b-direct' and (case_id is not None or type(preview_session_id) is not str
+            or re.fullmatch(r'[A-Za-z0-9_-]{1,128}', preview_session_id) is None):
+        raise ProbeError('S1B direct preview requires an explicit --preview-session-id and no historical --case-id.')
+    pack, candidate_data = fixture_pack(), candidate_pack()
+    base = pack['prompt_baseline']['instructions']
+    scene = ''
+    control_source = 'P1'
+    source_hashes = {}
+    if route == 'fixture':
+        if case_id is not None and (type(case_id) is not str
+                or not any(c['id'] == case_id for c in pack['cases'])):
+            raise ProbeError('Unknown fixture case identity.')
+        case = next((c for c in pack['cases'] if c['id'] == case_id), None)
+        if case is None or case['scene'] == 'fixture-scene-1':
+            scene, control_source = pack['scene_instructions'], 'P2'
+        update = session_update(control_source, case_id=case_id)
+        showroom = pack['showroom_instructions']
+    else:
+        routes, core = _direct_preview_sources()
+        source = routes.RouteSession('s1_b', preview_session_id, s1b_direct_readonly=True)
+        snapshot = core.ScriptCore(preview_session_id, direct_readonly=True).model_context()
+        scene = ('Initial context snapshot (not current after tool results):\n'
+                 + json.dumps(snapshot, ensure_ascii=False, sort_keys=True))
+        if not source.instructions.endswith(scene):
+            raise ProbeError('Source direct policy snapshot changed; review the offline control.')
+        showroom = source.instructions[:-len(scene)].rstrip('\n')
+        update = session_update('P1')
+        update['session']['tools'] = source.tools  # exact flat direct_tools(), descriptions included
+        update['session']['instructions'] = base + '\n' + source.instructions
+        control_source = 'EXPLICIT_ZH_PLUS_SOURCE_S1B_DIRECT_POLICY'
+        for leaf in ('s1_policy.py', 's1_routes.py', 's1_core.py'):
+            source_hashes[leaf.replace('.py', '') + '_source_sha256'] = hashlib.sha256(
+                replay.read_bounded(Path(__file__).with_name('sophon_live') / leaf, 262144)).hexdigest()
+    if candidate == 'C1':
+        showroom = candidate_data['common_instructions'] + '\n' + candidate_data['route_instructions'][route]
+        update['session']['instructions'] = base + '\n' + showroom + ('\n' + scene if scene else '')
+    instructions = update['session']['instructions']
+
+    def canonical(value):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                          separators=(',', ':'), allow_nan=False)
+
+    hashes = dict(common_native_default_sha256=digest(base), tools_sha256=digest(canonical(update['session']['tools'])),
+                  scene_sha256=digest(scene), showroom_sha256=digest(showroom), instructions_sha256=digest(instructions),
+                  candidate_pack_sha256=digest(canonical(candidate_data)),
+                  native_tool_rule_source_sha256=hashlib.sha256(replay.read_bounded(
+                      Path(__file__).resolve().parents[1] / 'tag/plugin/sophon_realtime/tools.py', 262144)).hexdigest(),
+                  **source_hashes)
+    return dict(schema=SCHEMA, status='dry-run', mode='candidate-preview', candidate=candidate, route=route,
+                control_source=control_source, case_id=case_id, update=update, network_sessions=0,
+                preview_identity_binding='OPERATOR_SUPPLIED_SNAPSHOT_ONLY' if route == 's1b-direct' else 'UNBOUND',
+                layer_hashes=hashes, hash_scope='LOCAL_SOURCE_ONLY_NOT_SERVER_EFFECTIVE',
+                runtime_effective_instructions='UNVERIFIED', instruction_chars=len(instructions),
+                instruction_utf8_bytes=len(instructions.encode('utf-8')), token_count=None,
+                token_count_status='NOT_MEASURED_NO_TOKENIZER_USED', comparison_scope='SAME_ROUTE_ONLY')
+
+
 def asr_session_update():
     # Same source gateway transcription contract, no fixture/business function.
     # Empty effective tools do NOT establish server-internal BackOffice OFF.
@@ -495,6 +615,8 @@ def _artifact_bytes(root):
 async def run_probe(url, out, *, connector=None, insecure_test_tls=False, nonsensitive_test=False,
                     audio=None, variant='P1', server_receipt=None, tail_s=8, asr_only=False, case_id=None,
                     black_box_fixture=False, proof_out=None):
+    if type(variant) is not str or variant not in ('P0', 'P1', 'P2'):
+        raise ProbeError('Candidate variants are offline-only; run_probe accepts only P0/P1/P2.')
     options = connection_options(url, insecure_test_tls=insecure_test_tls, nonsensitive_test=nonsensitive_test)
     if type(tail_s) not in (int, float) or not 0 <= tail_s <= 15:
         raise ProbeError('Tail must be finite,0..15s.')
@@ -725,12 +847,26 @@ def main(argv=None):
     parser.add_argument('--proof-out', help='Optional proof directory; --out still owns the SAME durable session budget.')
     parser.add_argument('--server-receipt', help='External verified server/build/stock-planner evidence binding.')
     parser.add_argument('--variant', choices=('P0', 'P1', 'P2'))
+    parser.add_argument('--candidate', choices=('C0', 'C1', 'C2'), help='Opt-in offline policy preview only; C2 stays INACTIVE.')
+    parser.add_argument('--candidate-route', choices=('fixture', 's1b-direct'), help='Candidate schema route; default fixture. Never a live routing switch.')
+    parser.add_argument('--preview-session-id', help='Operator-supplied S1B snapshot label only; not runtime-bound.')
     parser.add_argument('--case-id', help='Fixture label; P2 scene only when confirmed for this case. Playback context is not synthesized.')
-    parser.add_argument('--tail', type=float, default=8)
+    parser.add_argument('--tail', type=float, default=None, help='Tail seconds, default 8; not valid with --candidate.')
     parser.add_argument('--insecure-test-tls', action='store_true')
     parser.add_argument('--nonsensitive-test', action='store_true')
     args = parser.parse_args(argv)
     try:
+        preview = None
+        if args.candidate is not None:
+            if (args.connect or args.asr_only or args.black_box_fixture
+                    or args.insecure_test_tls or args.nonsensitive_test
+                    or any(value is not None for value in (args.url, args.wav, args.proof_out,
+                           args.server_receipt, args.variant, args.tail))):
+                raise ProbeError('Candidates are offline preview only; network/audio/execution options are not allowed.')
+            preview = candidate_preview(args.candidate, route=args.candidate_route or 'fixture',
+                                        case_id=args.case_id, preview_session_id=args.preview_session_id)
+        elif args.candidate_route is not None or args.preview_session_id is not None:
+            raise ProbeError('Candidate route/snapshot options require explicit --candidate.')
         if args.asr_only and (not args.wav or args.server_receipt or args.variant is not None or args.case_id is not None):
             raise ProbeError('ASR-only requires --wav, without --server-receipt or --variant.')
         if args.black_box_fixture and (args.asr_only or args.server_receipt or not args.wav or args.case_id != DIAGNOSTIC_CASE_ID):
@@ -746,13 +882,13 @@ def main(argv=None):
             if _artifact_bytes(root) > MAX_ARTIFACTS - MAX_METADATA:
                 raise ProbeError('Insufficient remaining artifact budget.')
             run = replay.new_run(root / 'offline')
-            _write_manifest(run, dict(schema=SCHEMA, status='dry-run', input=audio.info if audio else None,
+            _write_manifest(run, preview if preview is not None else dict(schema=SCHEMA, status='dry-run', input=audio.info if audio else None,
                                       mode='black-box-fixture' if args.black_box_fixture else ('asr-only' if args.asr_only else 'fixture-preview'),
                                       update=asr_session_update() if args.asr_only else session_update(args.variant or 'P1', case_id=args.case_id), case_id=args.case_id, network_sessions=0))
         else:
             run = asyncio.run(run_probe(args.url, args.out, insecure_test_tls=args.insecure_test_tls,
                                          nonsensitive_test=args.nonsensitive_test, audio=audio,
-                                         variant=args.variant or 'P1', server_receipt=args.server_receipt, tail_s=args.tail, asr_only=args.asr_only, case_id=args.case_id,
+                                         variant=args.variant or 'P1', server_receipt=args.server_receipt, tail_s=8 if args.tail is None else args.tail, asr_only=args.asr_only, case_id=args.case_id,
                                          black_box_fixture=args.black_box_fixture, proof_out=args.proof_out))
         # Output paths contain no endpoint/credentials/transcripts.
         print(str(run))

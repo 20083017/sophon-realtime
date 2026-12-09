@@ -123,6 +123,40 @@ Distinguish source, environment, configuration on disk, and loaded runtime. Use 
 
 Use the smallest check matching acceptance. Python syntax checks must not import model modules or start services. Run focused offline tests before relevant integration checks; widen only for changed risk/acceptance. Record command, exit status and outcome. For planned validation retain one bounded authoritative log when useful for acceptance/failure diagnosis; report a short excerpt and its path rather than duplicating full output. Successful equivalent checks do not need repeating.
 
+## Live-test activation and protected-service restarts
+
+Every live test (ASR, model inference, browser smoke or latency measurement) MUST run against the newly activated target code, never a stale editable install (for example, Tag 1.5.0 when the target is 1.6.2). Running a live test before verifying the resident process's loaded package path and source identity is forbidden, unless explicitly authorized as a baseline comparison. Label baseline evidence separately; it cannot satisfy new-code acceptance.
+
+Keep two gates separate; authorization for one does not authorize the other:
+
+1. **Gate 1 — Activation-Only Gate:** Verify the target package, selected interpreter and build backend (expected version, resolved source path, revision/hashes and offline backend availability) → offline editable repoint using that interpreter's `pip install --no-index --no-deps --no-build-isolation -e <verified-path>` → single owner-approved native restart using the whitelist below → fresh-process source identity check. No ASR load, inference, browser smoke or latency test is allowed in this gate. Missing offline prerequisites or a failed restart/identity check stops activation; do not fetch dependencies, substitute a launcher or retry a restart without applicable authorization.
+2. **Gate 2 — Live Test Gate:** Permitted only after Gate 1 passes and fresh-process source identity is confirmed, and only within separately applicable live-test authorization and remaining budgets. Before each live test, confirm the resident process still matches that receipt; a source, environment or process change invalidates it and requires renewed activation verification.
+
+The Gate 1 receipt must bind the fresh resident PID/process start identity to its selected interpreter, actually loaded package path/version and target source revision/hashes. On-disk metadata, an editable-install receipt, an import in an unrelated shell process, a health response or source upload alone is not proof of the resident process's loaded code. If identity cannot be established without inference, stop before Gate 2 and report it unverified.
+
+### Resident Tag 1.5.0 baseline and explicit dual-mode policy
+
+The observed resident S2S service is Tag 1.5.0. The current user preservation decision keeps it untouched: no restart, editable repoint or operation on native PID 317902 (ports 9100/9800), CUDA MPS, or existing gateways 8780/8781 without separate authorization. These identifiers are an observed snapshot, not durable identity or operational authority; revalidate before any later approved operation. Connection settings remain user-local.
+
+- `strict_v3` remains the unchanged default for Tag 1.6.2+: require the native `session.metadata.input_item_id` latch and matching receipt before associated audio. Never silently fall back on timeout, missing receipt, version uncertainty or unattributed output.
+- Live may expose explicit opt-in `legacy_tag_1_5` for sequential baseline diagnostics against the verified resident Tag 1.5.0. It may omit the v3 latch/receipt wait and infer unattributed tool ownership from the active sequential turn, but must not represent that inference as a native observation or proof of freshness. Ambiguous/overlapping ownership must fail closed rather than claim v3 cancellation or barge-in correctness.
+- Every legacy-mode emitted event, diagnostic record and corresponding CHECK must carry `gateway_inferred_1_5` and identify the run as a Tag 1.5.0 baseline diagnostic. Preserve explicit unknown/incomplete native provenance, clock origins and other observability requirements. Baseline evidence never satisfies native v3 barge-in/freshness, complete four-hop correlation or new-code activation acceptance.
+- This is the narrowly scoped baseline-comparison exception above, not an alternative new-code activation route. A separately approved bounded baseline run may retain the resident service and use an isolated test gateway after baseline identity checks; it does not require repointing/restarting that protected baseline. Applicable test budgets, consumer/resource authorization and privacy controls still apply. No source upload, model/ASR/browser run or session-budget renewal follows from adding this mode. The current implementation batch authorizes local rules/Live changes, read-only package compatibility comparison and offline verification only.
+
+### Protected service and clean restart whitelist
+
+Complete and verify this structured block in the existing private session/handoff before activation or service operations; placeholders or unknown ownership block the operation. Keep actual connection values, ports and PIDs outside repository rules. Record real owner approval there; this template is not authority and adds no separate approval lifecycle.
+
+| Boundary | Required value |
+| --- | --- |
+| Protected Service Owner | `<fill in owner / authority and actual approval reference>` |
+| Our Project Processes (Allowed Scope) | `<exact service/process names & ports; verify owning PIDs before effects>` |
+| Shared Infrastructure / Other Users' Processes (Strict Do-Not-Touch) | `<shared vLLM/ASR/other-user PIDs or services>` |
+| Approved Native Restart Command | `<exact clean restart command, approved by the owner>` |
+| Banned Shortcut | Never substitute `tag/start.sh` for activation restarts: it introduces probe, warmup and client side effects. |
+
+Operate only on the exact approved project processes; never stop/restart shared infrastructure or other users' processes, use broad process matching, or clear a port by killing an unverified listener. Inspect the approved command's effects before execution; if it touches protected processes or introduces Gate 2 work, stop and obtain a safe owner-approved command. These rules do not grant install/restart authority or override the selected profile's external-environment protections.
+
 ## Remote operation and source sync
 
 Read `sophon-server-session` for remote work and `sophon-source-sync` for transfer. Connection settings are user-local JSON outside the checkout. Use the configured SSH alias, verified destination identity, dedicated source root and Mario reference root. Never fall back to another host/project on failure. Keep host-key checking, noninteractive authentication, no forwarding/multiplexing, explicit target and bounded commands.

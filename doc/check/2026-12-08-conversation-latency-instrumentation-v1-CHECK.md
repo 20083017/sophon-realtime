@@ -1,11 +1,275 @@
 # S1B minimal orchestration / async ASR / latency evidence — v3 CHECK
 
 Plan: [canonical v3](../plan/2026-12-08-conversation-latency-instrumentation-v1.md).
-State: BLOCKED (category3 selected-Linux current-source check; local Step2 PASS).
-Phase: Step2 local implementation/verification complete;272PASS,10Python compile0. No active child; required Linux current-source verification/activation outstanding, no resource authority inferred.
+State: IN_PROGRESS (GPU3-DIAG-v2 environment-source amendment: user permits existing environment as read-only source; any updates only in exact new lq/workspace venv; original GPU3 startup/teardown boundaries retained).
+Phase: Inspect user-provided environment read-only; if Tag update needed, verify independent copy/relocation into exact new lq/workspace .venv and modify only copy. Then continue original approved preparation/8K/conditional16K/owned teardown if prerequisites clear. No resident mutation or network downloads. Primary owns records; one execution owner assignment follows.
 Owner: primary sophon-plan. V3 approval below governs; following v2 approval is historical. Actual v2 approval: user said "approve and please continue help me optimze the s1_b process" after v2 presentation. Offline P1-P4/resources approved; live remains HOLD.
 
-## Step2 final local handoff — implementation retained, Windows offline PASS
+## GPU3-DIAG-v2 - actual environment amendment / IN_PROGRESS
+
+Actual human instruction supplies /projectb/zm/workspace/sophon-realtime/tag/.venv to try, with any updates ONLY in /projectb/lq/workspace/sophon-realtime/tag/.venv, then use the latter. Primary records this as the authorized read-only-source/independent-copy route, not in-place resident modification. Target includes workspace; earlier proposed lq/sophon-realtime/tag/.venv is superseded. GPU3 allocation/startup-only8K->conditional16K/cleanup approval retained, no new session or download authority.
+
+One remote execution owner will inspect source/destination safely, verify independent relocation, update only the copied Tag package/paths, then continue unchanged approved phases if viable. No installed-file linking back, source writes or symlinked fake environment. Audit wrapper/RECORD/.pth targets before using cloned pip. New env interpreter/prefix/module origins and actual resident loaded-code receipts must identify the new target. Prior missing CUDA runtime distribution metadata is not itself a runtime failure and is not being hidden/renamed. If a safe route fails, preserve evidence and STOP; no repeated whole-cache scan or network fallback. Primary owns canonical records/handoff, no other plan scope changed.
+
+## GPU3-DIAG-v1 - mandatory offline guard STOP / BLOCKED(category3)
+
+Primary accepted the bounded operator handoff and inspected relevant authoritative private inventory output (tool-results/blx448egc.txt) plus tag/install.sh14-21. Actual user GPU3 allocation/execution approval remains recorded and valid. Planner classification is category3: the required independently constructible offline dependency resource was not verified; the submitted label alone did not set state. The guard requires proof before creation, so no install/launch may be used to test an unverified substitution.
+
+Three cache-guard SSH batches exit0, preceding strict alias identity checks exit0; LinuxCPython3.12.16 -I -B -S, metadata/archives only, no serving-framework imports. Inspected812uv distribution metadata records, uv wheels-v6/v8/sdists-v9/v11 and pip wheels/http-v2/http;1647ZIP-wheel candidates and870compressed-tar candidates; recursive depth8/filecap12000per-root/finite deadlines; no scan truncation reported. Named lq/projectb wheelhouses and common conda package-cache candidates absent. No override in inspected allowlisted cache environment fields. Source-format coverage bounded; no claim of whole-host absence/full integrity/transitive validation.
+
+Reported unresolved metadata dependency: cached `tensorrt-cu13-libs==10.13.3.9` requires `nvidia-cuda-runtime-cu13` (no version constraint); no matching cached artifact identified. `nvidia-cuda-runtime==13.0.96` IS cached but not the same distribution name. Repository installer deliberately uses --no-deps for TensorRT; missing metadata dependency is therefore NOT conclusive runtime failure or proof offline deployment impossible. Runtime/ABI validity of that alternative and full independent offline closure were not established. Primary retained this distinction, did not order a needless package download or waive acceptance. Candidate cache also contains vllm0.30/vllm-omni0.30/duplexjev0.3/torch2.13/TRT10.13.3.9/compressed-tensors0.17 and gateway/build dependencies; presence is not verified installation.
+
+Remote changed scope NONE. Final intended lq .venv remains absent. NO downloads, install/extraction/cache repair, source/asset transfers, config/helper/runtime-prep files, model copies/weight writes, reservations, signals or service actions. Owned runtime processes created0; no teardown required/performed. Native1.5/MPS/existing gateways not operated on; their continued health unverified, not asserted. Launch-immediate GPU/port checks not reached, so old availability is not renewed evidence. Phase1/2 startup peak, idle/free VRAM, cache capacity, health, loaded-source identity and8turn support all UNRUN. No successful model-load/activation/latency claim.
+
+Smallest next prerequisite: a verified complete compatible offline route (missing declared runtime artifact OR demonstrated compatible/dependency-complete TensorRT --no-deps route with cached runtime), including full selected-artifact integrity/closure. Not merely another approval, and no automatic network/environment change. Any new approach/resource must respect existing authorization; unchanged phases can resume only after guard clears. Primary final handoff, no active child.
+
+Local checks retained for this approved batch:66protected source files unchanged and101existing Live Python files byte-identical; approval/record whitespace check exit0. Final update changes only plan/CHECK/CURRENT; scoped git diff --check applies. No Python sources changed, so no compile/product tests applicable to this record-only stop delta. Other plans/dirty files preserved.
+
+## GPU3-DIAG-v1 - actual execution approval / IN_PROGRESS offline-source guard
+
+Actual human approval on2026-12-09: "Confirmed and approved to proceed with GPU3-DIAG-v1"; GPU3/PCI00000000:61:00.0 allocated, lq-only offline preparation/pinned asset transfers plus startup-only8K->conditional16K/native self-warmup approved. Guard: establish valid offline package/wheel source before creating .venv; if none, STOP prep and report missing artifacts, no network download or resident-env reuse/modification. Fresh ports/GPU check before launch and receipt-owned teardown explicitly required. This genuine approval resolves the prior ownership/launch authorization blocker; no new approval inferred from children or saved state.
+
+Execution order: offline cache/wheelhouse completeness guard FIRST; no venv/transfers/runtime preparation before viable route verified. One execution owner for remote lq files/operations, primary for records/handoff. If route exists, perform approved phases continuously with exact planned acceptance/limits. If missing, report confirmed category3 resource blocker, retain partial evidence and STOP without attempting launch. No interactive eight-turn/ASR/browser/model evaluation authorized. Earlier Phase0 and alternative-route entries below are retained history, not current authorization limits.
+
+## GPU3-DIAG-v1 - Phase0 discovery complete / BLOCKED category3
+
+Actual user request: isolated strict_v3 Tag1.6.2 plan onGPU3,8K ignition then conditional16K, no resident/MPS/weight modifications, lq-contained environments/artifacts, STOP if ownership/deployment approval pending. Primary records only this actual scope; no generated launch approval. Existing resident-stop/legacy plans below are historical alternatives, NOT an execution path for this scope. Resident maintenance-window confirmation is not required merely to read/check an isolated proposal; GPU3 owner/allocation and actual independent-deployment authority are required before effects.
+
+Primary owns plan/CHECK/CURRENT; read-only operator completed3/3SSH batches. No active child or implementation owner. No remote writes/model/service operations. Proposed exact config/commands and conditional phases are in the GPU3-DIAG-v1 section of the same plan; launch not authorized by this saved draft. Remote config materialization intentionally deferred while Phase0 remains read-only. No isolated environment/config/launcher/monitor is claimed created.
+
+Local content checks: windows-control registered CPython3.14, PyYAML6.0.3 safe_load of both in-memory8K/16K drafts passed; asserted one session,4internal sequences/stage,all logical0,TP1, unchanged0.62/0.08/0.08budgets and speech-stage contexts. Generation asserted16K differs ONLY in thinker8192->16384. Source SHA4023461bda7c7c7f61b7912649bf5749be27481ebf3ffab0b6d052e070b7b2b1; proposed UTF8/LF8K SHA99bd970168c4943c7af8ba28a2cd7a4fa1e9ca5562e10b758d1c8ac1efd847af;16K SHA7cb6bf8687b1d5911189e102c709bb300fea976747092b2d99061e87996a6023. These are draft identities, not remote files/runtime acceptance.
+
+Launch/health shell draft syntax: corrected explicit UTF8 + pipefail extraction of3bash blocks through bash -n exited0. Initial extraction failed local GBK decoding before reading commands; pipeline without pipefail masked that failure, so its result was not accepted. Corrected check reran successfully, no commands executed by syntax check. No Python source changed; compile/product/model tests not applicable to this planning delta.
+
+### GPU3-DIAG-v1 final Phase0 receipt / blocked handoff
+
+Operator actual3SSH resource/source batches exit0, strict alias identity matched, bound LinuxCPython3.12.16 -I -B -S and strict host-key controls retained. GPU3 index/PCI00000000:61:00.0 verified, total73415/free72872/used0MiB, no compute-app PID, Default mode. scontrol/squeue/qstat/bjobs unavailable and6selected scheduler indicators absent. Ownership UNKNOWN, not inferred from idle. Ports9101/9801/8782 clear in TCP/UDP IPv4/IPv6 snapshots; no bind/reservation. No startup memory/health result exists.
+
+Target lq interpreter/pyvenv.cfg absent; VAD config/silero_vad.onnx and plugin deploy/warmup.wav absent. Both templates present2812bytes; pyproject1.6.2 SHA375b13d9c134d1d59577060c23721e8bcc4da8c39a1c0b7cc73a7b6a69d34270. Checked paths resolved inside lq. Root mode bits checked, no write/ACL/quota probe. External pip26.3/setuptools80.10.2/duplexjev-vllm0.3.0/Tag1.5/vllm+omni0.30/torch2.13 metadata is not an independent environment/offline build execution. No wheel install inferred.
+
+Primary source asset pins exit0: VAD2327524bytes SHA1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3; warmup201004bytes SHAf07c0fa65862aafff653cb1d6c9df84496a28a370e7732ca1de8cf3939a21c18. No assets copied/decoded; no weights modified.
+
+BLOCKED/category3: actualGPU3 owner/allocation and deployment/resource approval unresolved; intended isolated environment/assets absent. Need approval of presentedGPU3-DIAG-v1 with actual allocation and lq-only offline/source preparation/startup self-warmup scope. Resident1.5/MPS/gateways remain protected. No resident maintenance window needed for this isolated proposal. Read-only portion complete; remote materialization and Phase1/2 unrun. Config/commands are conditional drafts, not readiness/generated approval.
+
+8K startup peak/steady idle/free headroom/health UNRUN;16K metrics/cache capacity/health UNRUN. No post-start PID/PGID/start/source receipts; no actual stop PID can be fabricated. Draft cleanup is receipt-guarded new-group-only TERM with finite lease; the explicit timeout command includes owned-child KILL after30s at lease expiry, not authority for shared signals. No signals executed. Retain logs/config/env/cache by default; no destructive cleanup.
+
+Local acceptance: in-memory YAML8K/16K parse/contracts passed; corrected UTF8+pipefail extraction/bash -n of3command blocks exit0; scoped3-record git diff --check exit0 (Git LF/CRLF advisories only). A final oversized record-update heredoc failed shell parsing before body execution (exit2); split invocations used, no partial writes from failed call. No changed Python/product compile/GPU tests. Only plan/CHECK/CURRENT changed this turn; runtime/rules/showroom/unrelated files preserved. Primary handoff, no active child.
+
+## One-GPU feasibility follow-up - assessment complete, deployment UNRUN
+
+Request: check single-GPU deployment feasibility. Primary retained read-only ownership; no implementation/deployment child. Read local package metadata, one-GPU template/config and pipeline/config/cache consumers; bounded remote selected-model metadata and safetensors-header checks through strict-identity SSH, bound LinuxCPython3.12.16 -I -B -S. Both SSH batches exited0; nvidia-smi query exit0. No file writes remotely, no torch/framework imports, no tensor materialization, model calls or source/config changes.
+
+Findings: one-GPU architecture exists, but template/doc targets80GB; physical cards73415MiB (~71.69GiB). Existing checkpoint quantization_config is compressed-tensors FP8 (per-channel weights/per-token dynamic activations; multimodal/lm_head BF16 exceptions). Checked17 indexed shard headers and all1807 indexed names;35923300576tensorbytes (~33.46GiB), of which31205621760FP8bytes and4717678816BF16bytes. thinker/config SHA b48dc9247bf75aa54ba2af1109ae9e2e5414db54ce0331dba8169ccd6f4405ba; index SHA b42808bf1a4663a3aecd2f3f46652476f28870a3b1632ff93833b4e19a712084. No checkpoint conversion/download assumed.
+
+Current resident deployfile: thinkerTP2/0.75budget/131072context, speechstages onlogical1. Shipped singleGPU: TP1/default, allstage devices0, thinker8192context, budgets0.62/0.08/0.08. At BF16 KV precision,64layers*8KVheads*128head_dim*K+V*2bytes gives256KiB/token:2GiB at8192 versus32GiB at131072 for one sequence. KV estimate excludes weights, scheduler/allocator, CUDA graphs, speech models and TensorRT workspaces. Source TensorRT workspace default16GiB is a peak-risk input, not demonstrated allocation. No load/memory/latency validation performed. Template fractions alone cannot prove fit.
+
+GPU snapshot2026-12-09T03:17:02.086402+00:00: GPU3free72872MiB and no reported allocated compute memory; GPU4/5 occupied by existing native per preceding placement audit. Free/idle does not grant GPU ownership. Optional isolated target onGPU3/separate ports could preserve resident service, but would require separate concrete scope/owner/config/resources approval; previous exact-PGID Gate1 authority does not automatically grant it. No MPS changes, port checks, environment construction, signals or launches. Existing missing payload/environment/identity conditions remain unresolved.
+
+Conclusion: one72GB GPU with existing FP8 checkpoint and bounded short context is technically credible, not runtime-proven; current128K/TP2 settings are NOT a drop-in one-GPU fit. No change to4B, quantization, KVprecision, context acceptance or concurrency silently made. State remains BLOCKED for execution; assessment completed only. Local changes this turn are canonical plan/CHECK/CURRENT entries; scoped git diff --check applies. No Python changed; tests/compile/GPU model sessions not run or claimed.
+
+## Latest path constraint / capacity follow-up - read-only, activation still BLOCKED
+
+Actual follow-up: user requests our remote task-owned work stay under /projectb/lq; subsequent "if we have enough spaces for restart" is conditional interest, not completed owner/window fields or approval for a new environment implementation. Gate1 cannot use the earlier outside-boundary scratch/venv mutation sequence unchanged. No such mutation has occurred. Existing legacy compatibility and other plan outcomes remain intact.
+
+Executed: Windows-control registered CPython3.14 with isolated stdlib driver; configured SSH identity matched before each connection. Two bounded SSH read-only batches via bound Linux CPython3.12.16 -I -B -S exited0. statvfs and /proc/meminfo reads, bounded du and nvidia-smi queries all exited0; candidate path existence checked only. No remote files/scripts/reports created, no product imports, installs, downloads, reservations, service operations or inference.
+
+Observed at2026-12-09T03:11:19.676283+00:00: available disk2744417308672bytes (~2.50TiB); current external serving venv12571049984bytes (~11.71GiB allocated); RAM available560943386624bytes (~522.42GiB). Physical GPU4free16416MiB and GPU5free5961MiB while native is still running. Native PID319038 onGPU4 allocated56438MiB; PIDs319039/322744/324027 onGPU5 allocated56660/7500/2720MiB. MPS249259 onGPU0 allocated52MiB. Existing native placement was observed rather than inferred from logical deploy indices. An in-place native replacement would first have to release its old allocations; parallel full model capacity and subsequent1.6.2 load success are NOT established. Shared free capacity is not exclusive ownership/permission.
+
+Disk space is not the demonstrated blocker. Outstanding prerequisites: actual responsible owner/confirmed window, an explicitly approved lq-contained environment/snapshot/relaunch approach, current source/build prerequisites and resident identity proof. No new runtime environment created; candidate directories absent. No model copy/download, external-env repoint, signal or restart. Local delta only this plan/CHECK/CURRENT; scoped whitespace check applies. Gate1/Gate2 remain unrun.
+
+## Latest Gate 1 authorization - BLOCKED/category3 before execution
+
+Actual human decision on2026-12-09 grants the specified temporary Tag1.6.2 activation-only sequence and retained rollback preparation, then STOP before Gate2. Corresponding latest plan section records objective/resources and safeguards. This supersedes earlier no-native-mutation scope only within its stated conditions; it does not authorize Gate2 or a legacy shim.
+
+Direct blocker: protected-service owner/restart approval and confirmed gateway maintenance window are still literal placeholders in the user's submitted whitelist. Canonical protected-service rule explicitly blocks placeholders/unknown ownership. No responsible human identity, downtime confirmation or bounded window has been inferred. Category3: required protected-service authority/resource boundary incomplete. Owner primary sophon-plan. Smallest next action: supply actual responsible owner/authority and confirmed maintenance window; unchanged Gate1 sequence can then be assessed/executed without inventing approval.
+
+Remote execution status: NOT STARTED. No SSH, process-environment snapshot, remote directory/file write, warmup transfer, editable repoint/install, process signal, restart/relaunch or model/ASR/browser action was performed for this request. MPS/native/gateways remain untouched by this turn. The mandatory snapshot has NOT been created. No child launched. No verification receipt or Gate2 readiness claimed.
+
+Private environment contents must never enter these records or chat. If subsequently executed, snapshot validation/privacy, exact source payload, freshly verified native-only membership, bounded stop/relaunch waits, protected process checks and retained rollback material are required. A new diagnostic interpreter's import resolution or listening port does not substitute for resident loaded-code identity. If unavailable, report identity unverified and keep Gate2 blocked.
+
+Local work this turn: updated only this CHECK, matching plan and CURRENT to reconcile real Gate1 authorization with the confirmed incomplete-whitelist blocker. Earlier legacy source findings, v3 CPU evidence, other plans, rule edits and unrelated dirty work preserved. Document-only validation: scoped git diff --check; no Python/runtime test is applicable to these record edits.
+
+## Legacy Tag 1.5 baseline extension v1 - BLOCKED/category5 (user-required STOP)
+
+Actual approval: user decision 2026-12-09 quoted in the additive plan section. Authorized local rules, prerequisite read-only source comparison, explicit opt-in Live mode and offline verification; NO source transfer, Tag edits, pip/repoint, restart/signal or live ASR/model/browser work. Marker `gateway_inferred_1_5`; baseline diagnostic readiness only, never native v3 sign-off.
+
+Phase1 complete: read-only operator returned independent S1B incompatibilities beyond metadata correlation. STOP before Live edits as explicitly required by user. Primary owns policy/records and handoff; no active child. Original v3 native activation remains HOLD; all other plans and existing dirty work preserved. Private pre-batch raw-byte snapshots/protected-file hashes retained. No child completion is approval.
+
+Material category5: foundational assumption that latch/receipt was the sole blocking difference is disproved. Source evidence: resident duplex.py618-619 publishes before speculative release/drop gate633-639, and proposal1042-1053 lacks native request/release state; result handler1055-1067 ignores call_id, uses latest history and does not deduplicate, versus target1783-1810; resident tools.py56-81 parsing also loses information. See additive plan disposition for detailed evidence. No safe preservation of current S1B tool/result semantics was established through Live-only latch bypass. Smallest next action: user selects a separately scoped diagnostic contract/approach. No runnable legacy live command can be marked ready.
+
+Completed local edits: only additive AGENTS/workflow policy and this plan/CHECK/CURRENT. Live Python/docs, Tag, showroom and unrelated work unchanged. Planned legacy implementation/tests are NOT RUN, not waived or passed.
+
+Windows-test3.12.16 local CPU checks selected. Current-source Linux regressions unrun (no transfer authorized). Final bounded live command is a proposal only, not model-attempt authority.
+
+Corrections: snapshot helper first failed Python parsing before execution (exit1); Path.as_posix version passed exit0. A subsequent oversized multi-edit heredoc failed shell parsing before body execution (exit2); split invocations used instead. Neither failed invocation changed repository state. Existing partial/dirty edits preserved and attributed to earlier work.
+
+### Extension checks actually executed / final handoff
+
+- Read-only compatibility audit: Windows-control CPython3.14.7 identity checks exit0; strict configured SSH identity matched; eight bounded source-only remote commands using selected Linux CPython3.12.16 with -I -B -S exited0. No imports of product/framework, runtime probes or writes. One local GBK output decode failed; repeated UTF-8 source read succeeded, failed output unused. Exact remote roots remain in private session/task evidence.
+- Relevant source SHA256 (resident1.5 -> target1.6.2): duplex.py `2606ea03a618fe6ebd503accfb1c02bcf3b27d5e45796e0b5b95e3acd28f1f06` -> `67dfa417f47e69eeba1855795df28f6aaee80e47a5ea91eaf8593f11b86690f8`; tools.py `978bd3e1aa135a8a32b0822c9bdac0e609ae019721b39bee767f9ce5232f954a` -> `74082442ed7847091fa8fa5367db033e1263f43052bca4331445bc715eee156f`. Transferred Live consumer hashes matched local sources. Source comparison is not resident sys.modules attestation.
+- Windows-test / Windows11 / bound CPython3.12.16 executable checked exit0; required imports NumPy2.5.5/aiohttp3.14.5/websockets17.4 verified exit0. An initial overbroad optional httpx import probe failed exit1; httpx is absent, not required by the executed ingress test, no install attempted.
+- Actual pre-edit strict baseline command: bound Windows-test executable `-B -m unittest discover -s live/tests -p test_s1_input_ingress.py`: **27PASS**, exit0. This is existing strict ingress evidence, NOT legacy compatibility acceptance or measured speech latency. One asyncio slow-task diagnostic was nonfatal.
+- `git diff --check -- AGENTS.md .claude/workflows/sophon-workflow.md` exit0. Final five-file scoped diff check also exit0; Git LF/CRLF advisory warnings only.
+- Private final-preservation checker exit0: **66 protected files unchanged**, **101 Live Python files byte-identical** to pre-batch snapshots, no Python additions/removals, README unchanged. All five policy/record edits are additive: removing only this batch's inserted sections restores exact pre-batch raw bytes, preserving earlier dirty work and other plans.
+- Changed Python count **0**; py_compile is not applicable to this stopped documentation-only delta. New legacy fake-peer tests, legacy-vs-strict differential tests and current-source Linux tests **NOT RUN**; Live implementation was intentionally never started. No legacy CLI flag or ready live command exists. Planned acceptance incomplete; extension remains BLOCKED/category5, not DONE.
+- No Tag/source uploads, installs/editable repoints, service/process actions, live model/ASR/browser sessions, prompt default switches, commits or pushes. Protected resident native/MPS/gateways untouched. Primary handoff only; no active child. Next action requires a user decision on the demonstrated additional compatibility semantics, not routine retry of this rejected latch-only approach.
+
+## Final Linux CPU/source gate — PASS, 2026-12-09
+
+The authorized source-transfer/CPU-verification/read-only-audit batch is COMPLETE. Primary accepted actual operator receipts and independently reconciled source pins, result bundle and script transport hashes. No active child remains. **The v3 offline CPU/source gate is cleared; the activation gate is NOT operationally cleared or authorized.** This is not a measured latency/full-duplex/model qualification.
+
+### Transfer and current-source identity
+
+Existing mandatory-exclusion source-sync helper; narrow **51-file** CPU dependency union, **15 uploaded = 8 additions +7 reconciled replacements**, 36 unchanged, zero unresolved conflicts. Preview explicitly selected all seven reviewed replacements; no force/fallback/whole-tree mirror. Always excluded root `.claude/`, `.worktree-policy.yaml`, `AGENTS.md`, `CLAUDE.md`, `doc/`, `book/` plus existing private/environment/generated/model exclusions. Showroom plan/fixtures/probe/tests/README were not selected. Three required checked-in synthetic WAVs already matched, so **zero WAV bytes uploaded**. `s1_browser_smoke.py` was a required source dependency, not launched as a diagnostic.
+
+Approved manifest SHA-256: `5743f381dd386347df3ae6d750a3b133c57d1f58921b32c5d0c7c62d5065ac04`. All51 selected remote identities verified before tests, after tests and after audits. Parent independently matched every51 manifest entry to current local raw file bytes; no stale remote-source substitution. The CPU union is NOT a complete activation-package manifest.
+
+### Environment, commands and actual outcomes
+
+**linux-test / Linux / exact bound CPython3.12.16**; executable/version/prefix checked separately from required imports. NumPy2.3.5 differs from shared2.5.5, unchanged/disclosed; aiohttp3.14.5, websockets17.4, httpx0.29.0 observed. Windows control driver: registered `py -3.14`, CPython3.14.7. No installation or dependency repair.
+
+Actual transfer commands (machine paths omitted, expanded argv retained privately):
+
+```text
+py -3.14 -I <private-operator>/operator.py preview
+  --replace live/cases/s1b-tool-flow-v1/manifest.json
+  --replace live/s1_browser_scenario.py
+  --replace live/s1_browser_smoke.py
+  --replace live/sophon_live/adapters.py
+  --replace live/sophon_live/realtime.py
+  --replace live/tests/test_realtime_vad_segmentation.py
+  --replace tag/plugin/sophon_realtime/duplex.py
+py -3.14 -I <private-operator>/operator.py upload
+py -3.14 -I <private-operator>/operator.py verify
+```
+
+Each exited **0**. `operator.py` calls the existing source-sync preview/upload/verify APIs, not an alternate copier. Strict expected SSH identity/host keys, no forwarding/multiplexing, bounded commands. Linux commands execute with bound interpreter, source cwd and contained task environment via SSH stdin. Symbolic rendering of actual CPU invocation: `cd <remote_source_root> && env <contained task variables> <linux-test-python> -B -`, stdin=`cpu.py`. Exact argv/environment and transported UTF-8/LF script SHA are in `remote-operator/cpu.command.json`; script SHA `f0d1d47a5f2ccb0b192bb8c332c183054773d8efe040031c14450c0315ab709c`. This was an executed driver, not an unrun suggested `-m unittest` command.
+
+Exact executed selection excerpt (native discovery first, no manual sys.path edit):
+
+```python
+patterns = ['test_s1b_native_correlation.py', 'test_s1b_native_roundtrip.py',
+            'test_s1_input_ingress.py', 'test_s1b_direct_readonly.py',
+            'test_s1_browser_annotations.py', 'test_realtime_vad_segmentation.py']
+loader = unittest.TestLoader()
+suite = unittest.TestSuite()
+for pattern in patterns:
+    suite.addTests(loader.discover('live/tests', pattern=pattern))
+result = unittest.TextTestRunner(stream=log, verbosity=2).run(suite)
+```
+
+| CPU module | PASS |
+| --- | ---: |
+| Native correlation | 29 |
+| Native producer roundtrip | 2 |
+| Input ingress | 27 |
+| Direct-readonly guards | 27 |
+| Browser annotations | 18 |
+| Adjacent pinned VAD segmentation | 4 |
+| **Total** | **107** |
+
+**107 tests, zero failures/errors/skips, exit0.** The first five requested modules account for103; four adjacent segmentation regressions verify the approved manifest-pin consumer. All10 v3 changed Python files compiled by the actual `py_compile.compile(source, cfile=<task>/pycache/<relative-file>.pyc, doraise=True)` loop, exit0. Source pins checked before and after. Interpreter, imports, compile, tests, audits A/B, final source verification and successful final collection each exit0; initial corrected driver/collector failures remain attributed below.
+
+Compiled files:
+- `live/sophon_live/adapters.py`
+- `live/sophon_live/realtime.py`
+- `tag/plugin/sophon_realtime/duplex.py`
+- `live/s1_browser_scenario.py`
+- `live/s1_browser_direct.py`
+- `live/tests/test_s1_input_ingress.py`
+- `live/tests/test_s1b_native_correlation.py`
+- `live/tests/test_s1b_native_roundtrip.py`
+- `live/tests/test_s1_browser_annotations.py`
+- `live/tests/test_realtime_vad_segmentation.py`
+
+Exact uploaded files (all other union entries unchanged):
+- `live/cases/s1b-tool-flow-v1/manifest.json` — reviewed replacement
+- `live/s1_browser_direct.py` — addition
+- `live/s1_browser_latency.py` — addition
+- `live/s1_browser_scenario.py` — reviewed replacement
+- `live/s1_browser_smoke.py` — reviewed replacement
+- `live/sophon_live/adapters.py` — reviewed replacement
+- `live/sophon_live/realtime.py` — reviewed replacement
+- `live/tests/test_diagnostic_viewer.py` — addition
+- `live/tests/test_realtime_vad_segmentation.py` — reviewed replacement
+- `live/tests/test_s1_browser_annotations.py` — addition
+- `live/tests/test_s1_browser_latency.py` — addition
+- `live/tests/test_s1_input_ingress.py` — addition
+- `live/tests/test_s1b_native_correlation.py` — addition
+- `live/tests/test_s1b_native_roundtrip.py` — addition
+- `tag/plugin/sophon_realtime/duplex.py` — reviewed replacement
+
+### Audit A — installed Tag and activation boundary
+
+**ENV-CONFIRMED:** installed editable **sophon-realtime-tag1.5.0** maps to a different project root than the transferred **1.6.2** package. Distribution direct_url.json, editable finder and launcher agree. The transferred tree is NOT the installed import path. Exact machine paths/executable mapping remain privately in `remote-operator/audit-a.json` and `audit-a-activation-procedure.json`, not repository configuration. Resident in-memory implementation is UNVERIFIED; upload did not activate it.
+
+Candidate next activation procedure, NOT executed:
+
+1. Separately authorize mutation of the external serving editable binding and one controlled protected native restart. Establish the actual service owner and exact approved restart command first; neither was established by this audit.
+2. Verify a COMPLETE target Tag package/deployment manifest, local build backend and rollback identity. The51-file CPU union alone is not full activation payload acceptance. pip26.3/setuptools80.10.2 observed; wheel distribution absent, which alone does not prove a required repair. No install/build/activation attempted.
+3. Only under that approval, candidate offline editable-repoint command:
+
+```text
+<installed-native-python> -m pip install --no-index --no-deps --no-build-isolation -e <verified-transferred-tag-plugin>
+```
+
+Exact expanded argv is privately saved, not executed. Repointing changes editable metadata/disk, NOT resident imports; then the established owner must execute its separately approved controlled restart and fresh-process source identity verification. No honest exact service restart line is available yet; do not guess one. Replacing exact installed sources is an alternative requiring full reconciliation/restart/approval too; copying duplex.py would not turn metadata1.5.0 into1.6.2 evidence.
+
+**Do not use tag/start.sh as an activation-only shortcut:** it can stop an old PID, start MPS/server, poll/warm up and invoke client_example.py, exceeding this CPU/audit grant. Native/ASR/model/browser testing remains separately gated after activation. No environment or service mutation occurred here.
+
+### Audit B — actual tokenizer and native renderer branch
+
+**CHECK-CONFIRMED** on real local **Qwen2Tokenizer**, not just standalone Jinja. Configured model mapping was traced through stage-0 thinker tokenizer into native session/plugin configuration. Local-only built-in tokenizer (`local_files_only=True`, `trust_remote_code=False`, HF/Transformers offline), no weights/model/ASR/inference/network. `thinker/tokenizer_config.json` contains a single-string implicit-default chat_template matching thinker/chat_template.jinja; no named default/tool_use selection.
+
+Template SHA-256 `3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4`. Actual `apply_chat_template(messages, tools=normalized_tools, ...)` succeeded and emitted literal `<tools>` **AND both actual switch_script/mario_skill signatures and contract parameters**. No-tools control emitted neither tags nor signatures. Actual render SHA `e3227160acef5613317bc6bf5d1bd1ce544f649c96d568a4338cabb7dad2a533`.
+
+AST-extracted installed `_render` (750–759) and transferred `_render` (1070–1079) each made **one tools-aware apply call, zero flatten calls**, matching rendered bytes. Fallback triggers on an exception OR successful output missing literal `<tools>`; **neither happened for the audited fixture**. This is not a claim that every possible history avoids fallback, that flatten causes observed slowness, or that the resident tokenizer/model/live effective prompt matches this disk audit.
+
+### Concurrency audit disposition
+
+Local source findings remain unchanged: bare RouteSession returns busy while active; direct application has one queued worker, cancels/fences old input and waits for cancellation cleanup, not parallel skills. A non-cooperative runner can prolong cleanup/next-tool admission. switch_script checks closed/generation/deadline, NOT live application input_item_id at mutation. No-await switch does not establish application-owner equivalence. No stale-switch interleaving/latency was executed or proved by that audit; no fix authorized or made. Linux direct-readonly checks add current-source evidence for existing cancellation/old-output witnesses, not universal scheduling guarantees.
+
+### Containment, corrections and parent acceptance
+
+All new remote logs/tmp/home/library caches/compiled outputs remained under the bound task-owned artifact directory; external venv untouched. Installed editable/config/template/source/launcher audit-target hashes unchanged. Final tmp/localappdata/source-sync staging empty. Only an exact empty task-owned TorchInductor scratch directory needed extra cleanup; no unrelated process killed/service signaled/data deleted. Test async/executor cleanup completed. Evidence retained.
+
+Private import/GBK/quoting errors and collector scratch assertions were corrected without product/test/gate edits. Retained final_collect_v2/v3 receipts have exit1 for scratch detection; successful **final_collect.command.json exit0** independently agrees with its transported script SHA and all16 bundled JSON/log objects. Parent initially compared Windows CRLF script bytes with the stdin-transport hash (exit1); corrected checker verifies actual decoded UTF-8/LF stream, exit0. Raw repository source hashes were NOT normalized/weakened. Nonfatal Transformers rope warning/asyncio slow-task notice are not failures or latency measurements. Oversized local handoff staging commands also failed shell parsing before execution; split commands succeeded, no partial product writes.
+
+Parent verified all51 current local manifest pins, exclusions/showroom nonselection,107PASS/compile10, successful receipts/script/bundle and containment. Final parent check exit0: all68 protected local source/showroom/WAV hashes and all51 current-source union pins unchanged, non-v3 CURRENT sections byte-identical, canonical paths/references/command excerpt valid, scoped three-record git diff --check exit0 (nonfatal newline warnings only). Evidence: final-parent-checks.json / final-canonical-diff.log. Private leaf `v3-linux-verification-20261209-tf380cxp`: operator `remote-operator/redacted-report.json`, manifest-approved.json, cpu-tests.log/results, command receipts, audit-a.json, audit-a-activation-procedure.json, audit-b-render.json, final_collect.command.json/stdout, containment-cleanup.json. Parent `parent-linux-handoff-validation.json`, parent-source-check.json, local-concurrency-audit.json. Exact expanded machine/SSH/activation values remain private.
+
+### Next gate — CPU/source PASS; activation HOLD(category3)
+
+Previous Linux current-source resource blocker RESOLVED; authorized verification/audit batch COMPLETE. Overall native activation held: separate editable/install/restart authority, complete activation-package/build verification and established protected-service owner/control command missing. Generated state/upload/CPU success is not authority. No model/ASR/session/service/browser-smoke operation, local product/showroom/prompt/schema/default edit or Git lifecycle. Targets800.000/1800.000 ms remain provisional and UNMEASURED.
+
+Proposed exact NEXT approval line (NOT current approval or an executed command):
+
+> Approve a bounded v3 activation-only gate: verify/sync the complete Tag 1.6.2 package with mandatory exclusions, confirm the serving build backend and protected-service owner/restart command, then repoint the editable package offline and perform one owner-approved native restart/reload. Verify fresh-process source identity. No ASR load, inference/test session, browser smoke, prompt/default change or unrelated service operation.
+
+Exact editable candidate recorded above/private; an exact runnable restart command cannot honestly be supplied until owner/control binding exists. Preserve concurrency/mutation caveat; stronger application-owner guarding is a separate product correction. Later live diagnostic needs fresh bounded window/session authority/reserved capacity; no renewal of expired allowances or reconfirmation of approved targets/annotations/transport. Stop here.
+
+## Linux CPU verification and read-only audits — actual approval 2026-12-09
+
+Actual user decision: “Authorize bounded source transfer (with mandatory exclusions) to the configured linux-test environment (CPython 3.12.16) to run current-source CPU regression verification” for this v3 correlation/annotation delta. Also authorized read-only installed Tag reconciliation, configured tokenizer/chat-template versus flatten audit, and RouteSession barge-in/context-mutation concurrency audit. This supersedes only the prior transfer/CPU-test resource stop; previous offline acceptance and runtime limits remain intact.
+
+No installation, activation/restart/live service/model/ASR session or s1_browser_smoke. No product/audit-target source edits. Transfer uses the existing mandatory-exclusion helper and selected private binding/artifact root, never another server. Showroom plan/files and unrelated work remain excluded/unchanged. Primary owns this plan/CHECK/CURRENT and local concurrency audit; one server operator owns remote transfer, focused CPU verification and installed-plugin/template reads; no overlapping writers or child delegation. Stop after verification, report exact next activation authority/procedure without executing it.
+
+## Local read-only audit validation — 2026-12-09
+
+`py -3.14 -I -` (standard-library source AST/hash/path/reference assertions), exit **0**. Windows-control actual interpreter/environment retained privately in `parent-control-environment.json`; no product/module execution. Confirmed busy branch, no application-input/epoch check in `_eligible/_apply`, and no await before synchronous switch mutation. Verified **68 protected local source/showroom/WAV hashes unchanged**, all non-v3 CURRENT sections byte-identical and canonical record paths/references contained/resolved. Private `parent-source-check.json` is source-check evidence, NOT concurrency/latency/runtime proof. Scoped `git diff --check` on the three canonical records also exited **0**, with nonfatal newline warnings only. Linux run and installed/template audit remain pending their operator handoff.
+
+## Read-only RouteSession barge-in / context audit — 2026-12-09
+
+**CODE-CONFIRMED, not a measured concurrency/latency run.** This audit changes no source and adds no tests:
+
+- Bare `RouteSession.execute` rejects a distinct call/new input with `busy` while `_active` is set (`s1_routes.py:218–219`); it does not queue or run two skills concurrently. A matching duplicate shares its originating task (`203–211`). A passed deadline alone does not free admission; the old task must reach cleanup. The active check occurs before adopting a new input/generation (`234–243`).
+- The actual direct application has ONE `execute_tools` worker and a bounded queue (`s1_application.py:202,427–448,544–565,626–628`). Barge-in speech updates `current_input`/epoch then `fence_results()` cancels the owned execution and invalidates pending delivery (`386–395,475–487`). New proposals queue behind old cancellation/join; the default application does NOT deliberately run concurrent skills or call a still-busy RouteSession from a second worker. Epoch/item are checked before execution and after completion (`548–550,578–585`).
+- Cancellation of the awaited route call cancels and joins its claim (`s1_routes.py:246–253`); the worker resumes after cleanup, marking the old delivery stale (`s1_application.py:587–594`). This relies on cancellation-cooperative borrowed skill implementations. `asyncio.wait_for` may await cancellation cleanup: nominal timeout is not a hard cleanup/next-turn latency bound. No runtime/GPU/business cancellation completion or absence of head-of-line delay is proved.
+- **`switch_script` does NOT explicitly re-verify the application's current `input_item_id` immediately before context mutation.** `_eligible` checks only closed state, route generation and deadline (`s1_routes.py:275–290`); admission checked the input earlier. The switch block has no await, so eligibility-to-switch is atomic with respect to ordinary cooperative event-loop scheduling, but it is not an application-owner callback or epoch equality check. `ScriptCore.switch` checks target/action and mutates context/revision, not current audio ownership (`s1_core.py:226–231`).
+- Application barge-in changes app ownership before a later new call advances route generation. Therefore do not equate route generation or context.revision with immediately current audio ownership. A scheduling gap before cancellation is observed must not be called impossible from these source guards alone; an actual stale-switch interleaving was NOT executed/proved here. Result fencing does not roll back a context mutation. Preserve this as an explicit audit caveat for the activation/live gate, not an authorized product correction or a claim that GPU cancellation succeeded.
+
+Existing source witnesses: direct-readonly `test_new_speech_cancels_owned_skill_and_fences_old_result` covers cooperative cancellation/old-output fencing; `test_s1_routes.py::test_concurrent_duplicate_shares_skill_and_busy_rejects_new_input` specifies the bare route busy branch. These were READ here, not rerun locally. Required selected-Linux direct-readonly checks remain with the sole server operator. Private bounded finding: `local-concurrency-audit.json` under this batch's evidence leaf.
+
+## Historical Step2 local handoff — 2026-12-08 Windows offline PASS
 
 Approved metadata transport AND approved annotation integration are implemented; no design/annotation reapproval is pending. Original category5 source-level blocker is resolved by the ordered, exact-buffer native adapter and immutable request snapshots, CHECK-CONFIRMED in Windows memory/AST tests. Native model/runtime activation is NOT confirmed. Current remaining boundary is category3: required current-source selected-Linux product verification cannot be performed under the retained no-upload limit. Do not promote old Linux/v2 tests or installed editable Tag1.5.0 into evidence for this local1.6.2-source delta. This blocks overall DONE/activation, not retention of the passing offline fix.
 
