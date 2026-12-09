@@ -16,17 +16,22 @@ import time
 
 _IDS = frozenset(('gateway_session', 'native_session', 'input_item', 'response_id',
                   'native_request', 'planned_request', 'call_id', 'delegation_id',
-                  'control_id', 'owner_id', 'run_id', 'update_id'))
+                  'control_id', 'owner_id', 'run_id', 'update_id', 'clock_origin',
+                  'session_id', 'turn_id', 'generation_id', 'delivery_id', 'planned_request_id', 'client_request_id'))
 _NUMBERS = frozenset(('epoch', 'revision', 'generation', 'turn', 'count', 'byte_count',
                       'audio_samples', 'audio_bytes', 'text_chars', 'chunks', 'rate',
                       'attempt', 'step', 'status_code', 'queue_size', 'suppressed',
                       'threshold', 'probability', 'backchannel_probability', 'speech_ms',
-                      'silence_ms', 'audio_ms', 'position_ms', 'history_count', 'elapsed_ms'))
+                      'silence_ms', 'audio_ms', 'position_ms', 'history_count', 'elapsed_ms',
+                      'mono_ms', 'http_timeout_ms', 'http_open_headers_ms', 'http_body_read_ms',
+                      'warmup_turn_check_ms', 'warmup_realtime_ms', 'warmup_ready_ms', 'completed_checks',
+                      'initial_attempts', 'initial_completed', 'realtime_attempts', 'realtime_completed', 'audio_chunks'))
 _FLAGS = frozenset(('has_tools', 'has_history', 'has_instructions', 'interruptible', 'eligible',
-                    'completed', 'accepted', 'capture_dir', 'capture_wav'))
+                    'completed', 'accepted', 'capture_dir', 'capture_wav', 'trace_complete', 'has_audio', 'strict_status', 'native_mapping_verified'))
 _LABEL_FIELDS = frozenset(('reason', 'mapping', 'operation', 'direction', 'detector',
                           'position_source', 'playback', 'native_stop', 'native_drain',
-                          'history', 'model_source', 'model_role', 'level', 'control_mode', 'control_status'))
+                          'history', 'model_source', 'model_role', 'level', 'control_mode', 'control_status',
+                          'http_phase', 'response_status'))
 _LABELS = frozenset('''exact prefix_compat local_owner unbound unknown estimated client_claimed
 unsupported unverified fenced accepted not_accepted receipt followup generation gateway_send
 request response connect update close say tool_result poll capabilities claim cancel truncate release
@@ -41,11 +46,12 @@ clarification evidence in_flight context_changed capture_enabled unavailable ign
 failed cancelled start stop native_error engine_cancel gateway_vad no_binding replay_limit
 short_sound turn_threshold request_planned output_matched refusal protocol local_invalidation
 send_failure cleanup_incomplete cleanup_complete invalid_json private_capture schema name arguments query_conflict query_replaced delegation_conflict delegation_invalid
+open_headers body_read models turn_check incomplete
 delegation_limit response_finished query_unnegotiated query_snapshot_invalid server_error server_closed client_failed'''.split())
 _EXCEPTIONS = frozenset(('TimeoutError', 'ValueError', 'TypeError', 'RuntimeError', 'OSError',
                          'ConnectionError', 'ConnectionClosed', 'ConnectionClosedError',
                          'ConnectionClosedOK', 'CancelledError', 'ClientError', 'JSONDecodeError',
-                         'UnicodeError', 'OtherError'))
+                         'UnicodeError', 'OtherError', 'URLError', 'HTTPError'))
 _TOKEN = re.compile(r'[A-Za-z0-9_.:-]{1,128}\Z')
 
 
@@ -110,6 +116,8 @@ def _metadata(fields):
             valid = type(value) is bool
         elif key in _LABEL_FIELDS:
             valid = type(value) is str and value in _LABELS
+        elif key == 'clock_domain':
+            valid = type(value) is str and value == 'backend_monotonic'
         elif key == 'notice':
             valid = type(value) is str and value == 'Sophon Live gateway on'
         elif key == 'policy':
@@ -141,6 +149,9 @@ def emit(logger, component, event, phase, outcome, *, debug=False, **fields):
                       pid=os.getpid(), thread=threading.get_ident(), component=component,
                       event=event, phase=phase, outcome=outcome)
         metadata = _metadata(fields)
+        if 'mono_ms' in metadata:
+            # Opt-in timed traces only; preserve the legacy envelope/default output.
+            record['ts_utc'] = record['timestamp']
         # Omit rather than truncate identities; never turn distinct IDs into a join.
         for key, value in metadata.items():
             candidate = dict(record, **{key: value})

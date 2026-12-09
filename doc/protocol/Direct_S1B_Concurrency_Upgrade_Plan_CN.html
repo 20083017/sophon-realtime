@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Direct S1B 工具调用并发与打断（Barge-In）升级计划</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      margin: 0;
+      padding: 32px 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      border-left: 6px solid var(--primary);
+    }
+    h1 { margin: 0 0 8px 0; font-size: 26px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 15px; }
+    .badges { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+    }
+    .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #a7f3d0; }
+
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+    h2 {
+      margin: 0 0 16px 0;
+      font-size: 19px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 { margin: 18px 0 8px 0; font-size: 16px; color: var(--primary); }
+    p { margin: 0 0 12px 0; }
+    ul, ol { margin: 0 0 14px 0; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .callout {
+      padding: 14px 18px;
+      border-radius: 8px;
+      margin: 14px 0;
+      border-left: 4px solid var(--warn);
+      background: var(--warn-bg);
+      font-size: 14px;
+    }
+    .callout.danger { border-left-color: var(--danger); background: var(--danger-bg); }
+    .callout.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; font-weight: 600; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .phase-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      background: #fcfdff;
+    }
+    .phase-card h3 { margin-top: 0; }
+    .priority-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .p1 { background: #fee2e2; color: #991b1b; }
+    .p2 { background: #dbeafe; color: #1e40af; }
+    .p3 { background: #e2e8f0; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Direct S1B 工具调用并发与打断（Barge-In）升级计划</h1>
+      <p class="subtitle">基于代码核实的审计结论与分阶段修复路线图（Application、Route Executor、Realtime Gateway、Client）</p>
+      <div class="badges">
+        <span class="badge danger">禁止直接剥离（Detach）未改动的 RouteSession.execute()</span>
+        <span class="badge warn">Phase A：优先保证正确性与队列清空</span>
+        <span class="badge ok">仅限设计计划 &bull; 不构成运行时签收</span>
+      </div>
+      <div class="callout" id="status-reconciliation">
+        <strong>状态对齐说明（截至本地快照 2026-12-09）：</strong>本 HTML 仅为评审视图，不作为执行台账或新的运维授权依据。
+        <ul>
+          <li><strong>源码已实现：</strong>capability-first 直接查询、运行时准入/拒绝以及归属请求的输入快照已在 <a href="../../live/sophon_live/s1_application.py"><code>s1_application.py</code></a>、<a href="../../live/sophon_live/s1_core.py"><code>s1_core.py</code></a> 和 <a href="../../tag/plugin/sophon_realtime/duplex.py"><code>duplex.py</code></a> 中存在；下文列出的并发缺口仍处于未关闭状态。</li>
+          <li><strong>已完成离线验证：</strong><a href="../check/2026-12-08-conversation-latency-instrumentation-v1-CHECK.md">v3 CHECK</a> 记录了已完成的关联性 Linux CPU 门禁验证；<a href="../check/2026-12-08-s2s-showroom-prompt-upgrade-v1-CHECK.md">prompt CHECK</a> 仅记录了已完成的 P1–P3 离线拼装/预览验证。切勿重复启动已完成的工作。</li>
+          <li><strong>待办 / 受限于未定稿契约：</strong>取消作用域（cancellation scope）、原生输出溯源（native-output provenance）、防复活机制（non-resurrection）、未完成关闭的排空归属（incomplete-close draining）以及度量/集成契约，均需在实施前完成设计与验收标准定义。此处仅表示“设计就绪度标签”，并非新的规范计划状态。</li>
+          <li><strong>未验证的运行时假设 / 待通过线上门禁：</strong>当前主线延迟工作为 Warmup-R1-v1 修正与诊断；仅继续推进已授权的激活与就绪性验证。Gate 2 准入认证、模型质量、实时延迟、完整原生链路追踪及物理可听度目前均尚未验证。</li>
+        </ul>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. 执行摘要与核心审计结论</h2>
+      <div class="callout danger">
+        <strong>核心发现：</strong><code>vehicle_query</code> 仅在底层静态桩函数（<code>synthetic_vehicle_query</code>）层面是只读的。其路由封装层（<code>_apply()</code>）会调用 <code>record_vehicle()</code>，修改 <code>context.fields.vehicle_id</code> 并在状态变更时有条件地递增 revision。因此，直接将当前的 <code>mario_skill</code> 任务原样剥离（detach）执行是不安全的。
+      </div>
+      <p>此外，当前的 <code>synthetic_vehicle_query</code> 不包含慢速外部 I/O，且 <code>RouteSession</code> 强制执行单活跃操作门禁（<code>_active</code>）。因此，在引入真实慢速 I/O 之前，构建完整的只读剥离池（read-only detach pool）短期收益极低。当务之急是在 Phase A 中修复<strong>已通过代码证实的并发、队列不对称及围栏（fencing）缺陷</strong>。</p>
+      <h3>架构原则</h3>
+      <ul>
+        <li><strong>单一事实来源（Single Source of Truth）：</strong>由 Gateway 签发不可变的 <code>session_id</code> 以及会话内单调递增的 <code>active_req_seq</code>；下游工具调用与响应从其发起请求继承不可变的 <code>origin_seq</code>。</li>
+        <li><strong>严格分层隔离：</strong>协议层负责因果归属与过期围栏（stale fencing）；运行时层负责串行化状态提交与队列清理。只读剥离池推迟至真实慢速 I/O 出现且具备收益时再行引入。</li>
+        <li><strong>禁止事后补戳（No Retroactive Stamping）：</strong>对于缺乏经验证生产者映射的未绑定或迟到输出，严禁强行打上当前的 <code>active_req_seq</code>。上述条款属于拟议契约，不代表当前运行时的既有能力。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. 代码核实的诊断汇总</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 18%;">组件</th>
+            <th style="width: 30%;">当前行为</th>
+            <th style="width: 34%;">已证实的瓶颈 / 缺口</th>
+            <th style="width: 18%;">代码位置</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Tool Worker 与队列</strong></td>
+            <td>单个 <code>execute_tools()</code> worker（队列容量上限 8）；串行等待工具执行、结果投递以及向浏览器发送错误消息。</td>
+            <td><code>fence_results()</code> 不会清空 <code>tool_queue</code>；过期提案会在活跃任务清理后逐条串行排空，且每条都要等待一次浏览器错误发送。</td>
+            <td><code>s1_application.py</code>:202, 475, 544–553</td>
+          </tr>
+          <tr>
+            <td><strong>Gateway 提案队列</strong></td>
+            <td><code>RealtimeSession._invalidate_input()</code> 会立即排空其独立的 <code>_tool_queue</code> 并取消 guard 任务。</td>
+            <td>清理不对称：Gateway 清空自身队列时，<strong>不会</strong>同步清理应用层的 <code>tool_queue</code>。</td>
+            <td><code>realtime.py</code>:696–706</td>
+          </tr>
+          <tr>
+            <td><strong>打断（Barge-In）与路由代次</strong></td>
+            <td><code>speech_started</code> 会推进 <code>current_input</code> 和 <code>input_epoch</code>。</td>
+            <td>打断时 route-core generation 不会推进。在入口前调度窗口内，<code>_eligible()</code> 仍可能将旧路由代次误判为有效。</td>
+            <td><code>s1_application.py</code>:327–334<br><code>s1_routes.py</code>:275–303</td>
+          </tr>
+          <tr>
+            <td><strong>上下文变更（Context Mutation）</strong></td>
+            <td><code>switch_script</code> 与 <code>record_vehicle()</code> 在 <code>_eligible()</code> 检查通过后同步修改上下文。</td>
+            <td>两者在真正修改状态前的瞬间，均未重新校验当前应用层的 <code>input_item_id</code> / <code>input_epoch</code>。</td>
+            <td><code>s1_routes.py</code>:275–303<br><code>s1_core.py</code>:226–240</td>
+          </tr>
+          <tr>
+            <td><strong>原生结果注入</strong></td>
+            <td>Gateway 在 flush 前以及 <code>engine.tool_result()</code> 之后检查归属权。</td>
+            <td><code>_flush_outputs()</code> 在初始检查与原生提交之间存在 <code>await _begin()</code>，但在写入前未再次复检归属权。</td>
+            <td><code>realtime.py</code>:1329–1355</td>
+          </tr>
+          <tr>
+            <td><strong>原生取消作用域</strong></td>
+            <td>Adapter 保留了取消请求中的 <code>rid</code>。</td>
+            <td>Realtime 的取消分支忽略了 <code>rid</code> 而直接取消 <code>self.resp</code>；针对响应 A 的迟到取消可能误杀当前正在进行的响应 B。</td>
+            <td><code>adapters.py</code>:377–383<br><code>realtime.py</code>:1608–1611</td>
+          </tr>
+          <tr>
+            <td><strong>客户端过期围栏</strong></td>
+            <td>浏览器在收到 <code>speech_started</code> 时停止已知播放归属的音频。</td>
+            <td>Live 输出契约中缺乏权威的输入/路由代次字段；在打断前创建但首包音频晚到的响应，以及文本转写/工具增量事件，均缺少退役（retirement）校验。</td>
+            <td><code>realtime.py</code>:1402–1589<br><code>static/s1.js</code>:11–35</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>3. 工具分类（执行边界）</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>工具 / 操作</th>
+            <th>分类</th>
+            <th>处理规则</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>synthetic_vehicle_query("vehicle_query", {"vehicle_id": "DEMO_CAR"})</code>（仅函数本身）</td>
+            <td><strong>严格只读</strong></td>
+            <td>返回固定的合成事实字典，无上下文写入、无外部 I/O、无计费。适合作为 Phase B 纯拉取通道（pure fetch lane）的候选操作。</td>
+          </tr>
+          <tr>
+            <td><code>mario_skill &rarr; vehicle_query</code>（当前完整路由操作）</td>
+            <td>围绕纯计算的<strong>有状态封装</strong></td>
+            <td>禁止原样剥离。必须拆分为纯数据拉取（Phase B 可剥离）+ 串行化且带归属围栏的上下文提交（<code>record_vehicle</code>）。</td>
+          </tr>
+          <tr>
+            <td><code>switch_script</code></td>
+            <td><strong>有状态 / 写操作</strong></td>
+            <td>永久保持串行执行。在进入 <code>ScriptCore.switch()</code> 的瞬间强制执行同步应用归属围栏校验。</td>
+          </tr>
+          <tr>
+            <td><code>mario_request</code>（S1A）</td>
+            <td><strong>有状态 / 外部 HTTP 推理</strong></td>
+            <td>排除出只读剥离池（需预留 planner 配额；无法保证远端计费与取消的原子性）。</td>
+          </tr>
+          <tr>
+            <td>预订 / 支付 / 库存（Booking / Payment / Inventory）</td>
+            <td><strong>尚未实现</strong></td>
+            <td>未来实现时必须严格排除在任何只读剥离池之外。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>4. 分阶段升级路线图</h2>
+      <div class="callout danger" id="known-gaps">
+        <strong>已知缺口与实施前阻塞项（契约尚未定稿，不属于已完成修复）：</strong>
+        <ol>
+          <li id="handoff-cancellation-blocker"><strong>应用层中继取消（Application-relay cancellation）目前无作用域限制。</strong><a href="../../live/sophon_live/s1_application.py"><code>s1_application.py:327–334,475–482</code></a> 在解析目标响应之前，就会清空 direct-mode 输入归属、推进 epoch、取消当前执行并使待处理结果失败；而 <a href="../../live/sophon_live/static/s1.js"><code>static/s1.js:64–72</code></a> 发送的是 <code>response_id</code>。因此，即便修复了 Gateway/原生取消逻辑，迟到的“取消 A”仍会在应用层中继处误杀正在活跃的 B。<strong>所需契约：</strong>明确浏览器取消、截断（truncation）、原生取消及未知目标的解析规则与允许副作用；除非达成明确的协商变更，否则保留现有 <code>response_id</code> 字段。<strong>验收标准：</strong>基于真实 direct-mode 应用层中继的 A/B 并发测试必须证明：取消 A 时，B 的归属权、epoch、执行任务、待处理回执及 Gateway 准入资格均不受任何影响。</li>
+          <li id="handoff-provenance-blocker"><strong>Phase C 尚无原生生产者/传输层溯源（provenance）契约。</strong>Tag 在请求状态中保留了输入归属，但投影后的原生音频/文本记录及 <a href="../../live/sophon_live/adapters.py"><code>adapters.py:355–375</code></a> 仅转发 <code>rid</code>，未携带经验证的源输入令牌；<a href="../../live/sophon_live/realtime.py"><code>realtime.py:1495–1540</code></a> 目前依靠到达时的状态逻辑来接纳未见过的原生 ID。若在生产者契约交付前贸然开启严格拒绝策略，将导致正常的合法未绑定语音被拦截。元数据锁存确认（metadata-latch ACK）<strong>不能</strong>替代输出溯源。<strong>所需契约：</strong>在 Phase C 之前确定生产者、传输层、序列化器/适配器改造方案、兼容行为及归属权生命周期。<strong>验收标准：</strong>针对普通语音、工具结果续写、恢复（resume）及显式未知归属，覆盖真实的投影到适配器（projection-to-adapter）边界测试；仅靠注入内存映射不足以通过验收。</li>
+          <li id="handoff-retirement-blocker"><strong>取消墓碑（tombstone）的防复活问题尚未解决。</strong>“短生命周期”墓碑无法证明过期或容量淘汰后，迟到的已取消原生响应 A 不会被当作全新响应复活。现有 <code>realtime.py:1468–1488</code> 采用会话级生命周期退役，并在达到容量上限时直接拒绝，而非通过淘汰旧 ID 使其“重获新生”。<strong>所需契约：</strong>采用有界的会话生命周期退役 + 饱和拒绝机制，或提供额外严谨证明以确保过期淘汰安全。需通过真实应用调用方验证过期/淘汰/容量饱和后的迟到 A 场景（包括独立部署 Phase A 的情况）。</li>
+          <li id="handoff-draining-blocker"><strong>未完成关闭的排空任务（Incomplete-close draining）尚无选定的父级归属方。</strong>若 <code>close()</code> 返回时仍有抗取消（cancellation-resistant）的任务在后台运行，在会话或服务停机期间由谁接管其容量槽位、诊断信息与资源？<strong>所需契约：</strong>保持现有归属方存活直至任务真正退出，或显式移交至服务级排空注册表（draining registry），并定义有界总容量、资源/诊断生命周期及服务关闭规则；严禁隐式孤儿任务或提前释放槽位。<strong>验收标准：</strong>需通过真实应用调用方测试旧任务排空期间的新请求准入以及未完成关闭场景，而不仅仅测试底层 pool 辅助类。</li>
+        </ol>
+      </div>
+      <div class="grid-3">
+        <div class="phase-card">
+          <span class="priority-tag p1">优先级 1 &bull; 立即执行</span>
+          <h3>Phase A：最小变更护栏与队列清空</h3>
+          <ul>
+            <li><strong>A1. 拆分归属权契约：</strong>
+              <ul>
+                <li><em>Application &rarr; Route：</em>传递不可变的源归属令牌；在 <code>ScriptCore.switch()</code>、<code>record_vehicle()</code> 与结果提交前的瞬间，无 <code>await</code> 间隙地同步校验当前应用归属、开启状态、占用声明（claim）与截止时间。Phase C 引入因果归属字段时继续保留该令牌。</li>
+                <li><em>Gateway：</em>在每次调用适配器 / <code>engine.tool_result()</code> 之前（包括 <code>await _begin()</code> 返回之后），立即复检所保留调用的 Gateway 本地归属权与投递资格；应用层 claim/deadline 校验仍由应用层自行负责。</li>
+                <li><em>保障边界：</em>仅防止本地提交过期数据，不能撤回已在途的远端/原生请求，也不构成原生引擎已接纳的证明。</li>
+              </ul>
+            </li>
+            <li><strong>A2. 队列清空生命周期与账目核算：</strong>发生打断（barge-in）时，立即从 <code>tool_queue</code> 中清空过期滞留项，不等待当前活跃任务清理完毕。确保每个 <code>call_id</code>（含重复调用）均有唯一明确的过期终态，并如实记录 <code>diagnostics.unsettled</code>；在成功、拒绝、取消和清空所有退出路径上保持 <code>task_done()</code> 计数平衡。已清空的调用不可被重新入队或执行。可合并浏览器侧错误通知，但不得抹除单调用粒度的诊断账目。</li>
+            <li id="handoff-prerequisites"><strong>A3. 串行化状态写入 / Handoff 前置条件：</strong>遵循共享的 <a href="Sophon_Mario_S2S_System_Prompt_Optimization_Plan_v2.html#handoff-contract">五段式 Direct S1B <code>switch_script</code> Handoff 契约</a>：触发与目标（Trigger &amp; Target）、归属与状态连续性（Ownership &amp; State Continuity）、完成语义（Completion Semantics）、失败/打断与竞态（Failure, Interruption &amp; Races）、在途工作与音频归因（In-Flight Work &amp; Audio Attribution）。当前源码仅具备基础状态切换与单活跃路由执行；局部离线检查不等于完整 Handoff 验收。串行化归属围栏提交、作用域取消、原生溯源、防复活机制以及显式排空归属均属于<strong>必要前置条件，而非已达成的 Handoff 保障</strong>。两个 direct 脚本共用白名单与冻结工具契约：该操作仅属于工作流/状态流转，绝非工具集替换、指令重写或权限授予。运行时工作流移交（handoff）与“未完成关闭时的任务归属转移”属于不同概念；两者均不定义外部 Agent、机器人或人工升级转接。</li>
+            <li><strong>A4. 作用域取消、墓碑机制与浏览器范围控制：</strong>通过经验证的 <code>native_rid &rarr; local response</code> 映射解析取消目标，仅使匹配归属方失效；严禁回退至取消 <code>self.resp</code> 或因旧响应 A 全局调用 <code>_invalidate_input()</code> 而破坏活跃响应 B 的代次、待处理结果或 guard。为首包载荷到达前即被取消的 ID 设计有界、会话级生命周期的取消退役机制；在无防复活证明的前提下，不接受短生命周期过期/淘汰方案。将目标解析同时应用于应用层中继与 Gateway/原生入口（含截断操作）；保留现有浏览器 <code>response_id</code> 契约。明确定义重复/缺失/非法作用域的处理逻辑；依赖旧版无作用域取消行为的遗留测试需作出显式兼容决策。在 <code>static/s1.js</code> 与 <code>static/index.html</code> 中，从 <code>response.created</code> 起追踪响应，并在音频、转写与工具展示层全面拦截已知的打断前 ID；未见过输出的溯源仍归属 Phase C 范围。</li>
+          </ul>
+        </div>
+
+        <div class="phase-card">
+          <span class="priority-tag p2">优先级 2 &bull; 慢速 I/O 引入后</span>
+          <h3>Phase B：有界只读剥离池（Detach Pool）</h3>
+          <ul>
+            <li><strong>执行拆分：</strong>将纯事实拉取（不修改 <code>ScriptCore</code>、不向 LLM/TTS 提交）与串行化提交通道彻底分离。</li>
+            <li><strong>受托管剥离（Supervised Detach）：</strong>使过时归属失效、清空待处理队列，并尽力取消过时拉取任务。仅在实际槽位容量可用时，才可在不等待旧任务清理完成的情况下启动新拉取；过时任务仍保留在受托管注册表中直至真正退出。</li>
+            <li><strong>结果截止时间：</strong>自拉取准入起设置 <code>result_deadline_ms = 2000</code>，超时后禁止该次拉取进行状态提交、结果上报与语音播报。该阈值属于准入资格截止时间，并不保证远端工作或已提交的语音能够立刻中止。</li>
+            <li><strong>真实任务生命周期：</strong>抗取消的拉取任务仍受托管并持续占用槽位直至实际退出；asyncio 超时或取消请求本身不会释放槽位。</li>
+            <li><strong>关闭策略（Shutdown Policy）：</strong><code>close()</code> 撤销所有提交/语音资格、发起取消请求并等待协作式任务退出。实施前必须选定父级/会话归属方或显式的服务级排空注册表及其停机/资源生命周期。若有限清理等待超时，需明确报告“清理未完成”，并对非协作任务保持选定归属与槽位占用直至其真正退出；严禁静默丢弃、谎报清理完成或关闭借用资源。</li>
+            <li><strong>护栏与饱和处理：</strong>单会话实际并发拉取上限 <code>max_in_flight = 2</code>（通常为 1 活跃 + 1 排空；两者均可能已过时）。当两个槽位均被占用时，显式返回容量拒绝且不自动重试；不得暗示零等待启动或强行释放已占用槽位。初始关闭缓存（后续可选仅针对纯事实开启 15 秒 TTL、最多 16 条目）。</li>
+            <li><strong>回滚机制：</strong>提供按会话维度的 opt-in 执行策略切换开关。</li>
+          </ul>
+        </div>
+
+        <div class="phase-card">
+          <span class="priority-tag p3">优先级 3 &bull; 独立协议轨道</span>
+          <h3>Phase C：协议级代次围栏（Epoch Fencing）</h3>
+          <ul>
+            <li><strong>协议级因果归属契约：</strong>由 Gateway 掌握 <code>(session_id, active_req_seq, origin_seq)</code>。会话标识不可变；<code>active_req_seq</code> 为当前会话内请求序列号，<code>origin_seq</code> 为隶属于发起请求的不可变副本，不得在投递时被刷新。</li>
+            <li><strong>请求（Request）：</strong>Gateway 对每个被接纳的新请求递增一次 <code>active_req_seq</code>，并在向下游派发前捕获其 <code>origin_seq</code>。工具调用与结果均保留该会话/源令牌；客户端传入的序列号不得覆盖 Gateway 权威值。</li>
+            <li><strong>响应与生产者映射：</strong>待办（受限于前述生产者/传输契约）：在响应创建时，Gateway 必须依据经验证的发起请求建立并保留会话级 <code>native_rid &rarr; origin_seq</code> 映射，绝不能仅根据载荷到达时间或当时最新序列号推断。响应创建、工具事件、文本/音频增量与完成事件均继承该不可变映射及经验证的源 <code>input_item_id</code>。投递放行条件为：会话匹配、<code>origin_seq == active_req_seq</code> 且响应未退役。</li>
+            <li><strong>打断（Barge-In）：</strong>Gateway 在派发打断请求前先推进 <code>active_req_seq</code>，隔离旧来源，并随 <code>speech_started</code> 广播新序列号。该打断请求直接沿用此次递增，后续提交/派发不再二次递增。</li>
+            <li><strong>作用域取消：</strong>保留现有 <code>response_id</code> 作为目标标识（如需替换须显式协商），将其解析至会话级本地/原生响应映射，并仅对该目标落墓碑（含首包载荷到达前即被取消的合法 ID）。针对 A 的迟到取消不得推进 B 的 <code>active_req_seq</code> 或使 B 的工作失效。限制墓碑存储与生命周期，并在缺乏退役/映射证明时采取 fail-closed（默认拦截）；缺失或非法作用域绝不隐式指向当前响应。任何兼容旧版无作用域行为的逻辑均须显式做版本/兼容性声明。</li>
+            <li><strong>未绑定输出策略：</strong>缺乏经验证生产者映射的输出，必须显式标记为 <code>origin_seq: null</code> / <code>unbound</code>，并从执行、播放与界面展示链路中丢弃（若需诊断隔离，仅限有界且仅保留元数据）。严禁事后补戳当前 <code>active_req_seq</code>；未曾见过的迟到原生响应不构成新请求的证明。启用严格消费者前须明确增量/版本兼容方案。</li>
+            <li><strong>隔离运行时状态：</strong><code>active_req_seq</code> / <code>origin_seq</code> 表达协议因果关系，与 <code>route_generation</code>、上下文 revision 及应用本地 epoch 保持独立；数值碰巧相等不代表存在映射关系。Phase A 的本地围栏与已知响应退役不依赖 Phase C 激活。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. 必选验证与验收测试</h2>
+      <div class="callout ok">
+        <strong>确定性要求：</strong>所有并发测试必须使用受控的 <code>asyncio.Event</code> 屏障——严禁使用对时序敏感的 <code>sleep()</code> 调用——以确定性地复现并验证并发交错场景。
+      </div>
+      <h3>Phase A 测试（7 项必测）</h3>
+      <ol>
+        <li>准入后但在进入 <code>switch_script</code> 前发生归属权变更 &rarr; 零上下文修改。</li>
+        <li>Skill 吞掉取消异常并返回过期事实数据 &rarr; 不触发 <code>record_vehicle</code> 状态变更，也不提交结果。</li>
+        <li>填满 <code>tool_queue</code>（含重复调用）后触发打断 &rarr; 过期提案被立即清空，无需等待活跃任务清理或逐条浏览器错误发送；每个 <code>call_id</code> 仅有单一过期终态，<code>diagnostics.unsettled</code> 统计如实准确，每条退出路径上 <code>task_done()</code> 计数平衡，无重新入队/重复执行，且新合法提案在清理允许时顺利推进。</li>
+        <li>向上游发送结果期间发生打断 &rarr; 不产生后续过期续写（continuation）。复用 <a href="../../live/tests/test_s1_application.py"><code>test_stale_during_output_send_withholds_continuation</code></a> 中的门控传输，但需参数化/新增具备合法输入 ID 与已确认 direct 策略的 direct-mode 变体；仅靠历史非 direct 测试不足以验收。断言无过期续写、无虚假已接纳回执，且终态/未结清统计准确。</li>
+        <li>在 Gateway <code>_begin()</code> 期间使归属权失效 &rarr; 不向原生引擎提交过期的 <code>engine.tool_result()</code>。</li>
+        <li>当 B 为当前活跃响应时，对 A 发起带作用域的浏览器取消/截断及原生取消 &rarr; 经过真实 direct-mode 应用层中继，B 的归属权、epoch、执行任务、待处理回执、代次、guard 与准入资格均保持不变。覆盖未知/非法作用域、重复取消、首包到达前取消的退役逻辑，以及过期/容量饱和下的防复活验证。</li>
+        <li>旧响应在打断前创建，但其首包音频/转写/工具增量在打断后到达 &rarr; <code>static/s1.js</code> 与 <code>static/index.html</code> 依据自 <code>response.created</code> 起追踪的退役状态拒绝播放与展示。</li>
+      </ol>
+
+      <h3>Phase B 测试（7 项必测）</h3>
+      <ol>
+        <li>当槽位容量可用时，新的纯查询无需等待旧任务取消清理完成即可启动。</li>
+        <li>吞掉取消信号的旧拉取任务无法修改上下文、注入输出或触发语音播报。</li>
+        <li>连续多次打断下，实际在途拉取任务数绝不超过 <code>max_in_flight = 2</code>；当两个槽位均被过时/取消中的任务占满时，新准入请求明确收到容量拒绝，不自动重试也不提前释放槽位。</li>
+        <li>重复调用仍共享同一发起操作。</li>
+        <li>旧任务完成时不得清空或污染新操作的状态。</li>
+        <li>通过真实应用调用方验证：会话关闭可阻断所有后续提交并对全部归属任务负责；未完成关闭的任务在服务停机前持续保留显式选定的父级/排空归属方、已占容量及有效诊断/资源，且不关闭借用资源。仅测试 pool 辅助类不足以验收。</li>
+        <li>2000 ms 结果截止时间到期后产生唯一明确的应用/UI 终态且不重试；超时后才返回的抗取消拉取任务无法提交状态、上报输出或获得语音资格，并持续占用槽位直至真实退出。</li>
+      </ol>
+      <p><strong>Phase C 验收标准：</strong>首先验证选定的真实原生投影/序列化/适配器溯源边界，覆盖普通语音、工具结果续写、恢复（resume）及未知归属场景（仅靠锁存 ACK 不算通过）。随后验证：仅 Gateway 签发序列号与会话隔离；响应/工具/文本/音频/完成事件对请求来源的继承；每次打断仅单次递增；定向取消 A 及墓碑机制对 B 的保护；以及借助经验证生产者映射区分“未见过的旧响应”与“真正的新响应”。未绑定输出必须保持 <code>origin_seq: null</code> 并被丢弃，绝不补戳当前序列号；覆盖所选兼容/版本策略及其与 <code>route_generation</code> 的独立性。</p>
+    </section>
+
+    <div class="callout" id="execution-sequence">
+      <strong>对齐的下一步行动（不产生新授权）：</strong>
+      <ol>
+        <li>将 HTML 状态与规范记录对齐，切勿重启已完成的离线验证工作。</li>
+        <li>逐项拍板取消作用域、原生溯源、退役防复活及未完成关闭排空契约。</li>
+        <li>为新修复补充聚焦的 direct-mode 与真实边界离线验收测试，不重跑已完成批次。</li>
+        <li>仅继续推进已授权的激活/就绪性验证工作，保护现网受保护服务及各独立门禁。</li>
+        <li>获得授权并确认目标激活无误后，先跑齐对照基线（matched baseline），再坚持单变量逐项变更验证。</li>
+        <li>在出现真实慢速工具需求并建立播放契约之前，继续延后异步过渡语（asynchronous filler）开发。</li>
+      </ol>
+    </div>
+  </div>
+</body>
+</html>

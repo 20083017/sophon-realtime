@@ -1,5 +1,11 @@
 # Current Plan
 
+## GPU3-GATE2-R1-v1 - APPROVED / IN_PROGRESS: persistent16K then automated Round1, KEEP ALIVE
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual human explicitly lifts one-shot/no-gateway/auto-teardown for new persistent16K GPU3 testbed and bounded Gate2Round1 on8782. Reuse verified env/config/TRT artifacts; skip8K and passed93/56suites/probes. New separate evidence root; Warmup history untouched. Protected workloads/venvs/MPS/gateways must not be operated on OR probed.
+- Warmup-R1-v1 DONE:8K+gated16K startupPASS, parent-evidence validationPASS, all old diagnostic processes stopped. Details in CHECK. New deployment/readiness and automated tests pending; no new pass inferred. Keep newly owned stack alive afterRound1 unless fatalGPU/OOM/unrecoverablehang; later receipt-validated stop command reported only.
+
+
 ## Warmup-R1-v1 - IN_PROGRESS: Linux product PASS; helper fixtures corrected, resume prerequisites
 
 - Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md), actual approval unchanged. Source52verified, Linux3.12.16 product93PASS/compile8; no model/controller/gateway/monitor launch,8K0/16K0. Before launch, helper negative binding/child-bytecode fixtures exposed2ordinary defects; primary corrected tests only, Windows-control56PASS/compile1, guard/controller unchanged.

@@ -25,6 +25,8 @@ from unittest.mock import patch
 from test_logging_contract import ROOT, load_helper
 
 LU = load_helper(ROOT / 'live/sophon_live/logging_utils.py')
+UI = load_helper(ROOT / 'live/sophon_live/ui_mode.py')
+POLICY = load_helper(ROOT / 'live/sophon_live/s1_policy.py')
 SECRET = 'PRIVATE_SENTINEL\nhttps://private.invalid/?query=hidden'
 
 
@@ -106,6 +108,9 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.log.setLevel(logging.DEBUG)
         self.ns = dict(asyncio=asyncio, base64=base64, copy=copy, json=json, os=os, time=time,
                        uuid=uuid, np=NP, log=self.log, logger=self.log, Context=LU.Context, Output=LU.Output,
+                       validate_mode=UI.validate_mode, select_mode=UI.select_mode, presentation=UI.presentation,
+                       DIRECT_POLICY=POLICY.DIRECT_POLICY, is_direct_contract=POLICY.is_direct_contract,
+                       is_direct_action=POLICY.is_direct_action, VAD_E_STOP_MS=500,
                        emit=LU.emit, deque=deque, OrderedDict=OrderedDict,
                        websockets=SimpleNamespace(ConnectionClosed=Disconnected),
                        backend=SimpleNamespace(MODEL=''), grounding=SimpleNamespace(check=lambda *_: [], failure_hint=lambda *_: ''),

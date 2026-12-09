@@ -144,39 +144,108 @@ def _self_url():
 
 
 _WARM_STARTED = False
+_WARM_CLOCK_ORIGIN = f"module-{time.monotonic_ns()}"
+
+
+def _warmup_id(value):
+    """A wire identity, never a payload-derived or timing-inferred join."""
+    import re
+    return value if type(value) is str and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value) and not value.startswith("bk_") else "unbound"
+
+
+def _warmup_event(event, phase, outcome, *, started_ns=None, duration_field=None, **fields):
+    """Backend process-clock observation; UTC is correlation only, not an operand."""
+    now_ns = time.monotonic_ns()
+    if started_ns is not None:
+        fields[duration_field] = round((now_ns - started_ns) / 1_000_000, 3)
+    if "exception_type" in fields and fields["exception_type"] not in (
+            "TimeoutError", "URLError", "HTTPError", "ValueError", "TypeError", "RuntimeError",
+            "OSError", "ConnectionError", "ConnectionClosed", "ConnectionClosedError",
+            "ConnectionClosedOK", "JSONDecodeError", "CancelledError"):
+        fields["exception_type"] = "OtherError"
+    if "planned_request" in fields:
+        fields["planned_request_id"] = fields["planned_request"]  # consumer alias, NOT a native request ID
+    emit(logger, "tag", event, phase, outcome, mono_ms=round(now_ns / 1_000_000, 3),
+         clock_domain="backend_monotonic", clock_origin=f"process-{os.getpid()}-{_WARM_CLOCK_ORIGIN}",
+         session_id="unbound", turn_id="unbound", generation_id="unbound", delivery_id="unbound",
+         native_request="unbound", mapping="unbound", native_mapping_verified=False, trace_complete=False, **fields)
 
 
 def _warm_turn_check():
-    """Once the server answers, run one dummy turn question so the first real session does not pay the cold-start cost."""
+    """Three required cold turn checks, then bounded status/audio-qualified realtime warmup."""
+    import math
     import urllib.request
+    import uuid
+    started_ns = time.monotonic_ns()
+    completed_checks = initial_attempts = realtime_attempts = realtime_completed = 0
+    _warmup_event("warmup_ready", "start", "attempt", completed_checks=0)
+
+    def ready(outcome, **fields):
+        _warmup_event("warmup_ready", "terminal", outcome, started_ns=started_ns,
+                      duration_field="warmup_ready_ms", completed_checks=completed_checks,
+                      initial_attempts=initial_attempts, initial_completed=completed_checks,
+                      realtime_attempts=realtime_attempts, realtime_completed=realtime_completed, **fields)
+
+    try:
+        timeout_s = float(os.environ.get("SOPHON_WARMUP_HTTP_TIMEOUT_S", "10"))
+        if not math.isfinite(timeout_s) or not 0 < timeout_s <= 60:
+            raise ValueError("warmup HTTP socket budget must be in (0, 60]")
+    except ValueError:
+        ready("failed", reason="invalid_target", exception_type="ValueError")
+        return
     for _ in range(3600):
         try:
             with urllib.request.urlopen(_self_url() + "/v1/models", timeout=5) as r:
                 if r.status == 200: break
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 -- existing bounded readiness poll
             pass
         time.sleep(1)
     else:
+        ready("failed", reason="not_ready")
         return
     for i in range(3):
+        initial_attempts += 1
+        planned_request = "warmup-" + uuid.uuid4().hex
+        check_ns = time.monotonic_ns()
+        _warmup_event("warmup_turn_check", "start", "attempt", step=i, planned_request=planned_request, http_timeout_ms=round(timeout_s * 1000, 3))
         try:
-            t = time.monotonic(); turn_prob_http(np.zeros(SR, np.float32), "en", "")
-            emit(logger, "tag", "warmup", "terminal", "completed", step=i, elapsed_ms=(time.monotonic() - t) * 1000)
-        except Exception as exc:  # noqa: BLE001
-            emit(logger, "tag", "warmup", "terminal", "failed", step=i, exception_type=type(exc).__name__)
-    for i in range(2):                                     # the first realtime session after a cold start is much slower than later ones: run a throwaway one
+            turn_prob_http(np.zeros(SR, np.float32), "en", "", timeout_s=timeout_s, warmup_step=i, planned_request=planned_request)
+        except Exception as exc:  # noqa: BLE001 -- terminal startup failure, never retry
+            _warmup_event("warmup_turn_check", "terminal", "failed", step=i, started_ns=check_ns,
+                          duration_field="warmup_turn_check_ms", planned_request=planned_request, exception_type=type(exc).__name__)
+            ready("failed", reason="not_ready")
+            return
+        completed_checks += 1
+        _warmup_event("warmup_turn_check", "terminal", "completed", step=i, started_ns=check_ns,
+                      duration_field="warmup_turn_check_ms", planned_request=planned_request)
+    for i in range(2):  # retain only the existing remaining attempt for normal unavailability
+        realtime_attempts += 1
+        evidence = {"planned_request": "warmup-" + uuid.uuid4().hex}
+        realtime_ns = time.monotonic_ns()
+        _warmup_event("warmup_realtime", "start", "attempt", step=i, **evidence)
         try:
-            t = time.monotonic(); ok = _warm_realtime()
-            emit(logger, "tag", "warmup", "terminal", "completed" if ok else "unavailable", step=i, elapsed_ms=(time.monotonic() - t) * 1000)
-            if ok: break
-        except Exception as exc:  # noqa: BLE001
-            emit(logger, "tag", "warmup", "terminal", "failed", step=i, exception_type=type(exc).__name__)
+            ok = _warm_realtime(step=i, evidence=evidence)
+        except Exception as exc:  # noqa: BLE001 -- unexpected/explicit failure is fatal
+            _warmup_event("warmup_realtime", "terminal", "failed", step=i, started_ns=realtime_ns,
+                          duration_field="warmup_realtime_ms", exception_type=type(exc).__name__, **evidence)
+            ready("failed", reason="not_ready")
+            return
+        _warmup_event("warmup_realtime", "terminal", "completed" if ok else "unavailable", step=i,
+                      started_ns=realtime_ns, duration_field="warmup_realtime_ms", **evidence)
+        if ok:
+            realtime_completed += 1
+            ready("completed")
+            return
+    ready("failed", reason="not_ready")
 
 
-def _warm_realtime() -> bool:
-    """One short realtime session on this server (bundled clip, then silence) until a reply has finished."""
-    import asyncio, json as _json, wave
+def _warm_realtime(*, step=0, evidence: dict | None = None) -> bool:
+    """A completed native response AND nonempty PCM16 for that same wire response ID."""
+    import asyncio, base64 as _base64, binascii, contextlib, json as _json, wave
     import websockets
+    # Caller owns this per-attempt snapshot; no global or cross-attempt success state.
+    evidence = evidence if evidence is not None else {}
+    evidence.update(response_id="unbound", response_status="unknown", strict_status=False, audio_chunks=0, audio_bytes=0)
     path = os.path.join(os.path.dirname(__file__), "deploy", "warmup.wav")
     with wave.open(path, "rb") as w:
         pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
@@ -184,37 +253,124 @@ def _warm_realtime() -> bool:
     url = _self_url().replace("http://", "ws://").replace("https://", "wss://") + "/v1/realtime"
 
     async def run():
-        async with websockets.connect(url, max_size=None) as ws:
-            await ws.send(_json.dumps({"type": "session.update", "session": {
-                "modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16",
-                "turn_detection": {"type": "server_vad"}, "extra_body": {"auto_response": True, "language": "zh"}}}))
-            done = asyncio.Event()
+        try:
+            async with websockets.connect(url, max_size=None) as ws:
+                await ws.send(_json.dumps({"type": "session.update", "session": {
+                    "modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16",
+                    "turn_detection": {"type": "server_vad"}, "extra_body": {"auto_response": True, "language": "zh"}}}))
 
-            async def rd():
-                async for m in ws:
-                    try: t = _json.loads(m).get("type", "")
-                    except Exception: continue  # noqa: E701
-                    if t == "response.done": done.set(); return
-            task = asyncio.ensure_future(rd()); n = SR * 80 // 1000
-            for k in range(0, pcm.size, n):
-                if done.is_set(): break
-                await ws.send(_json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm[k:k + n].tobytes()).decode(),
-                                           "format": "pcm_f32le", "sample_rate_hz": SR}))
-                await asyncio.sleep(0.08)
-            ok = done.is_set(); task.cancel()
-            try: await ws.send(_json.dumps({"type": "session.close"}))
-            except Exception: pass  # noqa: E701
-            return ok
+                async def rd():
+                    audio_responses = {}
+                    async for raw in ws:
+                        e = _json.loads(raw)
+                        if not isinstance(e, dict):
+                            raise ValueError("invalid warmup event")
+                        kind = e.get("type")
+                        if kind in ("error", "response.failed", "response.cancelled", "audio.cancelled"):
+                            raise RuntimeError("native warmup response failed")
+                        if kind == "session.updated":
+                            session = e.get("session")
+                            if not isinstance(session, dict) or session.get("output_audio_format", "pcm16") != "pcm16":
+                                raise ValueError("invalid negotiated warmup audio format")
+                        elif kind in ("response.audio.delta", "response.output_audio.delta"):
+                            rid = _warmup_id(e.get("response_id"))
+                            if e.get("format", "pcm16") != "pcm16":
+                                raise ValueError("invalid warmup audio format")
+                            delta = e.get("delta")
+                            if type(delta) is not str:
+                                raise ValueError("invalid warmup audio delta")
+                            try:
+                                audio = _base64.b64decode(delta, validate=True)
+                            except (ValueError, binascii.Error):
+                                raise ValueError("invalid warmup audio encoding") from None
+                            if len(audio) % 2:
+                                raise ValueError("invalid warmup PCM16 alignment")
+                            if audio and rid != "unbound":
+                                if len(audio_responses) >= 16 and rid not in audio_responses:
+                                    raise RuntimeError("warmup response capacity exceeded")
+                                chunks, byte_count = audio_responses.get(rid, (0, 0))
+                                audio_responses[rid] = (chunks + 1, byte_count + len(audio))
+                        elif kind == "response.done":
+                            response = e.get("response")
+                            if not isinstance(response, dict):
+                                raise ValueError("invalid warmup response")
+                            rid = _warmup_id(response.get("id"))
+                            status = response.get("status")
+                            chunks, byte_count = audio_responses.get(rid, (0, 0))
+                            has_audio = rid != "unbound" and byte_count > 0
+                            ok = status == "completed" and has_audio
+                            evidence.update(response_id=rid, response_status=status if status in ("completed", "failed", "cancelled", "incomplete") else "unknown",
+                                            strict_status=status == "completed", audio_chunks=chunks, audio_bytes=byte_count)
+                            _warmup_event("warmup_realtime_response", "terminal", "failed" if status in ("failed", "cancelled") else "completed" if ok else "unavailable",
+                                          step=step, has_audio=has_audio, **evidence)
+                            if status in ("failed", "cancelled"):
+                                raise RuntimeError("native warmup response failed")
+                            return ok
+                    return False  # clean disconnect is not a completion receipt
+
+                task = asyncio.create_task(rd())
+                try:
+                    n = SR * 80 // 1000
+                    for k in range(0, pcm.size, n):
+                        if task.done():
+                            return await task  # observe reader failures, never just a done flag
+                        await ws.send(_json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm[k:k + n].tobytes()).decode(),
+                                                   "format": "pcm_f32le", "sample_rate_hz": SR}))
+                        await asyncio.sleep(0.08)
+                    return await task if task.done() else False
+                finally:
+                    task.cancel()
+                    try:
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await task
+                    finally:
+                        with contextlib.suppress(websockets.ConnectionClosed):
+                            await ws.send(_json.dumps({"type": "session.close"}))
+        except websockets.ConnectionClosed:
+            return False
     return asyncio.run(run())
 
 
-def turn_prob_http(audio: np.ndarray, lang: str, said: str) -> float:
+def _warmup_http_json(req, timeout_s, step, operation, planned_request=None):
+    """Trace urllib open-to-headers versus body-read/JSON; not a total request deadline."""
+    import json as _json, urllib.request, uuid
+    if step is None:  # preserve the ordinary live helper's timeout, body and diagnostics
+        with urllib.request.urlopen(req, timeout=timeout_s) as r:
+            return _json.load(r)
+    fields = dict(step=step, operation=operation, planned_request=_warmup_id(planned_request) if planned_request is not None else "warmup-" + uuid.uuid4().hex,
+                  http_timeout_ms=round(timeout_s * 1000, 3))
+    if operation == "turn_check":
+        # The selected server reads this header before adding its chatcmpl- prefix.
+        # Keep the observed native response ID separate; a sent alias is not a receipt.
+        req.add_header("X-Request-Id", fields["planned_request"])
+        fields["client_request_id"] = fields["planned_request"]
+    phase = "open_headers"
+    phase_ns = time.monotonic_ns()
+    _warmup_event("warmup_http", "start", "attempt", http_phase=phase, **fields)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as r:
+            _warmup_event("warmup_http", "terminal", "completed", http_phase=phase, started_ns=phase_ns,
+                          duration_field="http_open_headers_ms", status_code=r.status, **fields)
+            phase = "body_read"
+            phase_ns = time.monotonic_ns()
+            _warmup_event("warmup_http", "start", "attempt", http_phase=phase, **fields)
+            result = _json.load(r)
+    except Exception as exc:  # noqa: BLE001 -- annotate the observed boundary, leave failure with caller
+        _warmup_event("warmup_http", "terminal", "failed", http_phase=phase, started_ns=phase_ns,
+                      duration_field="http_open_headers_ms" if phase == "open_headers" else "http_body_read_ms",
+                      exception_type=type(exc).__name__, **fields)
+        raise
+    _warmup_event("warmup_http", "terminal", "completed", http_phase=phase, started_ns=phase_ns,
+                  duration_field="http_body_read_ms", response_id=_warmup_id(result.get("id")) if isinstance(result, dict) else "unbound", **fields)
+    return result
+
+
+def turn_prob_http(audio: np.ndarray, lang: str, said: str, *, timeout_s: float = 10, warmup_step: int | None = None, planned_request: str | None = None) -> tuple[float, float]:
     """Turn question: ask this server's stage 0 directly (/v1/chat/completions, text only, one token, with logprobs). Returns P(finished)."""
     import io, json as _json, urllib.request, wave
     global _MODEL_ID
     if _MODEL_ID is None:
-        with urllib.request.urlopen(_self_url() + "/v1/models", timeout=5) as r:
-            _MODEL_ID = _json.load(r)["data"][0]["id"]
+        _MODEL_ID = _warmup_http_json(_self_url() + "/v1/models", 5, warmup_step, "models", planned_request)["data"][0]["id"]
     bio = io.BytesIO()
     with wave.open(bio, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
@@ -224,8 +380,7 @@ def turn_prob_http(audio: np.ndarray, lang: str, said: str) -> float:
             "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "user", "content": [{"type": "text", "text": text}, {"type": "input_audio", "input_audio": {"data": base64.b64encode(bio.getvalue()).decode(), "format": "wav"}}]}]}
     req = urllib.request.Request(_self_url() + "/v1/chat/completions", data=_json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        j = _json.load(r)
+    j = _warmup_http_json(req, timeout_s, warmup_step, "turn_check", planned_request)
     top = {}
     for tk in j["choices"][0]["logprobs"]["content"][0]["top_logprobs"]:
         k = tk["token"].strip()
