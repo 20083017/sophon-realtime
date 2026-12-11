@@ -5,6 +5,8 @@ from collections.abc import Mapping
 import copy
 from dataclasses import dataclass, field
 import json
+import io
+import wave
 import logging
 import os
 import threading
@@ -19,6 +21,7 @@ from test_logging_contract import ROOT, load_helper
 
 LU = load_helper(ROOT / 'tag/plugin/sophon_realtime/logging_utils.py')
 TOOLS = load_helper(ROOT / 'tag/plugin/sophon_realtime/tools.py')
+TOOL_DIAGNOSTICS = load_helper(ROOT / 'tag/plugin/sophon_realtime/tool_diagnostics.py')
 RAW_CALL = '<tool_call>{"name":"mario_skill","arguments":{"skill":"vehicle_query","params":{"vehicle_id":"DEMO_CAR"}}}</tool_call>'
 
 
@@ -35,7 +38,7 @@ def native_fixture():
               RES_TIMEOUT=15., PERIODIC_S=0, CHECKS=[10.], THRS=[.9], IGNORE_SHORT=False,
               FALLBACK_S=2., BC_RESUME=False, MIN_RELEASE=0, MIN_RELEASE_AFTER=0,
               SPEC_AT=0, SPEC_MIN_SPEECH=.3, RETRY_MAX=3, VISION=False,
-              HIST_TURNS=8, HIST_SEC=120, _tools=TOOLS, _display=lambda text, _: text,
+              HIST_TURNS=8, HIST_SEC=120, _tools=TOOLS, _tool_diagnostics=TOOL_DIAGNOSTICS, _display=lambda text, _: text,
               SYS={'en': 'synthetic instructions', 'zh': 'synthetic instructions'})
     ns = original_classes('tag/plugin/sophon_realtime/duplex.py',
                           ['_Res', 'SophonBuffer', 'SophonRealtimeDuplexPlugin', '_request_diag', '_trim_said'], ns)
@@ -200,15 +203,148 @@ class NativeCorrelationTests(unittest.TestCase):
         append_audio(self.buf)
         self.assertEqual(self.buf._payload('reply')['input_item_id'], 'input_B')
 
-    def test_voiced_A_merged_with_B_is_unbound(self):
+    def test_cross_owner_recovery_refuses_A_audio_and_keeps_verified_B(self):
         self.buf.latch_input_item_id('input_A'); append_audio(self.buf)
         self.buf._accept_reply(bytes(self.buf.utt))
         self.buf.latch_input_item_id('input_B'); append_audio(self.buf)
-        self.assertTrue(self.buf.merge_pending)
+        self.assertFalse(self.buf.merge_pending)
+        self.assertIsNone(self.buf.mute_rid)
+        self.assertEqual(len(self.buf.utt), 1920 * 4)
+        _, info = plan_reply(self.plugin, self.buf)
+        self.assertEqual(info['input_item_id'], 'input_B')
+        self.plugin._announce(info)
+        self.assertEqual(self.events[0][1]['input_item_id'], 'input_B')
+
+    def test_unknown_previous_audio_cannot_inherit_into_verified_B(self):
+        append_audio(self.buf)
+        self.buf._accept_reply(bytes(self.buf.utt))
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf)
+        self.assertFalse(self.buf.merge_pending)
+        self.assertEqual(len(self.buf.utt), 1920 * 4)
+        self.assertEqual(self.buf._payload('reply')['input_item_id'], 'input_B')
+
+    def test_current_latch_alone_cannot_authorize_recovery_of_mixed_preroll(self):
+        self.buf.latch_input_item_id('input_A'); append_audio(self.buf)
+        self.buf._accept_reply(bytes(self.buf.utt))
+        append_audio(self.buf, .1, 640)
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf, .1, 1280)
+        self.assertFalse(self.buf.merge_pending)
+        self.assertEqual(len(self.buf.utt), 1920 * 4)
         _, info = plan_reply(self.plugin, self.buf)
         self.assertIsNone(info['input_item_id'])
         self.plugin._announce(info)
         self.assertEqual(self.events, [])
+
+    def test_unbound_voiced_preroll_cannot_be_repaired_by_same_previous_latch(self):
+        append_audio(self.buf, .1, 640)
+        self.buf.latch_input_item_id('input_B')
+        self.buf.prev_user = np.full(1920, .2, np.float32)
+        self.buf.prev_user_input_item_id = 'input_B'; self.buf.t_reply = time.monotonic()
+        append_audio(self.buf, .1, 1280)
+        self.assertFalse(self.buf.merge_pending)
+        self.assertIsNone(self.buf._payload('reply')['input_item_id'])
+        self.assertEqual(len(self.buf.utt), 1920 * 4)
+
+    def test_same_B_recovery_prepends_actual_previous_samples(self):
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf, .2)
+        previous = bytes(self.buf.utt); self.buf._accept_reply(previous)
+        append_audio(self.buf, .1)
+        self.assertTrue(self.buf.merge_pending)
+        self.assertEqual(bytes(self.buf.utt[:len(previous)]), previous)
+        self.assertEqual(len(self.buf.utt), 3840 * 4)
+        self.assertEqual(self.buf._payload('reply')['input_item_id'], 'input_B')
+
+    def test_expired_same_owner_recovery_is_skipped(self):
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf)
+        self.buf._accept_reply(bytes(self.buf.utt)); self.buf.t_reply -= 3
+        append_audio(self.buf)
+        self.assertFalse(self.buf.merge_pending)
+        self.assertEqual(len(self.buf.utt), 1920 * 4)
+        self.assertEqual(self.buf._payload('reply')['input_item_id'], 'input_B')
+
+    def test_original_Greeting_then_Turn2_source_audio_does_not_cross_merge(self):
+        self.ns['FALLBACK_S'] = 1000.; self.ns['CHECKS'] = [1000.]
+        def feed(name):
+            with wave.open(str(ROOT / 'live/cases/s1b-tool-flow-v1' / name), 'rb') as wav:
+                self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 24000))
+                pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2').astype(np.float32) / 32768
+            # Deterministic CPU resampling of the pinned originals, no ASR/model.
+            pcm = np.interp(np.arange(len(pcm) * 2 // 3) * 1.5, np.arange(len(pcm)), pcm).astype('<f4')
+            pcm = np.pad(pcm, (0, (-len(pcm)) % 320))
+            for start in range(0, len(pcm), 320):
+                self.buf.prepare_append({'format':'pcm_f32le', 'sample_rate_hz':16000,
+                    'audio':base64.b64encode(pcm[start:start+320].tobytes()).decode()},
+                    operation_id='original_fixture', chunk_period_ms=20, allow_emit=False)
+            return pcm
+        self.buf.latch_input_item_id('Greeting_A'); feed('turn1.wav')
+        self.assertEqual(self.buf._payload('reply')['input_item_id'], 'Greeting_A')
+        self.buf._accept_reply(bytes(self.buf.utt))
+        self.buf.latch_input_item_id('Turn2_B'); turn2 = feed('turn2.wav')
+        self.assertFalse(self.buf.merge_pending)
+        self.assertLessEqual(len(self.buf.utt), turn2.size * 4)
+        reservation = self.buf.prepare_commit(operation_id='fixture_reply', chunk_period_ms=20)
+        self.assertEqual(reservation.payload['input_item_id'], 'Turn2_B')
+        _, info = plan_reply(self.plugin, self.buf, reservation.payload)
+        self.assertEqual(info['input_item_id'], 'Turn2_B')
+        self.plugin._announce(info)
+        self.assertEqual(self.events[0][1]['input_item_id'], 'Turn2_B')
+
+    def test_first_assignment_and_first_loss_have_actual_source_operands(self):
+        stream = io.StringIO(); logger = self.ns['logger']
+        logger.handlers = [logging.StreamHandler(stream)]; logger.setLevel(logging.INFO)
+        self.buf.latch_input_item_id('input_A'); append_audio(self.buf)
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf)
+        rows = [json.loads(line) for line in stream.getvalue().splitlines()]
+        rows = [r for r in rows if r['event'] == 'input_owner_witness']
+        self.assertEqual([r['owner_boundary'] for r in rows], ['first_assignment', 'null_transition'])
+        first, loss = rows
+        self.assertFalse(first['utt_input_seen_before']); self.assertTrue(first['utt_input_seen_after'])
+        self.assertIsNone(first['utt_input_item_id_before'])
+        self.assertEqual(first['utt_input_item_id_after'], 'input_A')
+        self.assertEqual(first['contributing_input_item_id'], 'input_A')
+        self.assertEqual(first['owner_source'], 'preroll')
+        self.assertEqual(loss['utt_input_item_id_before'], 'input_A')
+        self.assertIsNone(loss['utt_input_item_id_after'])
+        self.assertEqual(loss['contributing_input_item_id'], 'input_B')
+        self.assertEqual(loss['owner_source'], 'frame')
+        for row in rows:
+            self.assertNotIn('metadata_omitted', row)
+            self.assertIn('ts_utc', row); self.assertIn('clock_origin', row)
+            self.assertEqual(row['clock_domain'], 'backend_monotonic')
+            self.assertEqual(row['planned_request'], 'unbound')
+            self.assertFalse(row['trace_complete'])
+        self.assertIsNone(self.buf._payload('reply')['input_item_id'])
+
+    def test_unknown_first_assignment_is_explicit_and_stays_sticky(self):
+        stream = io.StringIO(); logger = self.ns['logger']
+        logger.handlers = [logging.StreamHandler(stream)]; logger.setLevel(logging.INFO)
+        append_audio(self.buf, .1, 640)
+        self.buf.latch_input_item_id('input_B'); append_audio(self.buf, .1, 1280)
+        rows = [json.loads(line) for line in stream.getvalue().splitlines()]
+        first, = [r for r in rows if r['event'] == 'input_owner_witness']
+        self.assertEqual(first['owner_boundary'], 'first_assignment')
+        self.assertIsNone(first['contributing_input_item_id'])
+        self.assertIsNone(first['utt_input_item_id_after'])
+        self.assertFalse(first['utt_input_seen_before']); self.assertTrue(first['utt_input_seen_after'])
+        self.assertIsNone(self.buf._payload('reply')['input_item_id'])
+        append_audio(self.buf)
+        self.assertIsNone(self.buf._payload('reply')['input_item_id'])
+
+    def test_owner_witness_lifetime_bound_is_explicit_without_changing_samples(self):
+        stream = io.StringIO(); logger = self.ns['logger']
+        logger.handlers = [logging.StreamHandler(stream)]; logger.setLevel(logging.INFO)
+        self.buf.latch_input_item_id('input_B')
+        for _ in range(270):
+            append_audio(self.buf)
+            self.assertEqual(self.buf._payload('reply')['input_item_id'], 'input_B')
+            self.buf._reset_turn()
+        rows = [json.loads(line) for line in stream.getvalue().splitlines()]
+        rows = [r for r in rows if r['event'] == 'input_owner_witness']
+        self.assertLessEqual(len(rows), 256)
+        self.assertEqual(rows[-1]['reason'], 'witness_limit')
+        self.assertFalse(rows[-1]['owner_witness_complete'])
+        self.assertFalse(self.buf._payload('reply')['_sophon_owner_witness_complete'])
+        self.assertLessEqual(len(self.buf._input_witnesses), 3)
 
     def test_idle_silence_does_not_change_owner_and_same_owner_merge_is_valid(self):
         self.buf.latch_input_item_id('input_A'); append_audio(self.buf)

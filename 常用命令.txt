@@ -207,3 +207,22 @@ The earlier live automatic run passed this flow. The new debug/release implement
 第二优先级	消除 SYS_TOOL 过渡语税	300–800 ms	短期（Prompt 层）把过渡语压至 ≤4 字；中期拆两步升级：先对毫秒级工具放开静默直调，后续接入慢外部接口时再补运行时 350–400ms 异步提示音。
 第三优先级	贴合模型原生 chat_template	减少漏调与废话重试	优先确认 Tag 命中 apply_chat_template(..., tools=tools) 而非退回 flatten() 手动拼接；不盲目为了降延迟去强推 vLLM native 自动工具解析。
 第四优先级	四段式真机拆解定靶	避免盲目调优	不凭感觉过度删减 Prompt（少几十个 token 对语音总耗时几乎无感，反易丢护栏）；拿到带 speech_end_sample 的四段耗时后，哪段超标治哪段。
+
+
+
+这里应该如何选择呢? 我希望 antigravity = 开发, workbuddy 部署、测试,分析log, 查 core(搞不定的时候可以 升级到 antigravity查core), 另外,workbuddy 需要可以 把 我们的处理 结果 发送到 飞书呢?并可以接受飞书的 command 进行 下一步 操作
+
+
+
+1、S1： [function-call] Client 端工作（前端减负、播放控制与多轮验证）开发基本完成
+2、S1： [function-call] Server 端工作，进展80%
+     a. 对齐 s2s_sophon，Native Thinker 直接选择工具[原生版本要求s2s先回复一句话]
+     b. 工具调用准入与ASR转写解耦，冻结系统提示词与工具声明 [后续准备与delegation异步链路对比]
+     c. 完成、打断、取消等逻辑实现(较复杂，可能需要逐步细化)
+3、tag1.6.2版本、sophon v2 模型与运行时部署，完成
+4、可观测与诊断，基本完成
+
+
+1、S1： [function-call] 链路优化
+2、System Prompt 优化，提高一些缓存命中率
+3、RoboClient2 与 Sophon 接入设计

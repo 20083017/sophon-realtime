@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sophon-Realtime Tag 1.6.2 架构收口与发布链路轻量化方案</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 14.5px;
+    }
+
+    .layout {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 72px;
+    }
+
+    /* Header */
+    .doc-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      border-radius: 14px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px -12px rgba(15, 23, 42, 0.35);
+    }
+
+    .doc-kicker {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .pill-dark { background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.18); }
+    .pill-blue { background: var(--primary-soft); color: var(--primary); border: 1px solid #bfdbfe; }
+    .pill-green { background: var(--green-soft); color: var(--green); border: 1px solid #a7f3d0; }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid #fde68a; }
+    .pill-red { background: var(--red-soft); color: var(--red); border: 1px solid #fecaca; }
+    .pill-purple { background: var(--purple-soft); color: var(--purple); border: 1px solid #ddd6fe; }
+
+    .doc-header h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      line-height: 1.3;
+      font-weight: 700;
+    }
+
+    .doc-header p {
+      margin: 0;
+      color: #cbd5e1;
+      max-width: 860px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255,255,255,0.14);
+    }
+
+    .meta-item span {
+      display: block;
+      font-size: 11.5px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .meta-item strong {
+      font-size: 13.5px;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    /* Quick Nav */
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 24px;
+      position: sticky;
+      top: 12px;
+      z-index: 20;
+      box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.12);
+    }
+
+    .toc a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .toc a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* Sections */
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 22px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h2 .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    p { margin: 0 0 12px; }
+
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    pre {
+      margin: 12px 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px 18px;
+      border-radius: 9px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 9px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      border-left: 4px solid;
+    }
+    .callout-info { background: var(--primary-soft); border-color: var(--primary); }
+    .callout-warn { background: var(--amber-soft); border-color: var(--amber); }
+    .callout-ok   { background: var(--green-soft); border-color: var(--green); }
+    .callout strong { display: block; margin-bottom: 4px; }
+
+    /* Cards Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin: 14px 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      background: #fcfdff;
+    }
+
+    .card-keep { border-top: 3px solid var(--green); }
+    .card-drop { border-top: 3px solid var(--amber); }
+    .card-mode { border-top: 3px solid var(--primary); }
+
+    .card h4 {
+      margin: 0 0 8px;
+      font-size: 14.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+
+    .card li { margin-bottom: 6px; color: var(--text-muted); }
+    .card li strong { color: var(--text); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    /* Interactive Diff Switcher */
+    .tabs {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Roadmap */
+    .phase {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px dashed var(--border-strong);
+    }
+    .phase:last-child { border-bottom: none; padding-bottom: 0; }
+    .phase-tag {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 7px;
+      padding: 6px 10px;
+      text-align: center;
+      height: fit-content;
+    }
+
+    /* Prompt Box */
+    .prompt-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .copy-btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 6px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #1d4ed8; }
+
+    @media (max-width: 720px) {
+      .layout { padding: 16px 12px 48px; }
+      section { padding: 18px 16px; }
+      .phase { grid-template-columns: 1fr; gap: 8px; }
+      .toc { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+
+    <!-- Header -->
+    <header class="doc-header">
+      <div class="doc-kicker">
+        <span class="pill pill-dark">sophon-realtime · Tag 1.6.2</span>
+        <span class="pill pill-dark">Post-Baseline Simplification</span>
+        <span class="pill pill-dark">状态：待 full8 + barge-in 基线通过后执行</span>
+      </div>
+      <h1>架构收口与发布链路轻量化方案</h1>
+      <p>
+        在 <code>full8 + barge-in</code> 基线验收通过之后，将 Native 归属策略从脆弱的“逐帧混源即永久判空（<code>strict_v3</code>）”收口为高鲁棒性的“主归属绑定 + 过期拦截（<code>turn_gated</code>）”，并将重型诊断抓包与全量证据门控剥离出日常研发与上线主链路。
+      </p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span>前置门槛（Entry Gate）</span>
+          <strong>GPU 4 R5 full8 + barge-in 基线 PASS</strong>
+        </div>
+        <div class="meta-item">
+          <span>核心目标一</span>
+          <strong>消除复杂人声环境下 _input_voiced 误杀</strong>
+        </div>
+        <div class="meta-item">
+          <span>核心目标二</span>
+          <strong>诊断抓包开关化，日常迭代耗时减半</strong>
+        </div>
+        <div class="meta-item">
+          <span>隔离与回滚约束</span>
+          <strong>不动 GPU 3 / Tag 1.5.0；环境变量秒级回滚</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Nav -->
+    <nav class="toc">
+      <a href="#sec-gate">1. 前置基线与问题定性</a>
+      <a href="#sec-boundary">2. 收口边界：留什么 vs 简什么</a>
+      <a href="#sec-ownership">3. 核心改造 A：主归属绑定</a>
+      <a href="#sec-diag">4. 核心改造 B：诊断与验证轻量化</a>
+      <a href="#sec-scenarios">5. 复杂人声与打断场景校验矩阵</a>
+      <a href="#sec-roadmap">6. 分阶段实施与回滚策略</a>
+      <a href="#sec-prompt">7. 可执行 Agent Prompt</a>
+    </nav>
+
+    <!-- Section 1 -->
+    <section id="sec-gate">
+      <h2><span class="sec-num">1</span>前置基线与问题定性</h2>
+      <div class="callout callout-warn">
+        <strong>执行前提（严格顺序）</strong>
+        本方案<strong>不在当前 R5 验收前插队实施</strong>。先完成当前任务（快速打断收口旧 VAD + <code>alias ↔ origin</code> 出口围栏 + 64 条抓包上限），拿到一份干净的 <code>GPU 4 full8 + barge-in</code> 黄金基线后再启动本收口计划，确保任何行为变化都有基线可对照、可回滚。
+      </div>
+      <p>
+        当前 <code>strict_v3</code> 方案解决了打断串台，但为了追求“逐帧声学纯净度”，在生产可用性与研发效率上引入了两类过重负担：
+      </p>
+      <ul>
+        <li><strong>运行时脆弱性（真实环境易误杀）</strong>：Gateway 能量 VAD（保守，起音 300 ms / 静音 900 ms）与 Native 内部底噪门槛（敏感，<code>0.012</code>）天然存在几十毫秒错位。<code>_input_voiced()</code> 采用“混入 1 帧异源或 <code>None</code> 即永久判空且不可洗白”的策略，在安静 WAV 夹具里可以靠精细卡口调通，但上线面对真实车内/室内噪声、轻辅音气音、咳嗽、快速插话尾音时，极易把模型已正确识别的合法工具调用清零。</li>
+        <li><strong>流程过重（日常研发内耗大）</strong>：<code>private-tool-capture</code> 全量抓包、<code>critical_gate</code>、<code>native_seal/footer</code> 严格门控、双端 300+ 全量测试矩阵及独立 2-turn 预跑被绑死在每次改动链路里，单次验证动辄 15–25 分钟，且经常因为纯诊断元数据（而非业务缺陷）阻塞交付。</li>
+      </ul>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-boundary">
+      <h2><span class="sec-num">2</span>收口边界：坚决保留 vs. 降级简化</h2>
+      <p>轻量化的原则是<strong>“砍掉逐帧洁癖和常态重门控，守住防串台、防副作用执行与防音频拼串三条底线”</strong>。</p>
+
+      <div class="grid-2">
+        <div class="card card-keep">
+          <h4><span>坚决保留（核心安全底座）</span> <span class="pill pill-green">Keep</span></h4>
+          <ul>
+            <li><strong>禁止跨轮 <code>turn_merge</code></strong>：<code>MERGE_WINDOW (2000 ms)</code> 内仅允许同一有效、未作废 <code>owner</code> 合并，杜绝把上一轮和本轮语音物理拼成一句。</li>
+            <li><strong>快速打断同步收口旧 VAD</strong>：收到 <code>response.cancel</code> 时立即关闭仍激活的旧 VAD 段，并将旧 <code>input_item_id</code> 写入作废集合（<code>cancelled_owners</code> / tombstone）。</li>
+            <li><strong>工具执行前过期拦截</strong>：在推给 Tool Bridge（9801）执行前核验归属，凡 <code>owner</code> 已被打断作废或已被新轮取代，直接阻断执行（守住 <code>switch_script</code> 等有副作用工具）。</li>
+            <li><strong>出口跨 <code>alias</code> 围栏</strong>：透传 <code>alias ↔ origin_input_item_id</code>，拦截 GPU 无法硬停导致的迟到回复，不冒充新轮签发 <code>response.created</code>。</li>
+            <li><strong>工具续写归属继承</strong>：Continuation 请求继续显式继承父请求 <code>owner</code>，若期间用户打断作废父 <code>owner</code>，续写同样被拦截。</li>
+          </ul>
+        </div>
+
+        <div class="card card-drop">
+          <h4><span>降级简化（消除脆弱与内耗）</span> <span class="pill pill-amber">Simplify</span></h4>
+          <ul>
+            <li><strong><code>_input_voiced()</code> 取消永久判空</strong>：不再因为首帧弱起音抢跑或几帧尾音残留把整轮毒化成 <code>None</code>，改为<strong>主归属绑定（Active Owner Binding）</strong>。</li>
+            <li><strong>松绑毫秒级帧对齐依赖</strong>：保留轻量元数据同步，不再要求 Gateway VAD 与 Native <code>0.012</code> 做到零毫秒误差帧对齐才放行工具调用。</li>
+            <li><strong>重型诊断抓包默认关闭</strong>：<code>SOPHON_DIAG_CAPTURE=0</code> 成为默认生产/开发态，日常运行零抓包落盘开销、不阻塞 <code>close_session</code>。</li>
+            <li><strong>验证流程分层解耦</strong>：将“日常开发快验（<code>dev_fast</code>）”与“深度排障审计（<code>deep_audit</code>）”彻底拆开，日常改动只跑定向单测 + 一次端到端验收。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="sec-ownership">
+      <h2><span class="sec-num">3</span>核心改造 A：归属策略降级（<code>strict_v3</code> → <code>turn_gated</code>）</h2>
+      <p>
+        通过显式配置开关 <code>SOPHON_OWNERSHIP_POLICY</code> 实现平滑切换与零成本回滚：默认值设为 <code>turn_gated</code>，完整保留 <code>strict_v3</code> 分支作为随时可切回的对照组。
+      </p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" onclick="switchTab('policy', 'after', this)">收口后：turn_gated（主归属绑定）</button>
+        <button class="tab-btn" onclick="switchTab('policy', 'before', this)">改造前：strict_v3（逐帧判空）</button>
+      </div>
+
+      <div id="policy-after" class="tab-panel active">
+<pre><code># duplex.py — turn_gated 主归属绑定策略（伪代码示意）
+def _input_voiced(self, owner: str | None) -> None:
+    if self.ownership_policy == "strict_v3":
+        # 保留原有严格逐帧判空分支用于一键回滚
+        ...
+        return
+
+    # turn_gated: 忽略无主前导噪点，始终收敛到最新有效活跃归属
+    if owner is None:
+        return  # 软起音/未分配前的轻辅音帧不再毒化整轮
+
+    if not self.utt_input_seen:
+        self.utt_input_item_id = owner
+        self.utt_input_seen = True
+    elif self.utt_input_item_id != owner:
+        # 跨轮切换且新 owner 有效时，绑定最新活跃 owner（旧音频已被 turn_merge 隔离）
+        # 仅记录轻量级 diagnostic counter，不置 None
+        self._metrics["owner_rebound_count"] += 1
+        self.utt_input_item_id = owner
+
+def _should_suppress_tool_publish(self, req_owner: str | None) -> tuple[bool, str]:
+    # 核心安全闸门不变：仅在“已作废 / 已被新轮取代 / 完全无活跃归属”时拦截
+    active_owner = req_owner or self.current_input_item_id
+    if not active_owner:
+        return True, "no_active_owner"
+    if active_owner in self.cancelled_owners:
+        return True, "owner_cancelled"
+    if self.current_input_item_id and active_owner != self.current_input_item_id:
+        return True, "input_superseded"
+    return False, "ok"</code></pre>
+      </div>
+
+      <div id="policy-before" class="tab-panel">
+<pre><code># duplex.py — 原 strict_v3 逐帧纯净度累加器（高脆性点）
+def _input_voiced(self, owner: str | None) -> None:
+    if not self.utt_input_seen:
+        self.utt_input_item_id = owner   # 若首帧为 None，直接锁定 seen-but-null
+        self.utt_input_seen = True
+    elif self.utt_input_item_id != owner:
+        self.utt_input_item_id = None    # 混入 1 帧异源即永久置 None，无法洗白
+
+# 结果：只要软起音/尾音比 Gateway VAD 早到 20ms 越过 0.012，
+# 整轮 5 秒清晰语音产出的合法 <tool_call> 会因 input_unbound 被清空。</code></pre>
+      </div>
+
+      <div class="callout callout-ok">
+        <strong>为什么这样改依然安全？</strong>
+        32B 全双工多模态模型本身对 20–50 ms 气音、底噪或极短尾音具备极强抗噪能力；真正会造成语义串台的<strong>大段跨轮拼接</strong>已由 <code>turn_merge</code> 归属检查挡住，真正会造成误执行的<strong>打断残余调用</strong>则由 <code>owner_cancelled</code> + <code>input_superseded</code> 在 Tool Bridge 前和 Gateway 出口双闸门挡住。
+      </div>
+    </section>
+
+    <!-- Section 4 -->
+    <section id="sec-diag">
+      <h2><span class="sec-num">4</span>核心改造 B：重型诊断抓包开关化与验证链路轻量化</h2>
+      <p>
+        把“运行时诊断抓包”与“日常研发/发布验收”彻底解耦，拆分为三个清晰档位，日常只跑 <strong>Default / Dev-Fast</strong>，排查疑难杂症时再打开 <strong>Deep-Audit</strong>。
+      </p>
+
+      <div class="grid-3">
+        <div class="card card-mode">
+          <h4><span>生产默认态</span> <span class="pill pill-green">prod</span></h4>
+          <p><code>SOPHON_DIAG_CAPTURE=0</code></p>
+          <ul>
+            <li><strong>零抓包 I/O</strong>：不写 <code>request-*.json</code>、不维护 64 条抓包配额、不阻塞 <code>close_session</code> 等 footer。</li>
+            <li><strong>保留轻量结构化日志</strong>：仅打 1 行关键决策事件（<code>tool_publish</code> / <code>barge_in_fence</code> / <code>owner_rebound</code>）。</li>
+            <li><strong>默认策略</strong>：<code>SOPHON_OWNERSHIP_POLICY=turn_gated</code>。</li>
+          </ul>
+        </div>
+
+        <div class="card card-mode">
+          <h4><span>日常开发快验</span> <span class="pill pill-blue">dev_fast</span></h4>
+          <p>日常改代码后的标准验收流</p>
+          <ul>
+            <li><strong>离线单测（&lt; 10s）</strong>：<code>py_compile</code> + <strong>仅跑本次改动关联的定向单测</strong>，不跑 300+ 无关全量用例。</li>
+            <li><strong>服务切换</strong>：仅核验改动文件哈希并重启 GPU 4 任务栈。</li>
+            <li><strong>真机实测（直冲目标）</strong>：跳过重复 2-turn 预检与重型 <code>critical_gate/seal</code>，直接跑 1 轮 <code>full8 + barge-in</code> 业务验收（看各轮回复、工具调用、打断生效与延迟）。</li>
+          </ul>
+        </div>
+
+        <div class="card card-mode">
+          <h4><span>深度排障审计</span> <span class="pill pill-purple">deep_audit</span></h4>
+          <p><code>SOPHON_DIAG_CAPTURE=1</code></p>
+          <ul>
+            <li><strong>按需显式开启</strong>：仅在定位复杂并发归属或发布大版本前启用。</li>
+            <li><strong>保留完整证据链</strong>：启用 64 请求抓包、Stage-0 完结边界校验、<code>native_seal</code> / footer 落盘检查与完整证据包归档。</li>
+            <li><strong>不绑死日常链路</strong>：平时处于休眠态，不再因抓包格式变更导致业务验收 <code>exit 5</code>。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>迭代耗时与复杂度对比</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>流程环节</th>
+              <th>当前重型流程（R1–R5 排障期）</th>
+              <th>收口后日常流程（<code>dev_fast</code>）</th>
+              <th>收益</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>离线测试</strong></td>
+              <td>Windows 316 用例 + Linux 316 用例 + 62 文件全量校验</td>
+              <td>改动文件 <code>py_compile</code> + 定向单测（~10–25 用例）</td>
+              <td>反馈缩短至 10 秒内</td>
+            </tr>
+            <tr>
+              <td><strong>活体验收步骤</strong></td>
+              <td>独立 2-turn 预检 → 严控 trace-gate → 再跑 full8</td>
+              <td>直接跑 1 轮 <code>full8 + barge-in</code>（Turn 1–2 自然覆盖）</td>
+              <td>省去一整轮重复活体与等待</td>
+            </tr>
+            <tr>
+              <td><strong>诊断采集门控</strong></td>
+              <td>强制开启；缺元数据或撞上限即阻断发布</td>
+              <td><code>SOPHON_DIAG_CAPTURE=0</code> 默认关闭；排障时再开 <code>=1</code></td>
+              <td>消除非业务原因引起的 <code>exit 5</code></td>
+            </tr>
+            <tr>
+              <td><strong>真实语音容错</strong></td>
+              <td>1 帧软起音/尾音偏差即整轮判 <code>None</code> 丢弃工具</td>
+              <td>主归属自动收敛；仅打断/作废时拦截过期执行</td>
+              <td>上线后复杂声学环境误杀率大幅下降</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5 -->
+    <section id="sec-scenarios">
+      <h2><span class="sec-num">5</span>复杂人声与打断场景校验矩阵</h2>
+      <p>收口改造必须通过以下 6 类定向用例（离线单测 + GPU 4 实测），验证“降误杀”的同时“防串台零退化”：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>场景</th>
+              <th>输入与并发条件</th>
+              <th>原 <code>strict_v3</code> 表现</th>
+              <th>收口后 <code>turn_gated</code> 预期行为</th>
+              <th>安全红线判定</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 弱起音抢跑</strong></td>
+              <td>轻辅音提前 40 ms 过 <code>0.012</code>，随后 Gateway 分配 <code>B</code></td>
+              <td><span class="pill pill-red">误杀</span> 判 <code>None</code>，工具清零</td>
+              <td><span class="pill pill-green">通过</span> 忽略无主前导，绑定 <code>B</code> 并正常发布工具</td>
+              <td>合法工具不被误杀</td>
+            </tr>
+            <tr>
+              <td><strong>2. 轻微尾音/噪点</strong></td>
+              <td>轮间 20 ms 残留或轻微环境噪点越过 <code>0.012</code></td>
+              <td><span class="pill pill-red">误杀</span> 跨源混帧永久判 <code>None</code></td>
+              <td><span class="pill pill-green">通过</span> 大段合并被 <code>turn_merge</code> 拦住；当前句收敛到 <code>B</code></td>
+              <td>不跨轮拼接、不误杀</td>
+            </tr>
+            <tr>
+              <td><strong>3. 跨轮 2 秒内连说</strong></td>
+              <td>Greeting(<code>A</code>) 结束 0.7 s 后立即说 Turn 2(<code>B</code>)</td>
+              <td><span class="pill pill-green">已修</span> 拒绝跨源 <code>turn_merge</code></td>
+              <td><span class="pill pill-green">保持</span> 同样拒绝跨源 <code>turn_merge</code>，<code>B</code> 独立成句</td>
+              <td>音频上下文零污染</td>
+            </tr>
+            <tr>
+              <td><strong>4. 极速打断（&lt;900 ms）</strong></td>
+              <td>Turn 7 出声 0.2 ms 内发 <code>response.cancel</code> + Turn 8 语音</td>
+              <td><span class="pill pill-green">R5 已修</span> 收口旧 VAD + 围栏</td>
+              <td><span class="pill pill-green">保持</span> <code>item_7</code> 作废，旧 <code>alias_7</code> 被拦截，Turn 8 拿 <code>item_8</code></td>
+              <td>零串台、零无名回复</td>
+            </tr>
+            <tr>
+              <td><strong>5. 副作用工具迟到</strong></td>
+              <td>Turn 7 被打断后，GPU 迟到吐出 <code>switch_script</code></td>
+              <td><span class="pill pill-green">拦截</span> 归属已作废/取代</td>
+              <td><span class="pill pill-green">保持</span> Tool Bridge 前命中 <code>owner_cancelled</code> 直接阻断</td>
+              <td>有副作用工具零幽灵执行</td>
+            </tr>
+            <tr>
+              <td><strong>6. 工具续写中途被打断</strong></td>
+              <td><code>mario_skill</code> 返回结果触发续写，同时用户抢话开新轮</td>
+              <td><span class="pill pill-green">拦截</span> 续写归属已失效</td>
+              <td><span class="pill pill-green">保持</span> 父归属已作废，续写回复在出口围栏被静默丢弃</td>
+              <td>旧续写不打断新轮</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 6 -->
+    <section id="sec-roadmap">
+      <h2><span class="sec-num">6</span>分阶段实施与回滚策略</h2>
+
+      <div class="phase">
+        <div class="phase-tag">Phase 0<br/>基线锁定</div>
+        <div>
+          <strong>归档 R5 黄金基线（先决条件）</strong>
+          <p>确认当前正在推进的 GPU 4 <code>full8 + barge-in</code>（含快速打断 VAD 收口、<code>alias ↔ origin</code> 出口围栏、64 条抓包上限）全部 PASS，固定 commit hash 与测试指标作为对比锚点。</p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-tag">Phase 1<br/>策略开关</div>
+        <div>
+          <strong>在 <code>duplex.py</code> 新增 <code>SOPHON_OWNERSHIP_POLICY</code>（默认 <code>turn_gated</code>）</strong>
+          <p>实现主归属绑定逻辑，保留 <code>strict_v3</code> 分支不删除；补充 6 类场景定向单测（重点覆盖“弱起音抢跑放行”与“打断后副作用工具必拦”），仅在改动文件上跑定向离线测试。</p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-tag">Phase 2<br/>诊断解耦</div>
+        <div>
+          <strong>重型诊断抓包改为 <code>SOPHON_DIAG_CAPTURE=0</code> 默认关闭</strong>
+          <p>将 <code>private-tool-capture</code>、<code>critical_gate</code>、<code>native_seal</code> 收敛进 <code>deep_audit</code> 显式开关；提供轻量化的 <code>dev_fast</code> 验收入口（定向单测 → 重启 GPU 4 → 直跑 <code>full8 + barge-in</code> 业务断言），不再默认绑定 300+ 无关用例或双端全量矩阵。</p>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-tag">Phase 3<br/>对照验证</div>
+        <div>
+          <strong>GPU 4 轻量化模式实测（不碰 GPU 3 与常驻 Tag 1.5.0）</strong>
+          <p>在 GPU 4 上以 <code>SOPHON_OWNERSHIP_POLICY=turn_gated</code> + <code>SOPHON_DIAG_CAPTURE=0</code> 直接跑一轮 <code>full8 + barge-in</code>，并加跑一组“注入前导软起音/短尾音”的鲁棒性用例，确认工具调用零误杀、打断拦截与 Phase 0 基线一致、延迟持平或更优。</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info" style="margin-top: 16px;">
+        <strong>明确回滚路径（Rollback Plan）</strong>
+        1. <strong>运行时秒级回滚</strong>：无需改代码，设置环境变量 <code>SOPHON_OWNERSHIP_POLICY=strict_v3</code> 与 <code>SOPHON_DIAG_CAPTURE=1</code> 并重启 GPU 4 即可瞬间退回 R5 严格逐帧模式。<br/>
+        2. <strong>服务隔离保障</strong>：全流程仅操作任务独占的 GPU 4（Native 9101 / Bridge 9801 / Gateway 8782），GPU 3 与常驻 Tag 1.5.0（9100 / 9800 / 8780 / 8781）全程零触碰。
+      </div>
+    </section>
+
+    <!-- Section 7 -->
+    <section id="sec-prompt">
+      <h2><span class="sec-num">7</span>基线通过后的可执行 Agent Prompt</h2>
+      <p>等当前的 <code>full8 + barge-in</code> 基线验收通过后，直接复制下面这段指令发给 Coding Agent 即可执行本轻量化收口计划：</p>
+
+      <div class="prompt-header">
+        <span class="pill pill-blue">Post-Baseline Simplification Prompt</span>
+        <button class="copy-btn" onclick="copyPrompt()">复制 Prompt</button>
+      </div>
+      <pre id="agent-prompt"><code>Now that the GPU 4 full8 + barge-in baseline has passed, proceed with the Post-Baseline Architecture Simplification Plan (keep GPU 3 and resident Tag 1.5.0 untouched at all times):
+
+1. Add Policy Switch &amp; De-risk _input_voiced (duplex.py):
+   - Introduce SOPHON_OWNERSHIP_POLICY with values "turn_gated" (new default) and "strict_v3" (preserved intact for instant env-var rollback).
+   - Under "turn_gated":
+     * Do NOT poison an entire utterance to None when soft-onset/preroll frames arrive with owner=None or minor edge frames cross the Gateway VAD vs. Native 0.012 boundary; converge utterance ownership to the active valid current_input_item_id and emit a lightweight metric counter on owner rebind.
+     * STRICTLY KEEP all core concurrency guardrails intact:
+       (a) cross-owner turn_merge refusal,
+       (b) fast barge-in VAD segment close + cancelled_owners tombstone,
+       (c) pre-execution suppression before Tool Bridge whenever req/active owner is cancelled or superseded (protecting side-effecting tools like switch_script),
+       (d) cross-alias output delivery fencing using verified alias ↔ origin_input_item_id, and
+       (e) continuation parent-owner inheritance &amp; cancellation fencing.
+
+2. Gate Heavy Diagnostics Out of the Default Path:
+   - Make heavy per-request capture and strict sealing gates opt-in via SOPHON_DIAG_CAPTURE=1 (default 0 for prod and dev_fast).
+   - When SOPHON_DIAG_CAPTURE=0: skip request-*.json persistence, capture-budget accounting, critical_gate, and native_seal/footer waits; keep only concise structured logs for owner transitions, tool publish decisions, and barge-in fencing.
+   - Provide a clean dev_fast verification entrypoint that skips unrelated 300+ test matrices and standalone 2-turn pre-checks.
+
+3. Fast, Targeted Verification Only:
+   - Run py_compile on modified files and ONLY focused tests covering:
+     * soft-onset None preroll + minor edge-frame leakage no longer drops valid tool calls under turn_gated,
+     * cross-owner turn_merge still blocked,
+     * cancelled/superseded side-effecting tool calls and late aliases still strictly blocked,
+     * SOPHON_OWNERSHIP_POLICY=strict_v3 rollback still preserves strict behavior,
+     * SOPHON_DIAG_CAPTURE=0 cleanly bypasses capture I/O and seal waits while =1 preserves deep_audit mode.
+
+4. Single GPU 4 Acceptance Run (dev_fast defaults):
+   - Restart only the task-owned GPU 4 Tag 1.6.2 stack with SOPHON_OWNERSHIP_POLICY=turn_gated and SOPHON_DIAG_CAPTURE=0.
+   - Run one direct full8 + barge-in pass (plus a soft-onset/edge-frame tool-call regression if supported) with zero auto-retries.
+   - Report per-turn outcomes, latencies, barge-in behavior, and comparison against the R5 baseline.</code></pre>
+    </section>
+
+  </div>
+
+  <script>
+    function switchTab(group, target, btn) {
+      document.querySelectorAll('[id^="' + group + '-"]').forEach(function (el) {
+        el.classList.remove('active');
+      });
+      document.getElementById(group + '-' + target).classList.add('active');
+      btn.parentElement.querySelectorAll('.tab-btn').forEach(function (b) {
+        b.classList.remove('active');
+      });
+      btn.classList.add('active');
+    }
+
+    function copyPrompt() {
+      var text = document.getElementById('agent-prompt').innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        var btn = document.querySelector('.copy-btn');
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = '复制 Prompt'; }, 1600);
+      });
+    }
+  </script>
+</body>
+</html>

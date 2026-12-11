@@ -16,8 +16,12 @@ import time
 
 _IDS = frozenset(('gateway_session', 'native_session', 'input_item', 'response_id',
                   'native_request', 'planned_request', 'call_id', 'delegation_id',
-                  'control_id', 'owner_id', 'run_id', 'update_id', 'clock_origin',
+                  'control_id', 'owner_id', 'owner_buffer', 'capture_id', 'run_id', 'update_id', 'clock_origin',
                   'session_id', 'turn_id', 'generation_id', 'delivery_id', 'planned_request_id', 'client_request_id'))
+# These owner operands preserve JSON null, distinct from a real ID named unbound.
+_OWNER_IDS = frozenset(('utt_input_item_id_before', 'utt_input_item_id_after',
+                        'contributing_input_item_id', 'previous_input_item_id',
+                        'current_input_item_id', 'source_input_item_id', 'payload_input_item_id'))
 _NUMBERS = frozenset(('epoch', 'revision', 'generation', 'turn', 'count', 'byte_count',
                       'audio_samples', 'audio_bytes', 'text_chars', 'chunks', 'rate',
                       'attempt', 'step', 'status_code', 'queue_size', 'suppressed',
@@ -25,14 +29,20 @@ _NUMBERS = frozenset(('epoch', 'revision', 'generation', 'turn', 'count', 'byte_
                       'silence_ms', 'audio_ms', 'position_ms', 'history_count', 'elapsed_ms',
                       'mono_ms', 'http_timeout_ms', 'http_open_headers_ms', 'http_body_read_ms',
                       'warmup_turn_check_ms', 'warmup_realtime_ms', 'warmup_ready_ms', 'completed_checks',
-                      'initial_attempts', 'initial_completed', 'realtime_attempts', 'realtime_completed', 'audio_chunks'))
+                      'initial_attempts', 'initial_completed', 'realtime_attempts', 'realtime_completed', 'audio_chunks',
+                      'pre_filter_count', 'post_filter_count', 'published_count', 'owner_observation_seq', 'owner_utterance_seq'))
 _FLAGS = frozenset(('has_tools', 'has_history', 'has_instructions', 'interruptible', 'eligible',
-                    'completed', 'accepted', 'capture_dir', 'capture_wav', 'trace_complete', 'has_audio', 'strict_status', 'native_mapping_verified'))
+                    'request_owner_present', 'current_owner_present', 'input_owner_current', 'input_correlated',
+                    'input_suppressed', 'input_superseded', 'parser_ran', 'has_cached_calls',
+                    'utt_input_seen_before', 'utt_input_seen_after', 'source_owner_verified', 'previous_owner_retired',
+                    'owner_witness_complete', 'completed', 'accepted', 'capture_dir', 'capture_wav', 'trace_complete', 'has_audio', 'strict_status', 'native_mapping_verified'))
 _LABEL_FIELDS = frozenset(('reason', 'mapping', 'operation', 'direction', 'detector',
                           'position_source', 'playback', 'native_stop', 'native_drain',
                           'history', 'model_source', 'model_role', 'level', 'control_mode', 'control_status',
-                          'http_phase', 'response_status'))
-_LABELS = frozenset('''exact prefix_compat local_owner unbound unknown estimated client_claimed
+                          'http_phase', 'response_status', 'speculative_release', 'selection_source', 'owner_boundary', 'owner_source'))
+_LABELS = frozenset('''first_assignment null_transition recovery_decision reservation_creation planner_entry
+preroll frame recovery payload same_owner previous_unbound source_unbound cross_owner merge_expired witness_limit
+exact prefix_compat local_owner unbound unknown estimated client_claimed
 unsupported unverified fenced accepted not_accepted receipt followup generation gateway_send
 request response connect update close say tool_result poll capabilities claim cancel truncate release
 input output energy silero INFO DEBUG configured reported asr backoffice stage_0 stage_2
@@ -46,13 +56,17 @@ clarification evidence in_flight context_changed capture_enabled unavailable ign
 failed cancelled start stop native_error engine_cancel gateway_vad no_binding replay_limit
 short_sound turn_threshold request_planned output_matched refusal protocol local_invalidation
 send_failure cleanup_incomplete cleanup_complete invalid_json private_capture schema name arguments query_conflict query_replaced delegation_conflict delegation_invalid
-open_headers body_read models turn_check incomplete
+open_headers body_read models turn_check incomplete non_speculative dropped
+input_unbound input_stale input_superseded input_suppressed speech_fenced already_announced
+no_calls no_bridge mock_mode bridge_queued bridge_push_failed request_admitted not_evaluated
+announced_cache parsed_at_finish interrupted_no_parse finish_failed superseded_muted superseded_unreleased
 delegation_limit response_finished query_unnegotiated query_snapshot_invalid server_error server_closed client_failed'''.split())
 _EXCEPTIONS = frozenset(('TimeoutError', 'ValueError', 'TypeError', 'RuntimeError', 'OSError',
                          'ConnectionError', 'ConnectionClosed', 'ConnectionClosedError',
                          'ConnectionClosedOK', 'CancelledError', 'ClientError', 'JSONDecodeError',
                          'UnicodeError', 'OtherError', 'URLError', 'HTTPError'))
 _TOKEN = re.compile(r'[A-Za-z0-9_.:-]{1,128}\Z')
+_CLOCK_ORIGIN = f'module-{time.monotonic_ns()}'
 
 
 class _LevelBridge(logging.Handler):
@@ -106,9 +120,11 @@ def _metadata(fields):
     omitted = False
     for key, value in fields.items():
         if value is None:
+            if key in _OWNER_IDS:
+                result[key] = None
             continue
         valid = False
-        if key in _IDS:
+        if key in _IDS or key in _OWNER_IDS:
             valid = type(value) is str and _TOKEN.fullmatch(value) is not None and not value.startswith('bk_')
         elif key in _NUMBERS:
             valid = type(value) in (int, float) and 0 <= value <= 2**53 and math.isfinite(value)
@@ -186,6 +202,25 @@ class Context:
         if self._closed:
             return
         emit(self.logger, self.component, event, phase, outcome, debug=debug, **dict(self.fields, **fields))
+
+    def timed_event(self, event, phase='decision', outcome='observed', **fields):
+        """Opt-in observation AFTER caller state snapshot, on this process clock.
+
+        mono_ms is an event timestamp, not generation time or a duration. Native
+        scoped aliases in Context do not establish the missing four-hop join.
+        Legacy records remain unchanged; only explicit callers opt in.
+        """
+        timed = dict(mono_ms=round(time.monotonic_ns() / 1_000_000, 3),
+            clock_domain='backend_monotonic', clock_origin=f'process-{os.getpid()}-{_CLOCK_ORIGIN}',
+            session_id='unbound', turn_id='unbound', generation_id='unbound',
+            delivery_id='unbound', trace_complete=False, **fields)
+        # A bounded caller may retain this metadata-only observation even when
+        # its logger is disabled. UTC is sampled beside mono_ms, before emission;
+        # the routine envelope independently samples UTC at serialization.
+        snapshot = dict(ts_utc=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                        **_metadata(dict(self.fields, **timed)))
+        self.event(event, phase, outcome, **timed)
+        return snapshot
 
     def once(self, event, *, reason, scope=None, **fields):
         if self._closed:

@@ -82,27 +82,48 @@ def _loads(s: str):
         return None
 
 
-def parse_tool_calls(text: str) -> list[dict]:
+def parse_tool_calls(text: str, *, observer=None) -> list[dict]:
     """Well-formed Hermes calls with explicit object arguments (or parameters alias).
 
     A single JSON-object string is also accepted: flatten() forwards Chat
     Completions function.arguments in either string or object form. Invalid or
     missing arguments are not zero-argument calls; only an explicit {} is one.
+    Optional observer receives bounded-position/reason metadata from this same
+    parse, never payload text or an additional UUID. Callback failures are inert.
+    _loads returns None for both JSON null and decode rejection; that reason is
+    deliberately ambiguous rather than reparsing to distinguish them. Candidate
+    char_start/char_end are half-open Python character offsets of the regex
+    match (including the tool delimiters), not UTF-8 byte or audio positions.
     """
     out = []
-    for m in _RE_CALL.finditer(text or ""):
+    for index, m in enumerate(_RE_CALL.finditer(text or "")):
         j = _loads(m.group(1))
-        if not isinstance(j, Mapping) or not isinstance(j.get("name"), str):
-            continue
-        name = j["name"]
-        if not name or name != name.strip() or ("arguments" in j and "parameters" in j):
-            continue
-        args = j.get("arguments", j.get("parameters"))
-        if isinstance(args, str):
-            args = _loads(args)
-        if not isinstance(args, Mapping):
-            continue
-        out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": name, "arguments": args})
+        reason = None
+        if j is None:
+            reason = "json_decode_rejected_or_null"
+        elif not isinstance(j, Mapping):
+            reason = "not_object"
+        elif not isinstance(j.get("name"), str):
+            reason = "invalid_name_type"
+        elif not j["name"] or j["name"] != j["name"].strip():
+            reason = "invalid_name"
+        elif "arguments" in j and "parameters" in j:
+            reason = "ambiguous_arguments"
+        if reason is None:
+            args = j.get("arguments", j.get("parameters"))
+            if isinstance(args, str):
+                args = _loads(args)
+            if not isinstance(args, Mapping):
+                reason = "invalid_arguments"
+            else:
+                out.append({"id": "call_" + uuid.uuid4().hex[:12], "name": j["name"], "arguments": args})
+        if observer is not None:
+            try:
+                observer({"candidate_index": index, "char_start": m.start(), "char_end": m.end(),
+                          "reason": reason or "accepted",
+                          "call_id": out[-1]["id"] if reason is None else None})
+            except Exception:  # diagnostics never change parser acceptance or UUID allocation
+                pass
     return out
 
 

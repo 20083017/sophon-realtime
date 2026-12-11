@@ -256,6 +256,10 @@ class RealtimeSession:
         self._direct_frame_samples = None
         self._direct_sent_owner = None
         self._direct_audio_failed = False
+        self._input_cancel_fence = False       # post-cancel input lifecycle remains strict
+        self._input_cancel_seq = 0            # invalidates an ingress batch already holding the lock
+        self._input_output_fenced = False
+        self._input_output_generation = None  # adapter-local queue snapshot, NOT native ownership
 
     def _timing_emit(self, event, *, observed_at=None, **fields):
         if self._timing is not None:
@@ -422,13 +426,21 @@ class RealtimeSession:
             if self.resp is not None and not self.resp["done"] and self.resp["audio"]:
                 self.resp["closing"] = True                   # the lead-in still playing: its remaining audio stays with it
             r = await self._begin(meta)
+            if r is None: return
             r["forced"] = True; self._track(r)
             r["empty_timer"] = asyncio.get_running_loop().call_later(12.0, lambda: asyncio.ensure_future(self._finish_if_empty(r)))
             # otherwise the engine answers on its own turn detection; nothing to force
         elif t == "response.cancel":
             self._diag.event("speech_control", "decision", "local_only", operation="cancel",
                              response_id=self.resp["id"] if self.resp else None, native_stop="unsupported", playback="unknown")
-            self._invalidate_input()             # local pending proposals only; native stop remains unsupported
+            if self.tool_execution_policy == DIRECT_POLICY or self._input_cancel_fence:
+                try:
+                    await self._cancel_input()
+                finally:
+                    for response in list(self._open):
+                        if not response["done"]: await self._finish(response, "cancelled")
+            else:
+                self._invalidate_input()         # legacy local-only path
         elif t == "conversation.item.truncate":
             self._diag.event("speech_control", "decision", "local_only", operation="truncate",
                              position_source="client_claimed", position_ms=ev.get("audio_end_ms"), history="unsupported", playback="unknown")
@@ -447,6 +459,41 @@ class RealtimeSession:
         for key in ("empty_timer", "no_audio_wait"):
             if r.get(key) is not None: r[key].cancel()
 
+    async def _cancel_input(self):
+        """Close A, discard its unsent tail, then ACK Native owner-clear.
+
+        The local fence is synchronous and precedes the input lock/transport.
+        Audio, idle ticks and the clear share the same ingress/write locks.
+        No timeout expansion, synthetic silence, native stop or drain claim.
+        """
+        self._input_cancel_fence = True
+        self._input_cancel_seq += 1
+        self._input_output_fenced = True
+        self._input_output_generation = None
+        for response in self._open:
+            if not response["done"]: self._fence_speech(response)
+        self._invalidate_input()
+        try:
+            async with self._direct_audio_lock:
+                if self.vad_on: await self._vad_end()
+                self._invalidate_input()         # also settle/cancel ASR started by the explicit endpoint
+                self.user_item = None; self.user_audio = []
+                self.vad_voiced = 0; self.vad_silence = 0.0
+                self._direct_candidate.clear(); self._direct_candidate_samples = 0
+                self._direct_audio_rem = np.zeros(0, np.float32)
+                if hasattr(self, "pre_audio"): self.pre_audio.clear()
+                if hasattr(self, "sv_buf"): self.sv_buf.clear()
+                if hasattr(self, "svad"): self.svad = None  # discard the detector's partial old frame too
+                if self.engine is None: raise RuntimeError("native input connection is unavailable")
+                await self.engine.send_audio(np.empty(0, np.float32), input_item_id=None)
+                self._direct_sent_owner = None
+        except BaseException:
+            self._direct_audio_failed = True
+            self.user_item = None; self.user_audio = []
+            self._direct_candidate.clear(); self._direct_candidate_samples = 0
+            self._direct_audio_rem = np.zeros(0, np.float32)
+            raise
+
     async def _speech_control_event(self, ev):
         """Local projection fence is not a native stop or authoritative history ACK."""
         async with self._speech_lock:
@@ -458,9 +505,10 @@ class RealtimeSession:
                         or type(ev.get("content_index", 0)) is not int or ev.get("content_index", 0) != 0)):
                 return await self.error("Speech control target/position is invalid", "invalid_value", ev.get("event_id"))
             self._fence_speech(r)                       # before any network/transport await
-            self._invalidate_input()
+            if op != "cancel": self._invalidate_input()
             receipt = {"status": "unsupported"}
             try:
+                if op == "cancel": await self._cancel_input()
                 if self.engine is not None:
                     receipt = await self.engine.speech_control(op, r["id"], target_rid=r.get("erid"),
                         audio_end_ms=ev.get("audio_end_ms"), content_index=ev.get("content_index", 0))
@@ -531,6 +579,7 @@ class RealtimeSession:
         if self.resp is not None and not self.resp["done"] and self.resp["audio"]:
             self.resp["closing"] = True
         r = await self._begin(rq.get("metadata"))
+        if r is None: return
         r["forced"] = True; r["say"] = text; self._track(r)
         if rq.get("interruptible") is False:
             self.hold = r
@@ -556,11 +605,13 @@ class RealtimeSession:
         Sub-frame remainders survive client chunks and idle ticks. No DSP/VAD
         thresholds change; two seconds of unresolved candidate audio fail closed.
         """
-        if self.tool_execution_policy != DIRECT_POLICY:
+        if self.tool_execution_policy != DIRECT_POLICY and not self._input_cancel_fence:
             if not idle: await self._vad(a)
             await self.engine.send_audio(a)
             return
+        cancel_seq = self._input_cancel_seq
         async with self._direct_audio_lock:
+            if cancel_seq != self._input_cancel_seq: return
             if self._direct_audio_failed or self.closed:
                 raise RuntimeError("direct input ingress is closed or unconfirmed")
             try:
@@ -571,6 +622,7 @@ class RealtimeSession:
                 end = x.size // n * n
                 self._direct_audio_rem = x[end:].copy()
                 for offset in range(0, end, n):
+                    if cancel_seq != self._input_cancel_seq: return
                     if self._direct_audio_failed or self.closed:
                         raise RuntimeError("direct input ingress is closed or unconfirmed")
                     frame = x[offset:offset + n]
@@ -578,7 +630,17 @@ class RealtimeSession:
                         raise RuntimeError("direct input onset exceeded the bounded candidate buffer")
                     was_on = self.vad_on
                     await self._vad(frame)
-                    if not was_on and not self.vad_on and self.vad_voiced > 0:
+                    if cancel_seq != self._input_cancel_seq: return
+                    # Tag's energy VAD has a fixed lower floor of 0.012,
+                    # below the gateway's speech-start classifier. A soft onset
+                    # can otherwise leave here under A/None and poison Tag's
+                    # voiced preroll before B's real metadata latch. Hold such
+                    # source samples at THIS pre-send boundary too. Peak is a
+                    # conservative test across both 320/512-sample framing; it
+                    # does not change either VAD or allocate an input identity.
+                    # Rejected candidates still flush under their prior owner.
+                    potential_native_voice = np.any(np.abs(frame) > 0.012)
+                    if not was_on and not self.vad_on and (self.vad_voiced > 0 or potential_native_voice):
                         self._direct_candidate.append(frame.copy())
                         self._direct_candidate_samples += n
                         continue
@@ -593,10 +655,17 @@ class RealtimeSession:
                         # write lock also orders idle silence behind active latches.
                         await self.engine.send_audio(frame)
                     else:
+                        if self._input_cancel_fence and self.user_item != self._direct_sent_owner:
+                            self._input_output_fenced = True
+                            self._input_output_generation = None
                         await self.engine.send_audio(frame, input_item_id=self.user_item)
                         self._direct_sent_owner = self.user_item
+                        if self._input_cancel_fence and self.user_item is not None:
+                            self._input_output_generation = self.engine.input_generation
+                            self._input_output_fenced = False
             except BaseException:
                 self._direct_audio_failed = True
+                if self._input_cancel_fence: self._input_output_fenced = True
                 self._direct_candidate.clear(); self._direct_candidate_samples = 0
                 self._direct_audio_rem = np.zeros(0, np.float32)
                 self._invalidate_input()
@@ -864,7 +933,7 @@ class RealtimeSession:
 
     # ------------------------------------------------------------ responses
     async def _begin(self, metadata=None, erid=None) -> dict | None:
-        if self.closed:
+        if self.closed or self._input_output_fenced:
             return None
         r = {"id": _id("resp"), "item_id": _id("item"), "text": "", "calls": [], "audio": False, "done": False, "t0": time.monotonic(),
              "metadata": metadata, "erid": erid, "_owner": (self._generation, self._turn, self.user_item)}
@@ -1335,6 +1404,7 @@ class RealtimeSession:
             if self.resp is not None and not self.resp["done"] and self.resp["audio"]:
                 self.resp["closing"] = True
             r = await self._begin(metadata)
+            if r is None: return
             r["forced"] = True; r["tool_results"] = True; self._track(r)
             try:
                 for i, (cid, state) in enumerate(outs):
@@ -1391,7 +1461,7 @@ class RealtimeSession:
             self.calls[cid] = state                          # reserve before any transport await
             r = (self.resp if (self.resp is not None and not self.resp["done"] and self.resp.get("_owner") == owner)
                  else await self._begin())
-            if not self._tool_current(e):
+            if r is None or not self._tool_current(e):
                 return
             idx = (1 if r["audio"] else 0) + len(r["calls"])
             item = {"id": _id("item"), "object": "realtime.item", "type": "function_call", "status": "in_progress",
@@ -1472,7 +1542,7 @@ class RealtimeSession:
         fail closed for new IDs; admitted active streams can still finish. Bound
         both cardinality and key size; close releases the entire owner.
         """
-        if self.closed:
+        if self.closed or self._input_output_fenced:
             return False
         if erid is None:
             return True                       # anonymous legacy stream has no proven native identity
@@ -1515,6 +1585,11 @@ class RealtimeSession:
             if self.closed:
                 return
             t = e["t"]
+            if self._input_cancel_fence and t in ("audio", "text", "done", "cancel"):
+                if (self._input_output_fenced or self._direct_audio_failed
+                        or e.get("_input_generation") != self._input_output_generation
+                        or e.get("_input_generation") != self.engine.input_generation):
+                    continue                  # before _route/_begin: no response/alias side effects
             controlled_response = None
             if self._speech_enabled and t in ("audio", "text", "done"):
                 generation = e.get("speech_generation")

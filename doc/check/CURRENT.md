@@ -1,9 +1,190 @@
 # Current Plan
 
+## SOURCE-FENCED-BARGE-GPU4-R5 — APPROVED; P0 PASS / P1 IN_PROGRESS
+
+Actual human approval2026-12-11 (latest pasted_content71d3): pure editable-repo
+pivot, no third-party patch/monkeypatch. First verify project suppression; then
+cancel closes active GatewayVAD, retires old input, acknowledges Nativeowner-clear,
+holds post-cancel output until genuine new speech_started/ownerACK. Nativeproject
+suppresses cancelled/superseded verified request owners before alias allocation.
+strict_v3/helper unknown-response checks, Nativeownership equality, _input_voiced,
+turn_merge, tools.py parser and six protected prompt/render/route pins unchanged.
+
+P0 CODE-CONFIRMED: installed vllm-omni0.30 model_channel.py605-631 iterates project
+without fallback; zero yields -> (None,False), never enters alias allocation948.
+Earlier allocation273 requires supports_concurrent_turn_requests; config.py99
+False and Tagcapabilities1281-1289 does not enable it. Existing mute/terminal
+zero-yield patterns reused. Source reads only, no serving imports/probes/edits.
+Existing upstream alias mapping remains unavailable; no guessed downstream join.
+
+DesignB: explicit cancel/input-boundary/ordered metadataACK fence; real new onset
+allocates next input, never artificial900.000ms driver delay. Drop old partial /
+candidate input at cancellation rather than mixing with new owner. Source outputs
+use immutable request owner and actual current/retired state, not alias ordinal
+or latest Gatewayowner. In-flight output is fenced across owner-clearACK/new-owner
+admission; no NativeGPUstop/drain/history claim. Capture64requests, independent
+24runs; same per-request limits, immutable inventory, consumer/seal/footer edges
+consistent; capture payload<=5529600bytes, validator ceiling6MiB.
+
+P1 product owner: Tagduplex, Liveadapters/realtime, new focused lifecycle tests.
+Tooling owner: Tagtool_diagnostics/existing capture tests, NEW R5private helpers/
+budget consumer/seal/tests and full8-only one-shot controller; R4helpers immutable.
+Primary: existing plan/CHECK/CURRENT, canonicalprivatehandoff, final acceptance,
+protected pins, preparation and operator releases. One writer per file.
+P1 compile modified files and targeted cases only (alias-prevention / cancelled
+or superseded source output, activeVADfastbarge, queued output before/after owner
+admission, valid new owner, unknown/conflicting ownership,64budget/consumer/seal).
+Windows-test3.12.16 product; windows-control3.14 controls where applicable. Linux
+specific checks ONLY if POSIX persistence behavior changes; NO300+suite matrix.
+P2 verified candidate/active hash manifests and private R5preparation, no installs.
+P3 fresh exact R4owned receipts/source/member verification, stop old task stack
+BEFORE active-source replacement; mandatory sync exclusions; isolated R5root/
+caches, ONE reviewed launch and actual-loaded-code/readiness Gate1.
+P4 directly ONE fresh full8/barge on GPU4, fresh inventory, NOtwo-input precheck,
+existing720000.000ms hard/60000.000ms turn bounds, zero auto retries; any failure
+STOP further live work. GPU3/residents/MPS/shared env/weights/Mario/ASR untouched.
+P5 preserve all evidence, strict postrun provenance/tool/Stage0/seal/footer/budget
+gates and per-turn client metrics; leave GPU4running. No Git lifecycle authorized.
+R5full8 allowance0/1, two-input0/notauthorized; R4historical1/1 unchanged.
+
+
+## CONTINUATION-PROVENANCE-GPU4-R4 — PARTIAL; BLOCKED/category7; no retry
+
+Plan: [existing v3 plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md).
+Evidence/results: [canonical CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md), R4P4/P5section.
+Check ALLstrictPASS incl continuation/Stage0/Nativeack/footer. Same-stack full8
+turns1..6passed; target7cancelled; Turn8unbound-input response.created rejection,
+driver/controller5. Full8postrun strict diagnostics FAIL; processcapturecap24hit.
+Counters1/1/no retries, both allowances consumed. GPU4left running lastverified
+2026-12-10T10:44:25.035141+00:00; current continuation_provenance_scope.runtime.
+Primary verified141snapshots/8478335bytes; no further effects. Usercontinue during
+P5used for local reconciliation/report, not renewed model attempts. See CHECK.
+
+## RECOVERY-GATE-GPU4-R3 — PARTIAL; BLOCKED/category7; no retry
+
+Latest actual result: ONE check driverPASS but controller5/THREE strict gatesFAIL.
+Counters1/0; full8 NOT claimed/run; no retry. All Turn2admissions ownerB, no null
+transition witnessed; continuation capture request08 owner_payload_association
+proof gap, not a demonstrated frame-poisoning pivot trigger. RawStage0/nativeack/
+persisted footer observed; acceptance still FAIL. GPU4last verified running
+2026-12-10T08:13:14.120294+00:00. Primary reconciled81files/2365232bytes locally
+after operator interruption. No new remote operations/source changes. See CHECK;
+STOP further live attempts; proposed offline provenance correction only, no edits.
+
+
+Latest: P3 oldstop/source/57+14/fresh executed identity/60492.446ms idle Gate1 PASS.
+Primary verified45files/1020938bytes; canonical runtime is recovery_gate_scope.runtime.
+P4 ONE conditional invocation released under existing human R3approval; fresh
+preflight then check, only clean three-gate PASS permits fresh full8/barge.
+Counters last verified0/0; no retry/policy pivot implementation.
+
+Actual human confirmed cross-turn recovery fix +owner-transition telemetry +real
+Stage0 completion/Native seal-drain trace fixes, mandatory offline-first Windows
+and isolatedLinux3.12.16 full focused gates/hash verification, then ONLY taskGPU4
+restart/ONE bounded Greeting->Turn2check. Only if boundB admissions/genuine
+mario_skill end-to-end/complete Stage0+footer trace all PASS, ONE fresh full8/barge
+on SAME stack. No auto retry. Keep GPU3/protected/resident/shared services untouched;
+leave GPU4running unless applicable failure requires safe owned stop.
+
+Explicit exclusions this run: tools.py parser/prompts/_input_voiced semantics,
+strict_v3, stale/mixed/unbound rejection unchanged; NO turn-level policy pivot
+implementation. If another frame/preroll/tail mismatch still poisons ownerNULL,
+STOP immediately, retain exact transition trace, leaveGPU4running; no ad-hoc frame
+gate patch/retry. Report minimal turn-level execution-gating design preserving
+cross-owner merge refusal and strict stale/superseded pre-execution publish/Bridge
+suppression, then await actual confirmation before pivot/further live attempts.
+
+DesignB: recovery eligible only SAME verified/non-retired new utterance owner;
+unknown/A previous audio cannot prepend to B. Default-OFF private bounded capture
+and routine allowlisted owner-only first/null-transition/recovery decision/
+reservation/planner witnesses with UTC+monotonic_ms/domain/origin; no audio/prompt/
+history payloads. Actual NativeStage0 boundary must be established from installed
+framework contract, not fabricated from Stage2; completeness requires it. Transport
+cleanup and Native sealing/drain are distinct; native_close_pending remains failed
+within existing budgets, no timeout expansion or weakened consumer.
+
+Phases: P1a product recovery/owner witnesses/regressions; parallel bounded read-only
+installed-framework source discovery (no model/GPU probes/imports). P1b actual
+Stage0/close trace integration +final full Windows gate. P2 NEW private staged
+source/isolatedLinux full focused/hash/actual-loaded-source check BEFORE current
+GPU4source/process mutation. P3 receipt-safe oldstop BEFORE active-source replacement,
+verified activation/freshidentity/readiness, ONE detached launch; no relaunch on
+control timeout. P4 ONE WS/max2inputs/checksequence145000.000ms +cleanup12000.000ms/
+hard180000.000ms/turn60000.000ms; conditional ONE fresh WS/max8/fullsequence
+700000.000ms +cleanup12000.000ms/hard720000.000ms, original barge workload. P5
+private evidence/report/current owned receipt/validated stop-not-run argv.
+
+Primary owns existing plan/CHECK/CURRENT/canonicalprivatehandoff/protectedpins and
+phase release. One product writer at a time owns Tagduplex/diagnostics/logging
+copies and direct caller/tests. One operator owns bounded framework source reads;
+later staging/runtime assigned only after exact scope release. Private control
+helpers separate from product; no child delegation or required review panel.
+Preserve R2partial edits/history/otherplans; prior R2check consumed, full8unrun.
+New R3 check/full8 counters0/0 are actual new human allowance, not reset R2budget.
+No install/download/globalframeworkpatch/Mario/ASR/Git operation authorized.
+
+Windows AND isolatedLinux product218/compile13 +private81/compile14 PASS,
+zero skips; candidate62hashes/POSIX persistence/producer-consumer retention PASS.
+P3 receipt-safe oldR2stop BEFORE active11replacement/57verify, fresh taskGPU4
+activation/readiness Gate1 PASS. P4 one-shot release as above; R3attempts last
+verified0/0, pending actual controller claims/results.
+
+## PROVENANCE-FIX-GPU4-R2 — PARTIAL; BLOCKED/category7, STOP
+
+Canonical plan: ../plan/2026-12-08-conversation-latency-instrumentation-v1.md
+CHECK: 2026-12-08-conversation-latency-instrumentation-v1-CHECK.md
+
+Windows3.12.16 +isolatedLinux3.12.16 both166PASS/zero skips; private consumer38
+PASS each; source hashes and fresh1.6.2 activation/readiness PASS. ONE two-input
+check exit5/PARTIAL: Greetingownerbound/audioPASS; Turn2six admissionsNULL,
+validmario_skill parser1/filter0/published0, finalreasoninput_unbound. No tool
+proposal/results. Critical terminal retention improved, but required stage0-finish
+observations missing and footer absent at bounded live gate; later retained
+footer does not upgrade failed acceptance. Three runtime gates failed.
+
+Actual claims singlecheck1/1consumed; conditional full8/barge0/1UNRUN, no retry.
+Explicit user failureSTOP applies; further correction/new live test needs actual
+user direction (category7). Same task-ownedGPU4Native/Bridge/Gateway left running;
+fresh ownership/source/health verified04:40:30.493Z. Stop argv PRIVATE/NOT RUN.
+63private files/1889946bytes hash-verified, raw/terminal evidence retained.
+Primary owns canonical handoff; old R1 stack STOPPED/historical, GPU3/protected
+services untouched. Detailed outcome/limits/evidence in CHECK/privatehandoff.
+
+## TURN2-CAPTURE-GPU4-R1 — PARTIAL; BLOCKED/category7, STOP
+
+Activation54pins/fresh diagnostic modules/readinessPASS. ONE WS/TWO inputs
+exit5: completed audio/no proposal, allowance1/1consumed. All7raw files intact;
+5event streams incomplete (`event_bound`), missing live parser/cache/filter/
+terminal decisions. Native schema equals gateway; completed request has valid
+callraw but null request owner. Offline unchanged-method replay accepts1 then
+strict owner gate suppresses publication. Supported mechanism: unbound input
+provenance, not JSON-format failure. Exact live terminal flags and FIRST
+provenance-loss point remain UNPROVEN; no fabricated definitive trace.
+
+Category7: critical events lost and single allowance exhausted. Task-ownedGPU4
+services persistent; current private receipt02:37:39.887Z, no active child.
+Proposed producer-provenance and reserved-critical-event-budget corrections
+NOTAPPLIED; exact functional edit site requires bounded offline tracing first.
+STOP for actual confirmation before fix/new live test/full8turn/barge/GPU3.
+Detailed evidence/limits/current runtime/stop-not-run argv in CHECK/private
+handoff. Other plans preserved; earlier pending checkpoints below historical.
+
+### Historical approved/in-progress checkpoint
+
+Actualuserapproved minimalprivatecapture +ONEGreeting/Turn2reproduction onGPU4only. P1diagnostics/offline first, then mandatorysourceverification/ownedactivation, then <=2inputs/ONEWS/no retries. Residentservices/GPU3untouched; no parser/owner/promptfix or full8turn/barge untilnewconfirmation. Same canonicalplan/CHECK/privatehandoff; priorresults below retained.
+
+P1/P2 complete: Windows117PASS/parser-parity505PASS/compile6 and isolatedLinux117PASS/compile6/actualframework; six-file source-sync verified. OldGPU4ownedstack stopped/remaining0;54sourcepins/captureconfig finalized; ONE detachedstartupcontroller running, readiness/freshidentity pending. NewNative/GatewayPIDs notyetconfirmed; older64983/89645entries below historical. ONEtwo-inputreproduction UNUSED. Oneoperator handles observation/gatedrepro/privatecollection, primary records/diagnosis; nofix/full8turn/barge/retry/GPU3.
+
+## ACK-FIX-GPU45-R1 — ACK fixed; GPU4 ACTIVE; live PARTIAL/no valid tool call
+
+- Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Windows62+27PASS, isolated Linux62PASS with actual installed native serializer;2sourcefiles verified. GPU4fresh16K activation/readinessPASS; GPU5notallocated.
+- ONE live roundexit5:2inputs bothcompleted/nonemptyaudio, turn1PASS/turn2FAIL toolcriterion;0validtoolproposals,6inputsUNRUN/bargeUNRUN. Native tool_parsecompleted/count0, precise causeunproven; no ownershipACKtimeout/TimeoutError/abort/traceback in bounded newlogs. Overallfunctionalqualification BLOCKED/category7, not fullPASS.
+- OwnedNative/Bridge64983 + Gateway89645 KEEPALIVE onGPU4; sampled53245used/19627freeMiB. Receipt-safe manualstop saved privately NOTRUN. No secondsession/protectedoperation. Latest human "try gpu3 + gpu 4?": asked splitoneinstance versus secondreplica; noGPU3/newrestart/trial before meaningresolved. HistoricalGPU3STOPPED entries retained, newprivate `latest_continuation` governs currentGPU4stack.
+
 ## ACK-FIX-GPU45-R1 - APPROVED / IN_PROGRESS: ownership ACK fix, offline tests, GPU4/5 deploy + Round1
 
 - Same [plan](../plan/2026-12-08-conversation-latency-instrumentation-v1.md) / [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md). Actual user authorized fixing the CODE-CONFIRMED ownership ACK projection defect in `tag/plugin/sophon_realtime/duplex.py`, running Windows+Linux offline regressions (including real `vllm_omni` projection boundary), mandatory-exclusion source sync, target-only GPU4/GPU5 check, isolated persistent 16K Tag 1.6.2 deploy on one verified idle compatible GPU, Gate1 identity/readiness, and bounded Gate2 Round1 automated live test.
-- Preserves strict ownership, deadlines, append-tail barrier, no framework-wide patch, and strict protected-service isolation. Historical diagnosis/teardown entries below retained.
+- Current: Windows62+27PASS, isolated Linux62PASS including actual installed serializer,2sourcefiles transferred/verified. GPU4 persistent16K activation/readinessPASS with fresh executed-source receipt; GPU5notallocated. ONE automatedRound1 running; audio/tool/barge qualification pending. Strict ownership/deadlines/protected-service isolation retained; history below preserved.
 
 ## Round1 ACK diagnosis DONE; isolated stack remains STOPPED
 

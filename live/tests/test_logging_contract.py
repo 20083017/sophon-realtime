@@ -59,6 +59,72 @@ class LoggingContractTests(unittest.TestCase):
                 for key in ('native_request', 'response_id', 'elapsed_ms'):
                     self.assertNotIn(key, record)
 
+    def test_scoped_timed_tool_metadata_and_identical_copies(self):
+        self.assertEqual(HELPERS[0].read_bytes(), HELPERS[1].read_bytes())
+        for path in HELPERS:
+            self.stream.seek(0); self.stream.truncate()
+            m=load_helper(path)
+            context=m.Context(self.logger,'tag_request',planned_request='request_one')
+            context.timed_event('tool_ownership','terminal','observed',reason='input_unbound',
+                request_owner_present=False,current_owner_present=True,parser_ran=True,
+                pre_filter_count=1,post_filter_count=0,published_count=0,
+                speculative_release='held',selection_source='parsed_at_finish')
+            record,=self.records()
+            self.assertNotIn('metadata_omitted',record)
+            self.assertEqual(record['pre_filter_count'],1)
+            self.assertEqual(record['post_filter_count'],0)
+            self.assertEqual(record['ts_utc'],record['timestamp'])
+            self.assertEqual(record['clock_domain'],'backend_monotonic')
+            self.assertTrue(record['clock_origin'].startswith('process-'))
+            self.assertEqual(record['mono_ms'],round(record['mono_ms'],3))
+            self.assertFalse(record['trace_complete'])
+            self.assertTrue(all(record[k]=='unbound' for k in ('session_id','turn_id','generation_id','delivery_id')))
+
+    def test_capture_identity_is_bounded_metadata_not_payload_permission(self):
+        for path in HELPERS:
+            self.stream.seek(0); self.stream.truncate()
+            m = load_helper(path)
+            m.Context(self.logger, 'tag_request').timed_event('tool_ownership', 'admission', 'observed',
+                capture_id='a' * 64)
+            row, = self.records()
+            self.assertEqual(row['capture_id'], 'a' * 64)
+            self.assertNotIn('metadata_omitted', row)
+            for invalid in ('bk_private', 'x' * 129, {'raw_output': 'PRIVATE_SENTINEL'}):
+                self.stream.seek(0); self.stream.truncate()
+                m.emit(self.logger, 'tag_request', 'tool_ownership', 'admission', 'observed',
+                    capture_id=invalid, parent={'raw_output': 'PRIVATE_SENTINEL'})
+                row, = self.records()
+                self.assertNotIn('capture_id', row)
+                self.assertNotIn('parent', row)
+                self.assertTrue(row['metadata_omitted'])
+                self.assertNotIn('PRIVATE_SENTINEL', self.stream.getvalue())
+
+    def test_owner_operands_preserve_null_and_never_normalize_real_unbound_ID(self):
+        for path in HELPERS:
+            self.stream.seek(0); self.stream.truncate()
+            helper = load_helper(path)
+            context = helper.Context(self.logger, 'tag_buffer')
+            snapshot = context.timed_event('input_owner_witness', 'decision', 'observed',
+                owner_boundary='null_transition', owner_source='frame', owner_buffer='buffer-1',
+                owner_observation_seq=2, owner_utterance_seq=0,
+                utt_input_seen_before=True, utt_input_seen_after=True,
+                utt_input_item_id_before='unbound', utt_input_item_id_after=None,
+                contributing_input_item_id='input_B', current_input_item_id='input_B',
+                planned_request='unbound', mapping='unbound')
+            row, = self.records()
+            for observed in (row, snapshot):
+                self.assertNotIn('metadata_omitted', observed)
+                self.assertEqual(observed['utt_input_item_id_before'], 'unbound')
+                self.assertIsNone(observed['utt_input_item_id_after'])
+                self.assertEqual(observed['owner_boundary'], 'null_transition')
+                self.assertIn('ts_utc', observed)
+                self.assertFalse(observed['trace_complete'])
+            self.logger.setLevel(logging.CRITICAL)
+            frozen = context.timed_event('input_owner_witness', contributing_input_item_id=None)
+            self.assertIsNone(frozen['contributing_input_item_id'])
+            self.assertEqual(len(self.records()), 1)
+            self.logger.setLevel(logging.DEBUG)
+
     def test_scoped_level_inherited_filter_and_invalid_setting(self):
         for path in HELPERS:
             m = load_helper(path)

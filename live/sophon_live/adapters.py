@@ -17,6 +17,7 @@ import logging
 import os
 import time
 import uuid
+from types import MappingProxyType
 
 import aiohttp
 import numpy as np
@@ -48,6 +49,17 @@ class VllmOmniAdapter:
         self._speech_state = None
         self._close_future = None
         self._close_failure = None
+        self._close_task = None               # cleanup owner; callers only shield/observe
+        self._closing = asyncio.Event()       # releases receive-side queue backpressure
+        self._native_session_started = False  # only start() owns explicit Native close
+        self._recv_task = None
+        self._recv_ended = False
+        self._native_close_ack = None
+        self._native_close_requested = False
+        self._native_close_deadline = None
+        self._native_close_timeout_s = 2       # TOTAL write-lock/send/receipt budget, not per step
+        self._native_close_reason = "no_binding"
+        self._native_close_receipt = None
         self.q: asyncio.Queue = asyncio.Queue(maxsize=32 if self._speech_enabled else 0)
         self.cfg: dict = {}
         self._tasks: list = []
@@ -59,12 +71,18 @@ class VllmOmniAdapter:
         self._input_ack = None                # single metadata-only transaction under _write_lock
         self._input_ack_timeout_s = 15
         self._input_failed = False            # uncertain ownership cannot fall back to legacy/idle PCM
+        self._input_generation = 0            # LOCAL receive fence, never a native request owner
+        self._input_output_fenced = False
+        self._input_rids = {}                  # immutable alias -> local generation (None = fenced)
 
     async def start(self, *, instructions: str, voice: str, lang: str, tools: list, history: list) -> None:
+        if self._closed:
+            raise RuntimeError("native input connection is closed")
         self._diag.event("session_open", "start", "attempt", operation="connect")
         self._diag.event("session_request", "start", "attempt", debug=True, operation="update",
                          has_tools=bool(tools), has_history=bool(history), has_instructions=bool(instructions))
         self.ws = await websockets.connect(self.url, max_size=None, compression=None, open_timeout=15)
+        self._native_session_started = True
         self.cfg = {"modalities": ["audio", "text"], "input_audio_format": "pcm_f32le", "output_audio_format": "pcm16", "voice": voice,
                     "instructions": instructions,
                     "turn_detection": {"type": "server_vad", "threshold": 0.5, "silence_duration_ms": 500, "min_speech_duration_ms": 250, "prefix_padding_ms": 300},
@@ -83,11 +101,15 @@ class VllmOmniAdapter:
             if e.get("type") == "error":
                 raise RuntimeError(f"engine refused the session: {e.get('error')}")
         self._http = aiohttp.ClientSession()
-        self._tasks = [asyncio.create_task(self._recv()), asyncio.create_task(self._poll())]
+        self._recv_task = asyncio.create_task(self._recv())
+        self._tasks = [self._recv_task, asyncio.create_task(self._poll())]
 
     async def send_audio(self, f32: np.ndarray, *, input_item_id=_KEEP_INPUT_OWNER) -> None:
         """Send ordered 16k PCM. An explicit owner (None clears) must echo before
         its PCM; omission keeps the owner, including idle silence and legacy callers.
+        Empty PCM performs only the requested metadata transaction. Explicit
+        None with empty PCM always requests a fresh clear receipt (also when
+        already cleared); ordinary same-owner silence retains its cached latch.
         Metadata-only control never resends frozen instructions/tools/extra_body.
         The caller owns this await; cancellation after a write fences future PCM.
         """
@@ -95,6 +117,10 @@ class VllmOmniAdapter:
             if not (type(input_item_id) is str and 1 <= len(input_item_id) <= 128 and input_item_id.isascii()
                     and all(c.isalnum() or c in "_-" for c in input_item_id)):
                 raise ValueError("input_item_id must be 1..128 ASCII characters or None")
+        if self._closed:
+            if input_item_id is not self._KEEP_INPUT_OWNER:
+                raise RuntimeError("native input connection is closed")
+            return
         async with self._write_lock:
             if self._input_failed:
                 raise RuntimeError("native input ownership is unconfirmed")
@@ -103,7 +129,10 @@ class VllmOmniAdapter:
                     raise RuntimeError("native input connection is closed")
                 return
             try:
-                if input_item_id is not self._KEEP_INPUT_OWNER and input_item_id != self._input_owner:
+                if input_item_id is not self._KEEP_INPUT_OWNER and (input_item_id != self._input_owner
+                        or input_item_id is None and not f32.size):
+                    self._input_generation += 1
+                    self._input_output_fenced = True
                     eid = "evt_" + uuid.uuid4().hex
                     future = asyncio.get_running_loop().create_future()
                     self._input_ack = {"event_id": eid, "owner": input_item_id, "future": future}
@@ -120,16 +149,45 @@ class VllmOmniAdapter:
                     finally:
                         if not future.done(): future.cancel()
                         self._input_ack = None
-                await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
-                                               "format": "pcm_f32le", "sample_rate_hz": 16000}))
+                if f32.size:                  # empty input is a metadata-only transaction, NOT a synthetic append
+                    await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
+                                                   "format": "pcm_f32le", "sample_rate_hz": 16000}))
             except BaseException:
                 self._input_failed = True
                 raise
 
+    @property
+    def input_generation(self) -> int:
+        return self._input_generation
+
+    def _input_event(self, event):
+        """Snapshot at wire receipt, before speech-control I/O/queue awaits.
+
+        This only fences local delivery, not proof that a native request used
+        this input. Source project owns that check. An alias first seen before
+        clear or in the owner-less window must never acquire the next epoch.
+        """
+        rid = event.get("rid")
+        valid = type(rid) is str and 0 < len(rid) <= 4096
+        fenced = self._input_output_fenced or self._input_failed or self._closed
+        if valid:
+            if rid not in self._input_rids:
+                if len(self._input_rids) >= 256: return None
+                self._input_rids[rid] = None if fenced else self._input_generation
+            if self._input_rids[rid] != self._input_generation: return None
+        elif self._input_generation:
+            return None
+        if fenced: return None
+        return dict(event, _input_generation=self._input_generation)
+
     async def set_instructions(self, text: str) -> tuple[bool, dict | None]:
         """Change instructions / tools mid-call. Sends only what may change (never the voice: the engine refuses any voice in
         session.update once audio has started) and waits for the engine's answer: (True, None) or (False, error)."""
+        if self._closed:
+            return False, {"code": "engine_closed", "message": "native input connection is closed"}
         async with self._write_lock:
+            if self._closed:
+                return False, {"code": "engine_closed", "message": "native input connection is closed"}
             self.cfg["instructions"] = text
             eid = "evt_" + uuid.uuid4().hex[:16]
             fut = asyncio.get_running_loop().create_future(); self._acks[eid] = fut
@@ -298,6 +356,7 @@ class VllmOmniAdapter:
 
     async def say(self, text: str) -> bool:
         """Speak this text verbatim in the session voice as the next reply (it is kept in the conversation history)."""
+        if self._closed: return False
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/say", json={"text": text}, timeout=aiohttp.ClientTimeout(total=10)) as r:
                 self._diag.event("bridge_request", "terminal", "accepted" if r.status == 200 else "not_accepted", operation="say", status_code=r.status)
@@ -307,6 +366,7 @@ class VllmOmniAdapter:
             return False
 
     async def tool_result(self, call_id: str | None, output: str, speak: bool = True) -> bool:
+        if self._closed: return False
         try:
             async with self._http.post(f"{self.bridge_url}/bridge/{self.key}/result", json={"call_id": call_id, "output": output, "speak": speak},
                                        timeout=aiohttp.ClientTimeout(total=10)) as r:
@@ -352,35 +412,139 @@ class VllmOmniAdapter:
             if span.done: self._diag.once("stale_output", reason="retired", native_request=rid)
             span.chunk(kind, **counts)
 
+    @property
+    def native_close_receipt(self) -> MappingProxyType | None:
+        """Immutable matching Native session.closed observation, or None.
+
+        This is NOT GPU cancellation/drain, capture-footer persistence, or a
+        four-hop join. close() still returns None only after successful cleanup.
+        """
+        return self._native_close_receipt
+
+    async def _enqueue(self, event):
+        """Normal backpressure, but never strand the receiver during close."""
+        if self._closed: return
+        if not self.q.full():
+            self.q.put_nowait(event)
+            return
+        put = asyncio.create_task(self.q.put(event))
+        closing = asyncio.create_task(self._closing.wait())
+        try:
+            await asyncio.wait((put, closing), return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in (put, closing):
+                if not task.done(): task.cancel()
+            await asyncio.gather(put, closing, return_exceptions=True)
+
+    def _settle_native_close(self, reason):
+        future = self._native_close_ack
+        if future is not None and not future.done():
+            self._native_close_reason = reason
+            future.set_result(False)
+
+    def _observe_native_close(self, event):
+        future = self._native_close_ack
+        if (future is None or future.done() or not self._native_close_requested
+                or time.monotonic() >= self._native_close_deadline
+                or type(event.get("session_id")) is not str
+                or event["session_id"] != self._native_session_id):
+            return
+        # Installed SessionClosed uses top-level session_id, not a request-ID
+        # echo. Snapshot AFTER matching this pending close and BEFORE teardown.
+        # Do not retain raw reason/details: terminal is not proof of GPU drain
+        # or of the off-thread capture footer having reached disk.
+        snapshot = self._diag.timed_event("native_session_closed", "receipt", "observed",
+            native_session=event["session_id"], mapping="exact", operation="close",
+            native_stop="unverified", native_drain="unverified", playback="unknown")
+        self._native_close_receipt = MappingProxyType(snapshot)
+        future.set_result(True)
+
+    async def _request_native_close(self):
+        async with self._write_lock:
+            if self._recv_ended: return False
+            if time.monotonic() >= self._native_close_deadline:
+                self._native_close_reason = "timeout"
+                return False
+            self._native_close_requested = True
+            await self.ws.send(json.dumps({"type": "session.close"}))
+            return await self._native_close_ack
+
+    async def _close_native_session(self):
+        # Plain WS disconnect detaches a resumable lease. Only adapter-owned
+        # connections opt into the installed explicit session.close command.
+        # Bound TOTAL lock/send/ack wait to 2000 ms within the 12000 ms caller
+        # cleanup budget; never add a footer/GPU wait here.
+        if (not self._speech_id(self._native_session_id, 128)
+                or self._diag.fields.get("native_session") != self._native_session_id):
+            self._native_close_reason = "no_binding"
+            return False
+        if self._recv_task is None or self._recv_task.done() or self._recv_ended:
+            self._native_close_reason = "disconnected"
+            return False
+        future = asyncio.get_running_loop().create_future()
+        self._native_close_ack = future
+        self._native_close_deadline = time.monotonic() + self._native_close_timeout_s
+        self._diag.timed_event("native_session_close", "start", "attempt", operation="close", mapping="exact")
+        try:
+            remaining_s = self._native_close_deadline - time.monotonic()
+            if remaining_s <= 0:
+                self._native_close_reason = "timeout"
+                return False
+            return await asyncio.wait_for(self._request_native_close(), remaining_s)
+        except asyncio.TimeoutError:
+            self._native_close_reason = "timeout"
+            return False
+        except Exception:
+            self._native_close_reason = "send_failure"
+            return False
+        finally:
+            if not future.done(): future.cancel()
+            self._native_close_ack = None
+            self._native_close_requested = False
+            self._native_close_deadline = None
+
     async def _recv(self) -> None:
         try:
             async for raw in self.ws:
                 e = json.loads(raw); t = e.get("type", "")
+                if t == "session.closed":
+                    self._observe_native_close(e)
+                    continue
+                if self._closed:
+                    if t == "error": self._settle_native_close("native_error")
+                    continue
                 rid = e.get("response_id") or (e.get("response") or {}).get("id")
+                if t == "response.created":
+                    self._input_event({"rid": rid})  # reserve alias epoch; NOT a forwarded gateway event
+                    continue
+                if t in ("response.output_audio.delta", "response.output_audio_transcript.delta",
+                         "response.output_text.delta", "response.text.delta", "response.done", "audio.cancelled"):
+                    snapshot = self._input_event({"rid": rid})
+                    if snapshot is None: continue
                 if t == "response.output_audio.delta":
                     b = base64.b64decode(e.get("delta") or "")
                     if b:
                         self._observe(rid, "audio", samples=len(b) // 2, rate=int(e.get("sample_rate_hz") or 24000), byte_count=len(b))
                         pcm = np.frombuffer(b, "<i2").astype(np.float32) / 32768.0
-                        event = await self._speech_event({"t": "audio", "pcm": pcm, "sr": int(e.get("sample_rate_hz") or 24000), "rid": rid})
-                        if event is not None: await self.q.put(event)
+                        event = await self._speech_event({**snapshot, "t": "audio", "pcm": pcm, "sr": int(e.get("sample_rate_hz") or 24000)})
+                        if event is not None: await self._enqueue(event)
                 elif t in ("response.output_audio_transcript.delta", "response.output_text.delta", "response.text.delta"):
                     if e.get("delta"):
                         self._observe(rid, "text", count=len(e["delta"]) if isinstance(e["delta"], str) else 0)
-                        event = await self._speech_event({"t": "text", "delta": e["delta"], "rid": rid})
-                        if event is not None: await self.q.put(event)
+                        event = await self._speech_event({**snapshot, "t": "text", "delta": e["delta"]})
+                        if event is not None: await self._enqueue(event)
                 elif t == "response.done":
                     status = (e.get("response") or {}).get("status")
                     self._observe(rid, "done", outcome=status if status in ("completed", "failed", "cancelled", "incomplete") else "unknown")
-                    event = await self._speech_event({"t": "done", "rid": rid, "status": (e.get("response") or {}).get("status", "completed")})
-                    if event is not None: await self.q.put(event)
+                    event = await self._speech_event({**snapshot, "t": "done", "status": (e.get("response") or {}).get("status", "completed")})
+                    if event is not None: await self._enqueue(event)
                 elif t == "audio.cancelled":
-                    event = {"t": "cancel"}
+                    event = {"t": "cancel", "_input_generation": snapshot["_input_generation"]}
                     # Preserve explicit native scope; never infer it from the
                     # latest output or a speech-control generation counter.
                     if type(rid) is str and 0 < len(rid) <= 128 and rid.strip():
                         event["rid"] = rid
-                    await self.q.put(event)
+                    await self._enqueue(event)
                 elif t == "session.updated":
                     pending = self._input_ack
                     if pending is not None:
@@ -395,6 +559,11 @@ class VllmOmniAdapter:
                             future = pending["future"]
                             matches = metadata["input_item_id"] == pending["owner"]
                             if not matches: self._input_failed = True
+                            elif not future.done() and not self._input_failed:
+                                # Publish admission in the ordered receiver BEFORE
+                                # waking the writer or observing the next wire event.
+                                self._input_owner = pending["owner"]
+                                self._input_output_fenced = pending["owner"] is None
                             if not future.done(): future.set_result(matches)
                         continue
                     fut = next((f for f in self._acks.values() if not f.done()), None)
@@ -410,16 +579,18 @@ class VllmOmniAdapter:
                     fut = self._acks.get(err.get("event_id") or e.get("event_id"))
                     if fut is not None and not fut.done():
                         fut.set_result((False, err)); continue
-                    await self.q.put({"t": "error", "message": json.dumps(e.get("error"), ensure_ascii=False)[:300]})
+                    await self._enqueue({"t": "error", "message": json.dumps(e.get("error"), ensure_ascii=False)[:300]})
         except websockets.ConnectionClosed:
             pass
         finally:
+            self._recv_ended = True
+            self._settle_native_close("disconnected")
             pending = self._input_ack
             if pending is not None:
                 self._input_failed = True
                 if not pending["future"].done(): pending["future"].set_result(False)
             if not self._closed:
-                await self.q.put({"t": "error", "message": "engine connection closed"})
+                await self._enqueue({"t": "error", "message": "engine connection closed"})
 
     async def _poll(self) -> None:
         while not self._closed:
@@ -431,7 +602,7 @@ class VllmOmniAdapter:
                         event = {"t": "tool_call", "call_id": ev.get("call_id"), "name": ev.get("name"), "arguments": ev.get("arguments") or {}}
                         if "input_item_id" in ev:
                             event["input_item_id"] = ev["input_item_id"]
-                        await self.q.put(event)
+                        await self._enqueue(event)
             except asyncio.CancelledError:
                 return
             except Exception as e:  # noqa: BLE001
@@ -439,47 +610,91 @@ class VllmOmniAdapter:
                     self._diag.once("bridge_request", reason="transport", operation="poll", exception_type=type(e).__name__); await asyncio.sleep(1)
 
     async def close(self) -> None:
-        if self._close_future is not None:
-            await asyncio.shield(self._close_future)
-            if self._close_failure is not None: raise RuntimeError("adapter cleanup remains incomplete")
-            return
-        done = asyncio.get_running_loop().create_future()
-        self._close_future = done
-        self._closed = True
-        pending = self._input_ack
-        if pending is not None and not pending["future"].done(): pending["future"].cancel()
+        first = self._close_future is None
+        if first:
+            # This completion marker is LOCAL cleanup only, never a Native ACK.
+            self._close_future = asyncio.get_running_loop().create_future()
+            self._closed = True
+            self._closing.set()
+            pending = self._input_ack
+            if pending is not None and not pending["future"].done(): pending["future"].cancel()
+            for future in self._acks.values():
+                if not future.done(): future.cancel()
+            self._close_task = asyncio.create_task(self._finish_close(asyncio.current_task()))
+        interrupted = False
+        while not self._close_task.done():
+            try:
+                await asyncio.shield(self._close_task)
+            except asyncio.CancelledError:
+                interrupted = True
+        error = self._close_task.result()
+        if interrupted:
+            raise asyncio.CancelledError
+        if self._native_session_started and self._native_close_receipt is None:
+            raise RuntimeError("native_close_pending")
+        if self._close_failure is not None:
+            # Keep never-started fixtures' original first-call resource error.
+            # Real Native close has one consistent outcome for every caller.
+            if first and not self._native_session_started and error is not None: raise error
+            raise RuntimeError("adapter cleanup remains incomplete")
+
+    async def _finish_close(self, caller):
         current = asyncio.current_task()
         owned = set(self._tasks) | (self._controls or set())
-        owned.discard(current)
+        owned.difference_update((current, caller))
+        error = None
         try:
+            for task in owned:
+                if not self._native_session_started or task is not self._recv_task:
+                    task.cancel()
+            if self._native_session_started:
+                try:
+                    confirmed = await self._close_native_session()
+                except BaseException as exc:
+                    error = exc
+                    confirmed = False
+                    self._native_close_reason = "cancelled" if isinstance(exc, asyncio.CancelledError) else "transport"
+                if not confirmed:
+                    self._close_failure = "native_close_pending"
+                    self._diag.timed_event("native_session_close", "terminal", "native_close_pending",
+                        operation="close", reason=self._native_close_reason,
+                        native_stop="unverified", native_drain="unverified")
             for task in owned: task.cancel()
             if owned:
                 finished, pending = await asyncio.wait(owned, timeout=2)
                 for task in finished:
                     if not task.cancelled(): task.exception()
                 if pending:
-                    raise RuntimeError("owned adapter tasks still draining")
-            for future in self._acks.values():
-                if not future.done(): future.cancel()
+                    error = error or RuntimeError("owned adapter tasks still draining")
+                    self._close_failure = self._close_failure or "RuntimeError"
             self._acks.clear()
-            if self._speech_enabled and self._http is not None:
+            # An explicit Native terminal closes the lease itself. Do not send
+            # another HTTP release against an already closing Native session.
+            if not self._native_session_started and self._speech_enabled and self._http is not None:
                 cap = await self._speech_capabilities()
                 if cap is not None and cap["current_owner"] is not None:
                     await self._speech_command("release", cap)
-            if self.ws is not None:
-                try:
-                    await asyncio.wait_for(self.ws.close(), 2)
-                except (OSError, asyncio.TimeoutError, websockets.ConnectionClosed):
-                    pass
         except BaseException as exc:
-            self._close_failure = type(exc).__name__
-            raise
+            error = error or exc
+            self._close_failure = self._close_failure or type(exc).__name__
         finally:
+            # Even failed acknowledgement/task draining must reach both resource
+            # owners. Each remaining transport operation has its own 2000 ms cap.
             try:
-                if self._http is not None: await self._http.close()
+                if self.ws is not None:
+                    await asyncio.wait_for(self.ws.close(), 2)
+            except (OSError, asyncio.TimeoutError, websockets.ConnectionClosed) as exc:
+                if self._native_session_started:
+                    error = error or exc
+                    self._close_failure = self._close_failure or type(exc).__name__
             except BaseException as exc:
-                self._close_failure = type(exc).__name__
-                raise
+                error = error or exc
+                self._close_failure = self._close_failure or type(exc).__name__
+            try:
+                if self._http is not None: await asyncio.wait_for(self._http.close(), 2)
+            except BaseException as exc:
+                error = error or exc
+                self._close_failure = self._close_failure or type(exc).__name__
             finally:
                 self._tasks = [task for task in self._tasks if not task.done()]
                 if self._speech_enabled:
@@ -489,7 +704,8 @@ class VllmOmniAdapter:
                 if self._controls is not None: self._controls.intersection_update(t for t in self._controls if not t.done())
                 if self._speech_rids is not None: self._speech_rids.clear()
                 for span in self._outputs.values(): span.finish("disconnected")
-                self._outputs.clear()
+                self._outputs.clear(); self._input_rids.clear()
                 self._diag.event("cleanup", "terminal", "incomplete" if self._close_failure else "completed")
                 self._diag.close()
-                if not done.done(): done.set_result(None)
+                if not self._close_future.done(): self._close_future.set_result(None)
+        return error

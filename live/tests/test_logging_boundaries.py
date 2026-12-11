@@ -94,6 +94,9 @@ def original_classes(path, names, namespace):
     assert {n.name for n in nodes} == set(names)
     module = ModuleType('sophon_boundary_' + uuid.uuid4().hex)
     module.__dict__.update(namespace)
+    if path == 'tag/plugin/sophon_realtime/duplex.py':
+        # Whole original AST methods now call the opt-in diagnostic helper.
+        module.__dict__['_tool_diagnostics'] = load_helper(ROOT / 'tag/plugin/sophon_realtime/tool_diagnostics.py')
     sys.modules[module.__name__] = module
     tree = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0)] + nodes, type_ignores=[])
     exec(compile(ast.fix_missing_locations(tree), str(ROOT / path), 'exec'), module.__dict__)
@@ -277,6 +280,7 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         buf._diag.bind(native_session='native_tag', epoch=3, turn=4, mapping='exact')
         entry = {'a_text': SECRET * 10, 'a_audio': Samples([0.] * 16000)}
         buf.last_play = {'t0': time.monotonic() - .7, 'dur': 2., 'entry': entry, 'text': SECRET * 10}
+        buf.latch_input_item_id('input_same'); buf.prev_user_input_item_id = 'input_same'
         buf.prev_user = Samples([0.] * 1600); buf.prev_rid = 'previous'; buf.t_reply = time.monotonic()
         payload = {'format': 'pcm_f32le', 'sample_rate_hz': 16000,
                    'audio': base64.b64encode(Samples([.1] * 1920).tobytes()).decode()}

@@ -582,3 +582,103 @@ class ProjectedOwnershipAckTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([owner for owner, _ in wire.frames], ["input_A", "input_B"])
             self.assertEqual(wire.wire_out[-1]["type"], "error")
             self.assertEqual(wire.wire_out[-1]["error"]["event_id"], wire.updates[-1]["event_id"])
+
+class SoftOnsetProvenanceTests(unittest.IsolatedAsyncioTestCase):
+    make = NativeRoundtripTests.make
+    publish = NativeRoundtripTests.publish
+
+    async def test_native_voiced_soft_prefix_waits_for_real_owner_before_reservation(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        gateway.in_fmt = ('pcm',16000)
+        source = np.concatenate([np.zeros(320*12,np.int16),np.full(320*2,426,np.int16),
+                                 np.full(320*20,5000,np.int16)])
+        with patch.object(realtime,'VAD_KIND','energy'):
+            for offset in range(0,len(source),197):
+                await gateway.on_event({'type':'input_audio_buffer.append',
+                    'audio':base64.b64encode(source[offset:offset+197].tobytes()).decode()})
+        np.testing.assert_array_equal(np.concatenate([pcm for _,pcm in wire.frames]),source/32768)
+        owners = [owner for owner,pcm in wire.frames if np.any(np.abs(pcm)>.012)]
+        self.assertTrue(owners)
+        self.assertTrue(all(owner==gateway.user_item for owner in owners))
+        self.assertEqual(buf.utt_input_item_id,gateway.user_item)
+        info,event = self.publish(ctl,buf)
+        self.assertEqual(info['input_item_id'],gateway.user_item)
+        self.assertEqual(event['input_item_id'],gateway.user_item)
+        self.assertEqual(len(ctl._bridge_events),1)
+
+    async def test_pinned_real_onsets_remain_bound_through_original_buffer_and_planner(self):
+        import hashlib
+        import wave
+        from test_logging_boundaries import original_classes
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        gateway.in_fmt = ('pcm',24000)
+        gateway.resample = original_classes('live/sophon_live/gateway.py',['resample'],{'np':np})['resample']
+        pins = ('8e6583aabbd53ed616e62c000077c6c7528a8ea682b59690f92d093d79e1045a',
+                '9e6504f6af8114f4112a98284c2fa972b58cf85dd05f5f09c4e452a168256016')
+        with patch.object(realtime,'VAD_KIND','energy'):
+            for turn,pin in enumerate(pins,1):
+                with self.subTest(turn=turn):
+                    path=native.ROOT/f'live/cases/s1b-tool-flow-v1/turn{turn}.wav'
+                    self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),pin)
+                    with wave.open(str(path),'rb') as wav:
+                        self.assertEqual((wav.getframerate(),wav.getnchannels(),wav.getsampwidth()),(24000,1,2))
+                        raw=wav.readframes(wav.getnframes())
+                    for offset in range(0,len(raw),4800):
+                        await gateway.on_event({'type':'input_audio_buffer.append',
+                            'audio':base64.b64encode(raw[offset:offset+4800]).decode()})
+                    self.assertEqual(buf.utt_input_item_id,gateway.user_item)
+                    info,event=self.publish(ctl,buf)
+                    self.assertEqual(info['input_item_id'],gateway.user_item)
+                    self.assertEqual(event['input_item_id'],gateway.user_item)
+                    ctl._ctx.plugin._reqs.clear()  # model-free terminal boundary, not native execution
+                    buf.inflight_t=0.;buf.t_reply=0.  # no premature merge across completed fixture turns
+
+    async def test_silero_soft_onset_keeps_native_energy_sample_origin(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        gateway.in_fmt=('pcm',16000)
+        class SyntheticSilero:
+            def run(self, _, feed):
+                probability=.9 if np.max(np.abs(feed['input'][0,64:]))>.05 else .01
+                return np.array([[probability]],np.float32),feed['state']
+        source=np.concatenate([np.zeros(512*12,np.int16),np.full(512,426,np.int16),
+                               np.full(512*6,5000,np.int16)])
+        with patch.object(realtime,'VAD_KIND','silero'), patch.object(realtime,'VAD_START_MS',96), \
+                patch.object(realtime,'_silero',return_value=SyntheticSilero()):
+            for offset in range(0,len(source),197):
+                await gateway.on_event({'type':'input_audio_buffer.append',
+                    'audio':base64.b64encode(source[offset:offset+197].tobytes()).decode()})
+        np.testing.assert_array_equal(np.concatenate([pcm for _,pcm in wire.frames]),source/32768)
+        self.assertTrue(all(owner==gateway.user_item for owner,pcm in wire.frames if np.any(np.abs(pcm)>.012)))
+        self.assertEqual(buf.utt_input_item_id,gateway.user_item)
+        _,event=self.publish(ctl,buf)
+        self.assertEqual(event['input_item_id'],gateway.user_item)
+
+    async def test_unresolved_soft_only_onset_keeps_existing_capacity_and_fail_closed_cleanup(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        gateway.in_fmt=('pcm',16000)
+        with patch.object(realtime,'VAD_KIND','energy'):
+            await gateway._ingest_audio(np.zeros(320*12,np.float32))
+            before=len(wire.frames)
+            with self.assertRaisesRegex(RuntimeError,'bounded candidate buffer'):
+                await gateway._ingest_audio(np.full(320*110,.013,np.float32))
+        self.assertEqual(len(wire.frames),before)
+        self.assertIsNone(gateway.user_item)
+        self.assertTrue(gateway._direct_audio_failed)
+        self.assertEqual(gateway._direct_candidate,[])
+        self.assertEqual(gateway._direct_audio_rem.size,0)
+        with self.assertRaises(RuntimeError):
+            await gateway._ingest_audio(np.zeros(320,np.float32),idle=True)
+
+    async def test_rejected_soft_candidate_does_not_invent_or_replace_owner(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        gateway.in_fmt=('pcm',16000);gateway._user('input_A')
+        with patch.object(realtime,'VAD_KIND','energy'):
+            await gateway._ingest_audio(np.zeros(320*12,np.float32))
+            before=len(wire.frames); updates=len(wire.updates)
+            await gateway._ingest_audio(np.full(320*2,.013,np.float32))
+            self.assertEqual(len(wire.frames),before)
+            await gateway._ingest_audio(np.zeros(320*3,np.float32))
+        self.assertEqual(len(wire.updates),updates)
+        self.assertEqual(gateway.user_item,'input_A')
+        self.assertTrue(all(owner=='input_A' for owner,_ in wire.frames[before:]))
+        self.assertEqual(gateway._direct_candidate,[])

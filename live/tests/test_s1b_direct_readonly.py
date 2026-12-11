@@ -500,13 +500,18 @@ class AdapterInputProjectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_poll_preserves_supplied_owner_and_never_invents_missing_owner(self):
         from live.sophon_live.adapters import VllmOmniAdapter
         adapter=VllmOmniAdapter('unused','unused')
+        events=[dict(type='tool_call',call_id='unscoped',name='mario_skill',arguments=ARGS),
+            dict(type='tool_call',call_id='scoped',name='mario_skill',arguments=ARGS,input_item_id='input_one')]
         class Response:
             async def __aenter__(self):return self
             async def __aexit__(self,*args):pass
             async def json(self):
-                adapter._closed=True
-                return dict(events=[dict(type='tool_call',call_id='unscoped',name='mario_skill',arguments=ARGS),
-                    dict(type='tool_call',call_id='scoped',name='mario_skill',arguments=ARGS,input_item_id='input_one')])
+                nonlocal events
+                batch,events=events,[]
+                # Stop the fake poll only AFTER the open adapter receives its
+                # first batch; real close intentionally fences queued events.
+                if not batch:adapter._closed=True
+                return dict(events=batch)
         adapter._http=SimpleNamespace(get=lambda *args,**kwargs:Response())
         await asyncio.wait_for(adapter._poll(),1)
         unscoped=adapter.q.get_nowait();scoped=adapter.q.get_nowait()
