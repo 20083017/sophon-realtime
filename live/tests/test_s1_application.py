@@ -63,7 +63,7 @@ class ConfigTests(unittest.TestCase):
             reopened=PlannerAllowance(cfg)
             with self.assertRaises(ApplicationError): asyncio.run(reopened.reserve())
             reopened.close()
-            self.assertEqual(len(json.loads((root/'allowance.json').read_text())['attempts']),1)
+            self.assertEqual(len(json.loads((root/'allowance.json').read_text(encoding="utf-8"))['attempts']),1)
 
 
 class SessionTests(unittest.IsolatedAsyncioTestCase):
@@ -281,7 +281,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
                         if app.diagnostics is not None: await app.diagnostics.close()
                         if app.allowance is not None: app.allowance.close()
                     if diagnostics:
-                        records=[json.loads(line) for line in (root/'observations.jsonl').read_text().splitlines()]
+                        records=[json.loads(line) for line in (root/'observations.jsonl').read_text(encoding="utf-8").splitlines()]
                         self.assertTrue(records[-1]['diagnostics_complete'])
                         self.assertEqual(records[-1]['event'],'application_session_closed')
                         self.assertEqual(sum(r['event']=='tool_execution_completed' for r in records),1 if route=='s1_a' else 2)
@@ -337,7 +337,7 @@ class LoopbackApplicationTests(unittest.IsolatedAsyncioTestCase):
             with tempfile.TemporaryDirectory() as directory:
                 root=Path(directory).resolve(); binding=root/'planner.json'
                 port=runner.addresses[0][1]
-                binding.write_text(json.dumps(dict(role='mario-planner',base_url=f'http://127.0.0.1:{port}/v1',model_id='synthetic-model')))
+                binding.write_text(json.dumps(dict(role='mario-planner',base_url=f'http://127.0.0.1:{port}/v1',model_id='synthetic-model')), encoding="utf-8")
                 config=ApplicationConfig(upstream_url='ws://127.0.0.1:8780/v1/realtime',allowed_origins=('http://localhost:18781',),
                     mario_request_limit=3,mario_grant_id='synthetic-http-only',planner_binding_file=str(binding),
                     mario_ledger_file=str(root/'ledger.json'),artifact_root=str(root))
@@ -389,7 +389,7 @@ class DiagnosticConfigTests(unittest.TestCase):
             root=Path(directory).resolve(); target=root/'diagnostics.jsonl'
             config=root/'config.json'
             config.write_text(json.dumps(dict(upstream_url='ws://127.0.0.1:8780/v1/realtime',
-                allowed_origins=['http://localhost:18781'], artifact_root=str(root))))
+                allowed_origins=['http://localhost:18781'], artifact_root=str(root))), encoding="utf-8")
             with patch.object(module, 'ApplicationServer') as server, patch.object(module.asyncio, 'run') as run:
                 server.return_value.run.return_value=None
                 module.main(['--config', str(config), '--diagnostics-file', str(target)])
@@ -440,7 +440,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def records(self):
         await asyncio.wait_for(self.sink.queue.join(), 3)
-        return [json.loads(line) for line in self.path.read_text().splitlines()]
+        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
 
     async def wait_sent(self, count):
         async with asyncio.timeout(3):
@@ -502,7 +502,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
             await self.s.on_upstream({'type':'error','error':{'code':code,'message':'PRIVATE transcript url'}})
         records = await self.records()
         self.assertEqual([r['failure_category'] for r in records if r['event']=='session_failure'], ['asr_readiness_timeout'])
-        self.assertNotIn('PRIVATE', self.path.read_text())
+        self.assertNotIn('PRIVATE', self.path.read_text(encoding="utf-8"))
         records = await self.finish()
         self.assertEqual(records[-1]['failure_category'], 'asr_readiness_timeout')
 
@@ -581,7 +581,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         await self.s.on_upstream({'type':'error', 'error':{'code':{'PRIVATE':'url'},'message':'PRIVATE'}})
         records = await self.finish()
         self.assertEqual(records[-1]['failure_category'], 'upstream_rejected')
-        self.assertNotIn('PRIVATE', self.path.read_text())
+        self.assertNotIn('PRIVATE', self.path.read_text(encoding="utf-8"))
         self.assertNotIn('PRIVATE', json.dumps(self.browser.sent))
 
     async def test_endpoint_timeout_is_distinct_from_post_endpoint_readiness(self):
@@ -645,8 +645,8 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(skill['skill_result'],dict(source='synthetic_fixture',synthetic=True,
             vehicle_id='DEMO_CAR',available=True,seats=4))
         self.assertEqual([r['event_seq'] for r in records],list(range(1,len(records)+1)))
-        self.assertNotIn('PRIVATE',self.path.read_text())
-        self.assertNotIn('instructions',self.path.read_text()); self.assertNotIn('arguments',self.path.read_text())
+        self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
+        self.assertNotIn('instructions',self.path.read_text(encoding="utf-8")); self.assertNotIn('arguments',self.path.read_text(encoding="utf-8"))
 
     async def test_wrong_output_unknown_and_duplicate_receipts_cannot_complete(self):
         await self.proposal(); await self.wait_sent(2)
@@ -655,7 +655,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         records=await self.finish()
         self.assertFalse(records[-1]['diagnostics_complete'])
         self.assertNotIn('tool_result_accepted',[r['event'] for r in records])
-        self.assertEqual(len(self.upstream.sent),2); self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertEqual(len(self.upstream.sent),2); self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_duplicate_accepted_receipt_marks_incomplete_without_second_acceptance(self):
         await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
@@ -761,7 +761,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         for record in records:
             self.assertIsNone(record['result_status']); self.assertIsNone(record['skill_result'])
             self.assertIsNone(record['context_revision']); self.assertIsNone(record['context_delivery'])
-        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_unknown_returned_outcome_not_submitted_or_complete(self):
         async def broken(*args): raise OSError('PRIVATE integration details')
@@ -774,7 +774,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(returned['operation_state'],'outcome_unknown')
         self.assertEqual(returned['context_revision'],1)
         self.assertFalse(any(r['event']=='tool_result_submitted' and r['call_id']=='call_skill' for r in records))
-        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertFalse(records[-1]['diagnostics_complete']); self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_send_failure_no_unawaited_success_and_no_retry(self):
         from unittest.mock import patch
@@ -809,7 +809,7 @@ class DiagnosticSessionTests(unittest.IsolatedAsyncioTestCase):
             await self.proposal(); await self.wait_sent(2); await self.receipt(); await self.settle()
             await self.s.close()
         self.assertEqual([e['type'] for e in self.upstream.sent],['conversation.item.create','response.create'])
-        self.assertFalse(self.observation.complete); self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertFalse(self.observation.complete); self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_execution_timestamp_sample_precedes_result_parsing(self):
         from unittest.mock import patch
@@ -1037,7 +1037,7 @@ class PresentationConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory).resolve()/'application.json'
             path.write_text(json.dumps(dict(upstream_url='ws://127.0.0.1:8780/v1/realtime',
-                allowed_origins=['http://localhost:18781'], ui_mode='release')))
+                allowed_origins=['http://localhost:18781'], ui_mode='release')), encoding="utf-8")
             self.assertEqual(ApplicationConfig.from_file(path).ui_mode, 'release')
             for flags, expected in (([], 'release'), (['--mode', 'debug'], 'debug'), (['--mode', 'release'], 'release')):
                 with patch.object(module, 'ApplicationServer') as server:

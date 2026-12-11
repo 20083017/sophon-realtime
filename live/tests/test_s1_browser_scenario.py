@@ -304,7 +304,7 @@ class ScenarioTests(unittest.TestCase):
 
     def test_dev_allowance_override_cannot_qualify_reserved_live_recording(self):
         self.write_evidence(self.complete_sequence())
-        summary = json.loads((self.output / 'summary.json').read_text())
+        summary = json.loads((self.output / 'summary.json').read_text(encoding="utf-8"))
         summary['dev_ignore_session_allowance'] = True
         (self.output / 'summary.json').write_text(json.dumps(summary), encoding='utf-8')
         self.assertEqual(scenario.verify_recording(self.output, self.app)[1], 5)
@@ -428,7 +428,7 @@ class ScenarioTests(unittest.TestCase):
         sequence = self.complete_sequence()
         self.write_evidence(sequence)
         path = self.output/'summary.json'
-        summary = json.loads(path.read_text())
+        summary = json.loads(path.read_text(encoding="utf-8"))
         summary.update(ui_mode='release', ui_mode_verified=True,
             ui_presentation=dict(ui_mode='release',ui_asr_enabled=False,ui_mode_acknowledged=True,input_caption_count=0,asr_status_hidden=True),
             observations=dict(ui_mode='release',ui_asr_enabled=False))

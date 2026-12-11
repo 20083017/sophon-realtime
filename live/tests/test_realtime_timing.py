@@ -25,7 +25,7 @@ class TimingTests(unittest.IsolatedAsyncioTestCase):
 
     async def records(self):
         await self.sink.queue.join()
-        return [json.loads(line) for line in self.path.read_text().splitlines()]
+        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
 
     async def test_endpoint_and_successful_audio_write_use_raw_ns_difference(self):
         session = self.session
@@ -107,7 +107,7 @@ class TimingTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(r['event']=='asr_cancelled' for r in records))
         returned=next(r for r in records if r['event']=='asr_worker_returned')
         self.assertGreaterEqual(returned['asr_worker_duration_ms'],0)
-        self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_asr_completion_and_publication_remain_separate_payload_free_stages(self):
         session=self.session; session.asr=lambda pcm:'PRIVATE synthetic caption'
@@ -122,7 +122,7 @@ class TimingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(events.count(event),1)
         publication=next(r for r in records if r['event']=='asr_transcript_published')
         self.assertGreaterEqual(publication['asr_result_to_publication_ms'],0)
-        self.assertNotIn('PRIVATE',self.path.read_text())
+        self.assertNotIn('PRIVATE',self.path.read_text(encoding="utf-8"))
 
     async def test_empty_audio_has_no_first_write_and_early_audio_keeps_signed_overlap(self):
         session=self.session; session._user('input_one')

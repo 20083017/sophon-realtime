@@ -77,7 +77,7 @@ class Fixture:
         self.artifacts.mkdir()
         self.binding = self.root / 'linux.json'
         self.binding.write_text(json.dumps(dict(role='linux-test', mario_reference_root=str(self.reference),
-                                                remote_artifact_root=str(self.artifacts))))
+                                                remote_artifact_root=str(self.artifacts))), encoding="utf-8")
         self.planner = self.root / 'planner.json'
 
     def config(self, **changes):
@@ -97,7 +97,7 @@ class Fixture:
     def real(self, base):
         self.planner.write_text(json.dumps(dict(role='mario-planner', base_url=base,
                                                model_id='synthetic-served-alias',
-                                               server_session_config=str(self.binding))))
+                                               server_session_config=str(self.binding))), encoding="utf-8")
         d = self.config(mario_mode='real', planner_binding_file=str(self.planner))
         del d['mock_reply']
         return d
@@ -288,7 +288,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_source_pin_mismatch_no_import_effects_clean_failure(self):
         marker = self.f.root / 'MUST_NOT_EXIST'
         (self.f.reference / 'src/prompts.py').write_text(
-            f'open({str(marker)!r}, "w").write("bad")\n')
+            f'open({str(marker)!r}, "w").write("bad")\n', encoding="utf-8")
         h = ClosedHarness(ClosedConfig.from_dict(self.f.config()))
         with self.assertRaises(ClosedError) as caught: await h.open()
         self.assertIsNone(caught.exception.__context__)
@@ -302,7 +302,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             ClosedConfig.from_dict(self.f.config(artifact_root=str(self.f.artifacts / '..' / 'outside')))
         self.f.binding.write_text(json.dumps(dict(role='linux-test',
             mario_reference_root=str(self.f.reference / '..' / 'reference'),
-            remote_artifact_root=str(self.f.artifacts))))
+            remote_artifact_root=str(self.f.artifacts))), encoding="utf-8")
         h = ClosedHarness(ClosedConfig.from_dict(self.f.config()))
         with self.assertRaises(ClosedError): await h.open()
         self.assertEqual(list(self.f.artifacts.iterdir()), [])
@@ -574,11 +574,11 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cli_run_metadata_only_and_strict_config_json(self):
         config = self.f.root / 'config.json'
-        config.write_text(json.dumps(self.f.config(mock_reply=reply(target='Script_4'))))
+        config.write_text(json.dumps(self.f.config(mock_reply=reply(target='Script_4'))), encoding="utf-8")
         request = self.f.root / 'request.json'
         request.write_text(json.dumps(dict(schema='sophon.mario-closed.request.v1',
             input_id='input1', generation=1, operation_id='op1', expected_revision=0,
-            original_input=PRIVATE, task='synthetic task', deadline_s=5)))
+            original_input=PRIVATE, task='synthetic task', deadline_s=5)), encoding="utf-8")
         command = [sys.executable, '-I', '-B', str(CLI), '--run', '--config', str(config),
                    '--request', str(request)]
         result = await asyncio.to_thread(subprocess.run, command, capture_output=True, timeout=15, cwd=ROOT)
@@ -587,7 +587,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report['schema'], 'sophon.mario-closed.receipt.v1')
         self.assertEqual(report['status'], 'jumped')
         self.assertNotIn(PRIVATE.encode(), result.stdout + result.stderr)
-        config.write_text('{"schema":"x","schema":"y"}')
+        config.write_text('{"schema":"x","schema":"y"}', encoding="utf-8")
         result = await asyncio.to_thread(subprocess.run, command, capture_output=True, timeout=10, cwd=ROOT)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, b'')
@@ -603,12 +603,12 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         # Borrow only the loopback fixture configuration; the CLI owns its own
         # worker/HTTP lifetime and must report cleanup in machine-readable JSON.
         config = self.f.root / 'transport-config.json'
-        config.write_text(json.dumps(self.f.real(h._url)))
+        config.write_text(json.dumps(self.f.real(h._url)), encoding="utf-8")
         await h.close()
         request = self.f.root / 'transport-request.json'
         request.write_text(json.dumps(dict(schema='sophon.mario-closed.request.v1',
             input_id='input1', generation=1, operation_id='op1', expected_revision=0,
-            original_input=PRIVATE, task='synthetic task', deadline_s=5)))
+            original_input=PRIVATE, task='synthetic task', deadline_s=5)), encoding="utf-8")
         result = await asyncio.to_thread(subprocess.run,
             [sys.executable, '-I', '-B', str(CLI), '--run', '--config', str(config),
              '--request', str(request)], capture_output=True, timeout=15, cwd=ROOT)
@@ -714,18 +714,18 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         calls = []
         async def handler(request): calls.append(1); return web.json_response(envelope())
         h = await self.real(handler)
-        self.f.planner.write_text('{}')
+        self.f.planner.write_text('{}', encoding="utf-8")
         r = await h.execute(op(h))
         self.assertNotIn(r.status, ('jumped', 'no_action'))
         self.assertEqual((calls, h.real_requests, h.revision), ([], 0, 0))
 
     async def test_wrong_planner_server_binding_no_worker_or_post(self):
         d = self.f.real('http://127.0.0.1:1/v1')
-        value = json.loads(self.f.planner.read_text())
+        value = json.loads(self.f.planner.read_text(encoding="utf-8"))
         other = self.f.root / 'other.json'
-        other.write_text('{}')
+        other.write_text('{}', encoding="utf-8")
         value['server_session_config'] = str(other)
-        self.f.planner.write_text(json.dumps(value))
+        self.f.planner.write_text(json.dumps(value), encoding="utf-8")
         h = ClosedHarness(ClosedConfig.from_dict(d))
         with self.assertRaises(ClosedError): await h.open()
         self.assertEqual(h.real_requests, 0)
@@ -776,11 +776,11 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cli_invalid_request_has_no_worker_or_artifact_effect(self):
         config = self.f.root / 'config.json'
-        config.write_text(json.dumps(self.f.config()))
+        config.write_text(json.dumps(self.f.config()), encoding="utf-8")
         request = self.f.root / 'request.json'
         request.write_text(json.dumps(dict(schema='sophon.mario-closed.request.v1',
             input_id='input1', generation=True, operation_id='op1', expected_revision=0,
-            original_input=PRIVATE, task='synthetic task', deadline_s=5)))
+            original_input=PRIVATE, task='synthetic task', deadline_s=5)), encoding="utf-8")
         result = await asyncio.to_thread(subprocess.run,
             [sys.executable, '-I', '-B', str(CLI), '--run', '--config', str(config),
              '--request', str(request)], capture_output=True, timeout=15, cwd=ROOT)

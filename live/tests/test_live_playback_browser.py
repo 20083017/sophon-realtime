@@ -67,7 +67,7 @@ def run_browser():
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             try:
-                lines = (profile / 'DevToolsActivePort').read_text().splitlines()
+                lines = (profile / 'DevToolsActivePort').read_text(encoding="utf-8").splitlines()
                 if len(lines) == 2 and lines[0].isdigit():
                     port = int(lines[0]); break
             except (FileNotFoundError, PermissionError):
@@ -173,7 +173,7 @@ def run_browser():
 class LivePlaybackBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        binding = json.loads((Path(os.environ['LOCALAPPDATA']) / 'Sophon/python-test-session.json').read_text())
+        binding = json.loads((Path(os.environ['LOCALAPPDATA']) / 'Sophon/python-test-session.json').read_text(encoding="utf-8"))
         if not Path(sys.executable).samefile(binding['venv_python']) or sys.version_info[:3] != (3, 12, 16):
             raise AssertionError('use exact windows-test CPython 3.12.16')
         cls.results = run_browser()

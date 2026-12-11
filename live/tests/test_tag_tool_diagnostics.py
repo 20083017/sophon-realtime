@@ -1117,12 +1117,12 @@ class CaptureTests(unittest.TestCase):
 
     def test_existing_directory_symlink_and_write_failure_never_change_product(self):
         self.root.mkdir()
-        (self.root/'unrelated').write_text('untouched')
+        (self.root/'unrelated').write_text('untouched', encoding="utf-8")
         info = self.plan(); info['raw'] = RAW_CALL
         self.plugin._announce(info)
         self.finish(info)
         self.assertEqual(info['_tool_capture'].persistence_status, 'failed')
-        self.assertEqual((self.root/'unrelated').read_text(), 'untouched')
+        self.assertEqual((self.root/'unrelated').read_text(encoding="utf-8"), 'untouched')
         self.assertEqual(len(self.published), 1)
         if os.name == 'posix':
             link = Path(self.tmp.name)/'linked'; link.symlink_to(self.root, target_is_directory=True)

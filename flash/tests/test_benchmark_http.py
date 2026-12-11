@@ -138,8 +138,8 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
             root=Path(d)
             sf.write(root/'x.wav',np.ones(1600)*.1,16000)
             items=[dict(id=str(i),wav='x.wav',language='zh') for i in range(3)]
-            (root/'inputs.json').write_text(json.dumps(items))
-            (root/'prompt.json').write_text(json.dumps({'zh':'test'}))
+            (root/'inputs.json').write_text(json.dumps(items), encoding="utf-8")
+            (root/'prompt.json').write_text(json.dumps({'zh':'test'}), encoding="utf-8")
             a=argparse.Namespace(system_prompt=str(root/'prompt.json'),wav=None,
                 manifest=str(root/'inputs.json'),language='zh',out=str(root/'out'),
                 timeout=3,url=self.url,model=None,seed=0,voice='chelsie',
@@ -148,8 +148,8 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
                 initial_buffer=0,audible_threshold=.02)
             with contextlib.redirect_stdout(io.StringIO()):
                 await b.run(a)
-            result=json.loads((root/'out/summary.json').read_text())
-            rows=[json.loads(x) for x in (root/'out/requests.jsonl').read_text().splitlines()]
+            result=json.loads((root/'out/summary.json').read_text(encoding="utf-8"))
+            rows=[json.loads(x) for x in (root/'out/requests.jsonl').read_text(encoding="utf-8").splitlines()]
             self.assertEqual(result['success'],6)
             self.assertEqual(sorted(r['input_id'] for r in rows),['0','0','1','1','2','2'])
             self.assertEqual(result['total'],len(rows))
@@ -168,7 +168,7 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             sf.write(root/'x.wav',np.ones(1600)*.1,16000)
-            (root/'prompt.json').write_text(json.dumps({'zh':'test'}))
+            (root/'prompt.json').write_text(json.dumps({'zh':'test'}), encoding="utf-8")
             a=argparse.Namespace(system_prompt=str(root/'prompt.json'),
                 wav=str(root/'x.wav'),manifest=None,language='zh',
                 out=str(root/'small'),timeout=3,url=self.url,model=None,
@@ -182,7 +182,7 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
             a.max_event_bytes=65536
             with contextlib.redirect_stdout(io.StringIO()):
                 await b.run(a)
-            result=json.loads((root/'large/summary.json').read_text())
+            result=json.loads((root/'large/summary.json').read_text(encoding="utf-8"))
             self.assertEqual(result['success'],1)
             self.assertEqual(result['total'],1)  # warmup excluded
 
@@ -209,7 +209,7 @@ class BenchmarkTests(unittest.IsolatedAsyncioTestCase):
             root=Path(d)
             sf.write(root/'x.wav',np.zeros(1600),16000)
             items=[dict(id='a',wav='x.wav',language='zh'),dict(id='b',wav='x.wav',language='en')]
-            p=root/'inputs.json';p.write_text(json.dumps(items))
+            p=root/'inputs.json';p.write_text(json.dumps(items), encoding="utf-8")
             rows=b.load_inputs(None,str(p),'zh',{'zh':'a','en':'b'})
             self.assertEqual([r['id'] for r in rows],['a','b'])
             self.assertAlmostEqual(rows[0]['duration_s'],.1)

@@ -55,12 +55,12 @@ async def one(case):
     return R
 
 async def main():
-    cases = json.load(open(A.cases))
+    cases = json.load(open(A.cases, encoding="utf-8"))
     if A.only: cases = [c for c in cases if c["id"] in A.only.split(",")]
     res = []
     for c in cases:
         r = await one(c); res.append(r)
         print(json.dumps({k: r[k] for k in ("id", "expect", "got", "first_voice_s", "in_text", "out_text", "deleg", "errors")}, ensure_ascii=False), flush=True)
     ok = sum(r["expect"] == r["got"] for r in res); print(f"DELEGATION ACC {ok}/{len(res)}")
-    json.dump(res, open(f"{A.out}/results.json", "w"), ensure_ascii=False, indent=1)
+    json.dump(res, open(f"{A.out}/results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 asyncio.run(main())

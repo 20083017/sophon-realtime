@@ -245,7 +245,7 @@ class SmokeTests(unittest.TestCase):
                    '--receipt', str(self.receipt), '--url', self.origin + '/index.html?route=s1_b',
                    '--output', str(self.output), '--dev-ignore-session-allowance']
         result = subprocess.run(command, cwd=tool.ROOT.parent, capture_output=True, text=True,
-                                check=False, timeout=15)
+                                check=False, timeout=15, encoding="utf-8")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)['warnings'], ['reported_session_allowance_zero'])
         self.assertIn('zero', result.stderr)
@@ -270,7 +270,7 @@ class SmokeTests(unittest.TestCase):
         with self.assertRaises(tool.SmokeError): tool.load_inputs(self.args())
         inputs = tool.load_inputs(self.args('--dev-ignore-session-allowance'))
         self.assertTrue(inputs.dev_ignore_session_allowance)
-        self.assertEqual(json.loads(self.receipt.read_text())['result']['app_effective']['effective_config']['session_limit'], 1)
+        self.assertEqual(json.loads(self.receipt.read_text(encoding="utf-8"))['result']['app_effective']['effective_config']['session_limit'], 1)
 
     def test_fixture_real_parser_pin_and_padding(self):
         audio = tool.load_fixture()
@@ -363,7 +363,7 @@ class SmokeTests(unittest.TestCase):
         browser = FakeBrowser.instances[0]
         self.assertEqual((browser.starts, browser.closes), (1, 1))
         self.assertTrue(inputs.claim.is_file())
-        self.assertEqual(json.loads((self.output / 'summary.json').read_text()), result)
+        self.assertEqual(json.loads((self.output / 'summary.json').read_text(encoding="utf-8")), result)
         report = json.dumps(result)
         for private in ('offline content', 'not persisted', self.origin, 'offline-python'):
             self.assertNotIn(private, report)
@@ -613,7 +613,7 @@ class SmokeTests(unittest.TestCase):
         for extra, expected in (([], 0), (['--execute', '--timeout-s', '61'], 2),
                                 (['--unrecognized', 'private-argument'], 2), (['--exec'], 2)):
             result = subprocess.run(command + extra, cwd=tool.ROOT.parent, check=False,
-                                    capture_output=True, text=True, timeout=15)
+                                    capture_output=True, text=True, timeout=15, encoding="utf-8")
             self.assertEqual(result.returncode, expected)
             data = json.loads(result.stdout)
             self.assertFalse(data['attempt_claimed'])
@@ -622,7 +622,7 @@ class SmokeTests(unittest.TestCase):
             self.assertNotIn('private-argument', result.stdout + result.stderr)
             self.assertFalse(self.output.exists())
         result = subprocess.run([sys.executable, '-B', '-m', 'live.s1_browser_smoke', '--help'],
-            cwd=tool.ROOT.parent, check=False, capture_output=True, text=True, timeout=15)
+            cwd=tool.ROOT.parent, check=False, capture_output=True, text=True, timeout=15, encoding="utf-8")
         self.assertEqual(result.returncode, 0)
         self.assertIn('--execute', result.stdout)
         self.assertEqual(result.stderr, '')

@@ -35,6 +35,13 @@
 - 处理边界条件、空值、异常路径和失败回退。
 - 沿用现有命名风格、文件组织方式和模块边界。
 
+### Cross-Platform Windows/Linux Hygiene
+
+- Python 文本文件 I/O（`open`、`Path.read_text` / `write_text` / `open`）和 subprocess 文本流必须显式声明 `encoding="utf-8"`，不依赖系统代码页；二进制流保持二进制。仅原始外部命令诊断允许按需 `errors="replace"`，不得替换结构化协议或路径中的坏字节。
+- 同步到 Linux 的代码、脚本和配置使用 LF；遵循根 `.gitattributes`，仅规范本次编辑文件，禁止批量重写历史证据。
+- 本地 OS 路径使用 `pathlib.Path`；在 Windows 上构造远端 Linux 路径使用 `PurePosixPath` / 显式 POSIX join，不使用本地 `Path` / `os.path.join`。实际在 Linux 执行的文件系统操作仍使用 `Path`。
+- 启动本地 Windows Python 工具前设置 `PYTHONUTF8=1`，使用已选解释器；Git Bash 示例：`PYTHONUTF8=1 py -3.14 ...`；PowerShell 示例：`$env:PYTHONUTF8='1'; py -3.14 ...`。这不替代显式编码，也不改变全局系统设置。
+
 ## 5. 测试与验证要求
 
 - 改动逻辑时，优先更新或补充相关测试。

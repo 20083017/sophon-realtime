@@ -23,12 +23,12 @@ T = os.path.join(DST, "thinker_mlx"); E = os.path.join(DST, "ear")
 def convert_32b_w4():
     # 1) thinker -> an mlx_lm text model (4-bit, same weights)
     T = os.path.join(DST, "thinker_mlx"); os.makedirs(T, exist_ok=True)
-    c = json.load(open(f"{SRC}/config.json")); t = c["text_config"]
+    c = json.load(open(f"{SRC}/config.json", encoding="utf-8")); t = c["text_config"]
     cfg = {"model_type": "qwen3", "architectures": ["Qwen3ForCausalLM"], "hidden_size": t["hidden_size"], "num_hidden_layers": t["num_hidden_layers"],
            "intermediate_size": t["intermediate_size"], "num_attention_heads": t["num_attention_heads"], "num_key_value_heads": t["num_key_value_heads"],
            "head_dim": t["head_dim"], "rms_norm_eps": t["rms_norm_eps"], "vocab_size": t["vocab_size"], "rope_theta": t["rope_parameters"]["rope_theta"],
            "tie_word_embeddings": False, "max_position_embeddings": 32768, "quantization": {"group_size": 128, "bits": 4}}
-    json.dump(cfg, open(f"{T}/config.json", "w"), indent=1)
+    json.dump(cfg, open(f"{T}/config.json", "w", encoding="utf-8"), indent=1)
     for f in ["tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt", "special_tokens_map.json", "added_tokens.json", "chat_template.jinja",
               "generation_config.json"]:
         if os.path.exists(f"{SRC}/{f}"): shutil.copy(f"{SRC}/{f}", T)
@@ -49,13 +49,13 @@ def convert_32b_w4():
             name = f"model-{n:05d}.safetensors"; mx.save_safetensors(f"{T}/{name}", out); n += 1
             for k in out: wmap[k] = name
         print(f"thinker {i + 1}/{len(shards)}", flush=True); del W, out
-    json.dump({"metadata": {}, "weight_map": wmap}, open(f"{T}/model.safetensors.index.json", "w"))
+    json.dump({"metadata": {}, "weight_map": wmap}, open(f"{T}/model.safetensors.index.json", "w", encoding="utf-8"))
 
     # 2) ear = audio tower + projector (the projector lives in the main shards; the copy under thinker/audio/ is stale and is NOT used)
     E = os.path.join(DST, "ear"); os.makedirs(E, exist_ok=True)
     W = {k: v for k, v in mx.load(f"{SRC}/audio/model.safetensors").items() if k.startswith("audio_tower.")}
     W.update(proj); mx.save_safetensors(f"{E}/ear.safetensors", W)
-    ac = json.load(open(f"{SRC}/audio/config.json")); json.dump(ac, open(f"{E}/config.json", "w"), indent=1)
+    ac = json.load(open(f"{SRC}/audio/config.json", encoding="utf-8")); json.dump(ac, open(f"{E}/config.json", "w", encoding="utf-8"), indent=1)
     for f in glob.glob(f"{SRC}/audio/*.json"):
         if os.path.basename(f) != "config.json": shutil.copy(f, E)
     print("ear", len(W), "tensors", flush=True)
@@ -65,10 +65,10 @@ def convert_bf16(bits):
     """4B: bf16 thinker in the Ultravox layout (language_model.* / audio_tower.* / multi_modal_projector.* in the same shards)."""
     import tempfile
     from mlx_lm import convert as lm_convert
-    c = json.load(open(f"{SRC}/config.json")); t = dict(c["text_config"])
+    c = json.load(open(f"{SRC}/config.json", encoding="utf-8")); t = dict(c["text_config"])
     t.update(architectures=["Qwen3ForCausalLM"], model_type="qwen3")
     H = tempfile.mkdtemp(prefix="hf_", dir=DST)
-    json.dump(t, open(f"{H}/config.json", "w"), indent=1)
+    json.dump(t, open(f"{H}/config.json", "w", encoding="utf-8"), indent=1)
     for f in TOKENIZER_FILES:
         if os.path.exists(f"{SRC}/{f}"): shutil.copy(f"{SRC}/{f}", H)
     ear_w = {}; n = 0
@@ -87,7 +87,7 @@ def convert_bf16(bits):
     shutil.rmtree(H)
     os.makedirs(E, exist_ok=True)
     mx.save_safetensors(f"{E}/ear.safetensors", ear_w)
-    json.dump(c, open(f"{E}/config.json", "w"), indent=1)
+    json.dump(c, open(f"{E}/config.json", "w", encoding="utf-8"), indent=1)
     for f in ("preprocessor_config.json", "normalizer.json"):
         if os.path.exists(f"{SRC}/{f}"): shutil.copy(f"{SRC}/{f}", E)
     print("ear", len(ear_w), "tensors", flush=True)

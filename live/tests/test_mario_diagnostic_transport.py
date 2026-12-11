@@ -78,10 +78,10 @@ class BindingTests(unittest.TestCase):
                 binding = root / 'binding.json'
                 field = 'realtime_ws_url' if protocol == 's1' else 'live_ws_url'
                 url = cfg.realtime_url if protocol == 's1' else cfg.live_url
-                binding.write_text(json.dumps(dict(role='sophon-deployment', **{field: url})))
+                binding.write_text(json.dumps(dict(role='sophon-deployment', **{field: url})), encoding="utf-8")
                 loaded = gateway.load_config(protocol, config_path, binding)
                 self.assertFalse(loaded.connection_options()['ssl'].check_hostname)
-                binding.write_text(json.dumps(dict(role='sophon-deployment', **{field: url + '/wrong'})))
+                binding.write_text(json.dumps(dict(role='sophon-deployment', **{field: url + '/wrong'})), encoding="utf-8")
                 with self.assertRaises(gateway.core.DiagnosticError):
                     gateway.load_config(protocol, config_path, binding)
             with self.assertRaises(gateway.core.DiagnosticError):
@@ -165,7 +165,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             async with self.application(protocol, 'duplicate') as (cfg, state, out, ready, task):
                 result = await self.run_client(protocol, cfg, out)
                 await asyncio.wait_for(task, 10)
-                private = json.loads((out / 'result.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                 self.assertIn(result['status'], ('completed-mock', 'observed-mock-roundtrip'), (result.get('error'), result.get('error_class'), result.get('transport_close_code'), private.get('error')))
                 self.assertEqual(private['model_counts'], dict(availability_get=0, real_post=0, mock_post=1))
                 self.assertEqual(private['cleanup_pending'], 0)
@@ -191,7 +191,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             async with self.application(protocol, variant) as (cfg, state, out, ready, task):
                 result = await self.run_client(protocol, cfg, out)
                 await asyncio.wait_for(task, 10)
-                private = json.loads((out / 'result.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                 self.assertEqual(result['status'], 'failed')
                 self.assertEqual(result['input_sent_bytes'], 0)
                 self.assertTrue(private['observed_handshakes'])
@@ -208,7 +208,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             async with self.application(protocol, variant, post_wait_s=.15) as (cfg, state, out, ready, task):
                 result = await self.run_client(protocol, cfg, out)
                 await asyncio.wait_for(task, 10)
-                private = json.loads((out / 'result.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                 self.assertNotIn(result['status'], ('completed-mock', 'observed-mock-roundtrip'))
                 self.assertFalse(private['continuation_completed'] if protocol == 's1' else private['gateway_ack'])
 
@@ -216,7 +216,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         async with self.application('s2', 'missing-query') as (cfg, state, out, ready, task):
             result = await self.run_client('s2', cfg, out)
             await asyncio.wait_for(task, 10)
-            private = json.loads((out / 'result.json').read_text())
+            private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
             self.assertEqual(private['model_counts']['mock_post'], 0)
             self.assertEqual(state['terminals'], [])
             self.assertEqual(result['status'], 'failed')
@@ -248,8 +248,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                         if msg.json()['type'] == 'diagnostic.ready': break
                     await ws.close()
                 await asyncio.wait_for(task, 10)
-                private = json.loads((out / 'result.json').read_text())
-                closed = json.loads((out / 'closed.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
+                closed = json.loads((out / 'closed.json').read_text(encoding="utf-8"))
                 self.assertIn(private['status'], ('failed', 'cancelled'))
                 self.assertTrue(private['engine_task_closed'])
                 self.assertEqual(closed['cleanup_pending'], 0)
@@ -267,7 +267,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
                     await ws.close()
-                closed = json.loads((out / 'closed.json').read_text())
+                closed = json.loads((out / 'closed.json').read_text(encoding="utf-8"))
                 self.assertEqual(closed['cleanup_pending'], 0)
                 self.assertFalse((out / 'ready.json').exists())
                 await asyncio.wait_for(state['closed'].wait(), 2)
@@ -284,7 +284,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                         await asyncio.wait_for(mock['started'].wait(), 3)
                         await ws.close()
                     await asyncio.wait_for(task, 10)
-                    private = json.loads((out / 'result.json').read_text())
+                    private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                     self.assertEqual(private['model_counts']['mock_post'], 1)
                     self.assertEqual(private['cleanup_pending'], 0)
                     self.assertTrue(private['mock_listener_closed'])
@@ -299,7 +299,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 async with self.application(protocol, 'cancel', trigger=mock['started']) as (cfg, state, out, ready, task):
                     result = await self.run_client(protocol, cfg, out)
                     await asyncio.wait_for(task, 10)
-                    private = json.loads((out / 'result.json').read_text())
+                    private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                     self.assertEqual(private['cleanup_pending'], 0)
                     self.assertEqual(state['outputs'] if protocol == 's1' else state['terminals'], [])
                     self.assertEqual(result['status'], 'failed')
@@ -316,7 +316,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                         if msg.json()['type'] == 'diagnostic.result': break
                     await ws.close()
                 await asyncio.wait_for(task, 10)
-                private = json.loads((out / 'result.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                 self.assertEqual(private['error'], 'frontend-pcm-contract-mismatch')
                 self.assertEqual(private['input_sent_bytes'], 0)
                 self.assertEqual(private['model_counts']['mock_post'], 0)
@@ -331,12 +331,12 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                         if msg.json()['type'] == 'diagnostic.result': break
                     await ws.close()
                 await asyncio.wait_for(task, 5)
-                private = json.loads((out / 'result.json').read_text())
+                private = json.loads((out / 'result.json').read_text(encoding="utf-8"))
                 self.assertEqual(private['error'], 'session-or-transport-timeout')
                 self.assertEqual(private['cleanup_pending'], 0)
                 self.assertEqual(private['input_sent_bytes'], 0)
                 self.assertEqual(private['model_counts']['mock_post'], 0)
-                self.assertTrue(json.loads((out / 'closed.json').read_text())['listener_closed'])
+                self.assertTrue(json.loads((out / 'closed.json').read_text(encoding="utf-8"))['listener_closed'])
 
     async def test_idle_lease_closes_without_upstream_or_frontend(self):
         cfg = s1tests.config(self.wav, session_s=1, lease_s=6.1)
@@ -344,7 +344,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         task = asyncio.create_task(gateway.serve('s1', cfg, out))
         await wait_ready(out / 'ready.json')
         await asyncio.wait_for(task, 9)
-        closed = json.loads((out / 'closed.json').read_text())
+        closed = json.loads((out / 'closed.json').read_text(encoding="utf-8"))
         self.assertFalse(closed['frontend_claimed'])
         self.assertTrue(closed['listener_closed'])
         self.assertFalse((out / 'result.json').exists())
@@ -389,8 +389,8 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
                                 self.assertNotEqual(cp.pid, gp.pid)
                                 self.assertEqual(await asyncio.wait_for(cp.wait(), 30), 0, str(run))
                                 self.assertEqual(await asyncio.wait_for(gp.wait(), 30), 0, str(run))
-                                gr = json.loads((gateway_out / 'result.json').read_text())
-                                cr = json.loads((client_out / 'result.json').read_text())
+                                gr = json.loads((gateway_out / 'result.json').read_text(encoding="utf-8"))
+                                cr = json.loads((client_out / 'result.json').read_text(encoding="utf-8"))
                                 self.assertTrue(cr['pid'] == cp.pid or sys.platform == 'win32' and cr['parent_pid'] == cp.pid)
                                 self.assertEqual(cr['gateway_pid'], ready['pid'])
                                 self.assertEqual(gr['gateway_pid'], ready['pid'])
@@ -416,7 +416,7 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
                                 with self.assertRaises(OSError):
                                     await asyncio.wait_for(asyncio.open_connection('127.0.0.1', ready['port']), 1)
                                 self.assertFalse((gateway_out / 'ready.json').exists())
-                                self.assertTrue(json.loads((gateway_out / 'closed.json').read_text())['listener_closed'])
+                                self.assertTrue(json.loads((gateway_out / 'closed.json').read_text(encoding="utf-8"))['listener_closed'])
                                 core_receipt = dict(protocol=protocol, repeat=repeat, synthetic_upstream=True,
                                     platform=sys.platform, python=sys.version, executable=sys.executable,
                                     parent_pid=os.getpid(), gateway_launcher_pid=gp.pid, client_launcher_pid=cp.pid,
@@ -430,7 +430,7 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
                                 if ready is not None:
                                     owned.append(ready['pid'])
                                 if (client_out / 'started.json').exists():
-                                    owned.append(json.loads((client_out / 'started.json').read_text())['pid'])
+                                    owned.append(json.loads((client_out / 'started.json').read_text(encoding="utf-8"))['pid'])
                                 for pid in owned:
                                     if s1tests.pid_alive(pid):
                                         os.kill(pid, 15)

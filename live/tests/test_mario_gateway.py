@@ -665,7 +665,7 @@ class GatewayTestTLSTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][1:3], ('127.0.0.1', 8781))
             self.assertEqual(calls[0][3]['max_size'], 1024 * 1024)
-            self.assertEqual(json.loads(pid.read_text())['pid'], os.getpid())
+            self.assertEqual(json.loads(pid.read_text(encoding="utf-8"))['pid'], os.getpid())
             self.assertEqual(log.read_bytes(), b'')
             with patch.dict('sys.modules', {'websockets': package, 'websockets.asyncio': subpackage,
                                            'websockets.asyncio.server': server}):

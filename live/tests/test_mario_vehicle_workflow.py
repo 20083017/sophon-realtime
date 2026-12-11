@@ -139,7 +139,7 @@ class MarioVehicleWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e['type'] for e in self.state.global_history[0].mario_events],
                          ['skill_call', 'skill_result', 'text'])
         self.assertIn('fixture-approved', self.factory.library.last_outcomes[self.bridge.uid].provenance)
-        self.assertEqual(len(json.loads((Path(self.tmp.name) / 'budget.json').read_text())['attempts']), 1)
+        self.assertEqual(len(json.loads((Path(self.tmp.name) / 'budget.json').read_text(encoding="utf-8"))['attempts']), 1)
 
     async def test_real_transition_to6_then_read_same_input_once(self):
         self.state.jump_to_script('Script_1')

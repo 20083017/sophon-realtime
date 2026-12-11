@@ -26,7 +26,7 @@ class CompactLogTests(unittest.TestCase):
         return subprocess.run(
             [self.bash, self.script.as_posix(), self.log.as_posix(), "5", *args],
             capture_output=True, text=True, timeout=20,
-        )
+        encoding="utf-8")
 
     def test_brief_returns_only_bounded_selected_context(self):
         for option, value in [("--request", "request-42"), ("--time", "12:01")]:

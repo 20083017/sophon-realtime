@@ -3,6 +3,115 @@
 State: BLOCKED/category7 (R5 PARTIAL: client full8 PASS, strict acceptance FAIL; one allowance consumed; P5 reconciliation complete).
 Primary sophon-plan owns this plan, CHECK, CURRENT and handoff. Profiles: Tag producer plus Live gateway/S1 application/browser; Windows-control tooling separately. Filename retains the initial v1 ID; **v3 governs; v2 below is retained historical evidence**.
 
+## GATEWAY-ROLLING-PREROLL-R1 — APPROVED; P1 IN_PROGRESS
+
+Actual approval: user pasted3ac5 explicitly approved minimal Gateway rolling-eviction
+fix, focused offline checks, refresh Test Gateway and fresh3-human-session manual
+allowance. This supersedes only prior no-source-edit/TestGateway-restart/manual
+allowance boundaries for this scope; R5strict qualification/full8=1/1 unchanged.
+Production writer scope ONLY live/sophon_live/realtime.py; relevant focused test
+changes permitted. Native/Bridge/duplex/vllm-omni/ownership/turn_merge unchanged.
+Preserve concurrent cross-platform hygiene edits (including other live tests,
+AGENTS/tooling/.gitattributes and existing plan/check changes); no Git lifecycle.
+
+B-level decision: keep existing32000sample candidate capacity, evict oldest unresolved
+pre-onset samples rather than fail. Never forward unresolved/evicted samples under
+None or an old owner; accepted Gateway VAD onset must allocate new owner and cross
+the existing native Ownership ACK barrier before bounded recent preroll is sent.
+Do not change VAD thresholds or Native semantics. Add bounded/rate-limited private
+metadata-only eviction counters and RMS/threshold summary. Existing log allowlist
+must not silently drop RMS or mislabel it; within the one-file production boundary
+use an explicit bounded compatible metadata emission if needed. Include UTC and
+same-process monotonic millisecond clock metadata for timed records; incomplete
+four-hop identity remains explicitly unbound. Fatal Realtime session processing
+must emit safe structured client error before transport close; preserve cancellation
+and existing cleanup. Do not expose raw errors/audio/history/credentials.
+
+Continuous phases and owners:
+P1 one product owner realtime.py + focused tests: RED/GREEN cases(a) sustained
+unresolved input rolls/no disconnect/no unbound leak,(b) late onset with gated ACK
+and exact bounded flush,(c) fatal error event precedes close; verify emitted metrics.
+P2 focused py_compile/only affected test cases on selected Windows3.12 product
+interpreter plus selected isolated Linux3.12 regression; NO300+matrix, model test,
+automated full8, installs or broad refactor. UTF8 explicit text I/O; edited files LF.
+P3 one server operator mandatory-exclusion preview/reconcile/upload/verify only
+changed product/tests, fresh exact ownership/source check, restart ONLY task Test
+Gateway8782 using inspected prior command and whitelist. Keep GPU4Native9101 and
+Bridge9801 warm. If a full GPU4 restart is technically required, first report direct
+reason; user authorizes only that task stack, never GPU3/resident1.5/MPS/weights.
+P4 fresh loaded Gateway source identity/health/listener readiness, then fresh distinct
+20-minute manual window,3human sessions max5min/concurrent1/debug/S1Bonly/MOCKtools/
+BackOfficeOFF/ASRload0/assistantWS0. Separate new allowance; preserve old spent2/2
+and automated1/1 ledgers. Reuse guarded browser/forward patterns with exact owned
+expiry cleanup, persistent model untouched. Promptly hand off local URL/UTC+8
+expiry/slots. Static GETs only, no automated inference/browser session.
+Acceptance: three requested focused regressions and affected minimal checks pass;
+rolling memory/order/ACK/privacy/error-before-close contracts verified; refreshed
+Gateway resident source proven and manual access ready. Human behavior/physical
+playback/R5full strict acceptance remain unverified until applicable actual evidence.
+Canonical handoff/plan/CHECK/CURRENT remain primary-owned; product owner owns only
+production+tests; operator owns remote transfer/validation/lifecycle/window evidence.
+
+## GPU4-MANUAL-R1 — BLOCKED/category7; connection failure DIAGNOSED
+
+Additive manual-window scope under the existing canonical v3 plan; R5 strict
+qualification remains PARTIAL/BLOCKED category7 and its full8 allowance stays1/1.
+Actual user approval: user said "approve" immediately after the primary proposed
+one20-minute browser manual window, up to2human sessions of at most5minutes each,
+one concurrent, debug UI/microphone/audio, real Tag responses and MOCK tools only,
+ZERO assistant-driven model sessions, no source upload/install/model restart.
+This is new bounded HUMAN authority, not renewal of any automated live grant.
+
+Primary owns canonical plan/CHECK/CURRENT and private handoff. One server operator
+owns current process/source/readiness checks and authorized browser gateway/local
+SSH forwarding, using selected existing GPU4 resources. Inspect and reuse the
+current runtime, browser/configuration and guarded finite-window patterns first.
+Phases: M1 fresh exact ownership/loaded-source and browser/configuration feasibility;
+M2 reuse verified resources or prepare only the approved browser-facing window and
+strict local forwarding, with1200000.000ms maximum lease, human session cap300000.000ms,
+2sessions/1concurrent, debug presentation, S1B only/S1A disabled/BackOffice OFF,
+no real Mario or auxiliary ASR load authorized; M3 bounded static/health/capability
+GET readiness (no Start/microphone/app/native WS), promptly publish URL/deadline in
+UTC and UTC+8, remaining slots and bounds. Expiry closes only window-owned access/
+processes; persistent GPU4 model stack remains untouched. No automatic extension.
+If existing browser startup requires model restart, source change, dependency
+installation, new GPU/ASR load, changed protected contracts, or acceptance/security
+relaxation, stop that operation and report the smallest missing decision.
+Acceptance: fresh verified target/source, usable local manual URL, enforced finite
+human-only bounds and expiry, explicit owned-runtime disposition. Readiness does
+not establish model/ASR/tool/render/physical-audio success or repair R5 evidence.
+Private canonical handoff remains gpu3-gate2-planner-r1/round1-handoff.json with
+current_runtime_scope=source_fenced_barge_scope.runtime; add a distinct manual
+scope rather than overwrite historical runtime/claims/counters. New supporting
+private evidence: gpu4-manual-r1-20261211-session1. No Git lifecycle action.
+
+### Manual readiness and new diagnosis direction
+
+M1/M2/M3 completed: source/ownership verified and bounded HTTP/static/capability
+readiness passed. Fixed expiry2026-12-11T06:30:42.545169Z (14:30:42.545169UTC+8).
+No assistant WS/model/ASRload/source upload/install/model restart/persistent signal.
+CPU-only browser/access watchdogs and local forward are window-owned; persistent
+GPU4 stack unchanged. Human connection/model/render success was NOT pretested.
+User now reports "connection failed, diagnose this for me." Bounded standalone
+inspection of current task logs/status/source released; no fix/restart/new socket
+or allowance extension inferred. Manual acceptance pending; R5 remains blocked.
+
+### Manual diagnosis disposition — confirmed ingress failure; no retry
+
+User clarified failure occurs after Start Conversation, not page load. Both human
+attempts configured S1 successfully, then gateway audio ingress raised
+`RuntimeError: direct input onset exceeded the bounded candidate buffer`.
+Unresolved-onset buffer capacity32000samples at16000Hz =2000.000ms source audio;
+actual microphone cause unverified. No private audio inspected. Existing regression
+expects fail-closed behavior; do not remove/enlarge guard without justified design.
+Both human slots consumed: remaining0, future admission403; no reset/extension.
+Standalone diagnosis COMPLETE; manual acceptance NOTDONE/BLOCKED category7 because
+source correction/restart are outside this window and no human allowance remains.
+Need user direction for bounded gateway onset/error correction and offline tests;
+any activation/restart and fresh human attempt require applicable actual authority.
+No changes/signals/newWS/model/ASR/claims by diagnosis; leave owned access to fixed
+expiry and preserve persistentGPU4 stack. R5strict qualification/1of1 unchanged.
+
 ## SOURCE-FENCED-BARGE-GPU4-R5 — PARTIAL; BLOCKED/category7; P5 RECONCILED; no retry
 
 ### P4/P5 final disposition — client PASS; strict acceptance FAIL

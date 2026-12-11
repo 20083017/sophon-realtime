@@ -240,7 +240,7 @@ class RealClientTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_budget_exhaustion_no_http_or_state(self):
         ledger = Path(self.temp.name)/'budget.json'
-        ledger.write_text(json.dumps({'maximum': 6, 'attempts': [{} for _ in range(6)]}))
+        ledger.write_text(json.dumps({'maximum': 6, 'attempts': [{} for _ in range(6)]}), encoding="utf-8")
         await self.ready()
         self.assertEqual(self.calls, [])
         self.assertEqual(self.state().revision, 0)

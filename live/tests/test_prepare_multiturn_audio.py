@@ -69,7 +69,7 @@ class AudioPreparationTests(unittest.TestCase):
             self.assertEqual(turn['source']['sha256'], hashlib.sha256(before[source]).hexdigest())
             self.assertEqual(turn['source']['file_bytes'], len(before[source]))
         self.assertEqual(before, {p: p.read_bytes() for p in self.sources.iterdir()})
-        self.assertEqual(json.loads((self.out / 'audio-manifest.json').read_text()), manifest)
+        self.assertEqual(json.loads((self.out / 'audio-manifest.json').read_text(encoding="utf-8")), manifest)
         self.assertFalse(list(self.out.glob('*.partial.wav')))
 
     def test_bad_source_hash_rejected_before_output_creation(self):
@@ -86,7 +86,7 @@ class AudioPreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(m.PreparationError, 'source-changed'):
             self.run_prepare(decoder)
         self.assertFalse((self.out / 'audio-manifest.json').exists())
-        self.assertEqual(json.loads((self.out / 'failure.json').read_text())['error'],
+        self.assertEqual(json.loads((self.out / 'failure.json').read_text(encoding="utf-8"))['error'],
                          'selected-source-changed')
 
     def test_earlier_source_rechecked_after_second_decode(self):
@@ -170,7 +170,7 @@ class AudioPreparationTests(unittest.TestCase):
             raise RuntimeError('PRIVATE-CONTAINER-TAG-AND-PATH')
         with self.assertRaisesRegex(m.PreparationError, '^audio-preparation-failed$'):
             self.run_prepare(decoder)
-        self.assertNotIn('PRIVATE', (self.out / 'failure.json').read_text())
+        self.assertNotIn('PRIVATE', (self.out / 'failure.json').read_text(encoding="utf-8"))
 
     def test_offline_default_and_help_do_not_decode(self):
         with patch.object(m, 'decode_aac', side_effect=AssertionError('unexpected decode')):

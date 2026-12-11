@@ -20,7 +20,7 @@ class SyntaxHelperTests(unittest.TestCase):
 
     def run_helper(self, *args):
         return subprocess.run([self.bash, str(self.script), *args], cwd=self.root,
-                              capture_output=True, text=True, timeout=20)
+                              capture_output=True, text=True, timeout=20, encoding="utf-8")
 
     def test_missing_explicit_file_fails(self):
         result = self.run_helper("missing.py")

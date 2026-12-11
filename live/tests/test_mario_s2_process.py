@@ -466,11 +466,11 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
                         while not (out / 'ready.json').exists():
                             if process.returncode is not None: self.fail('process exited before readiness')
                             await asyncio.sleep(.02)
-                    ready = json.loads((out / 'ready.json').read_text())
+                    ready = json.loads((out / 'ready.json').read_text(encoding="utf-8"))
                     self.assertEqual(ready['schema'], s2.SCHEMA)
                     self.assertEqual(ready['host'], '127.0.0.1')
                     self.assertEqual(state['connections'], 0)
-                    if evidence: (root / 'ready-receipt.json').write_text(json.dumps(ready))
+                    if evidence: (root / 'ready-receipt.json').write_text(json.dumps(ready), encoding="utf-8")
                     async with ClientSession() as client:
                         url = f"http://127.0.0.1:{ready['port']}/run"
                         async with client.post(url, json={'type': 'wrong'}) as r:
@@ -495,8 +495,8 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(result['model_counts']['real_post'], 0)
                     self.assertEqual(result['cleanup_pending'], 0)
                     self.assertFalse((out / 'ready.json').exists())
-                    self.assertTrue(json.loads((out / 'closed.json').read_text())['listener_closed'])
-                    self.assertEqual(json.loads((out / 'result.json').read_text()), result)
+                    self.assertTrue(json.loads((out / 'closed.json').read_text(encoding="utf-8"))['listener_closed'])
+                    self.assertEqual(json.loads((out / 'result.json').read_text(encoding="utf-8")), result)
                     self.assertEqual(len(state['terminals']), 1)
                 finally:
                     if process.returncode is None:
@@ -556,7 +556,7 @@ class BoundaryTests(unittest.TestCase):
     def test_fixed_source_hash_and_private_audio_reject_tampering(self):
         from unittest.mock import patch
         bad = Path(self.tmp.name) / 'contract.json'
-        bad.write_text('{}')
+        bad.write_text('{}', encoding="utf-8")
         with patch.object(s2, 'CONTRACT', bad), self.assertRaises(s2.Error): s2.load_contract()
         with self.assertRaises(s2.Error): s2.core.private_path(SOURCE)
         with self.assertRaises(s2.Error): config(SOURCE).audio()
@@ -587,7 +587,7 @@ class BoundaryTests(unittest.TestCase):
             if mutation == 'voice': bad['origin']['voice'] = ''
             path.write_text(json.dumps(bad), encoding='utf-8')
             with self.subTest(mutation=mutation), self.assertRaises(s2.Error): cfg.audio()
-        path.write_text('{"schema":"one","schema":"two"}')
+        path.write_text('{"schema":"one","schema":"two"}', encoding="utf-8")
         with self.assertRaises(s2.replay.ReplayError): cfg.audio()
         path.write_bytes(b'x' * 16385)
         with self.assertRaises(s2.replay.ReplayError): cfg.audio()

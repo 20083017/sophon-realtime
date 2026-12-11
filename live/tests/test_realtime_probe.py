@@ -190,11 +190,11 @@ class Safety(unittest.TestCase):
                         with probe.SessionBudget(tmp): pass
             with self.assertRaises(probe.ProbeError):
                 with probe.SessionBudget(tmp): pass
-            self.assertEqual(json.loads((Path(tmp)/'budget.json').read_text())['used'],3)
+            self.assertEqual(json.loads((Path(tmp)/'budget.json').read_text(encoding="utf-8"))['used'],3)
 
     def test_uncertain_budget_never_resets(self):
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp)/'budget.json').write_text('{}')
+            (Path(tmp)/'budget.json').write_text('{}', encoding="utf-8")
             with self.assertRaises(probe.ProbeError):
                 with probe.SessionBudget(tmp): pass
 
@@ -232,7 +232,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             sock=Socket()
             async def connect(*args,**kwargs): return sock
             run=await probe.run_probe(URL,tmp,connector=connect)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['status'],'capability-observed')
             self.assertEqual(manifest['attempt'],1)
             self.assertEqual(sock.sent,[])
@@ -245,7 +245,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             sock=Socket(event('session.started', session={}))
             async def connect(*args,**kwargs): return sock
             run=await probe.run_probe(URL,tmp,connector=connect)
-            self.assertEqual(json.loads((run/'manifest.json').read_text())['failure_kind'],'UnexpectedProtocol')
+            self.assertEqual(json.loads((run/'manifest.json').read_text(encoding="utf-8"))['failure_kind'],'UnexpectedProtocol')
             self.assertTrue(sock.closed)
 
     async def test_handshake_timeout_is_bounded_and_consumed(self):
@@ -254,7 +254,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             async def connect(*args,**kwargs): return sock
             with patch.object(probe,'OPEN_SECONDS',0.01):
                 run=await probe.run_probe(URL,tmp,connector=connect)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['failure_kind'],'TimeoutError')
             self.assertEqual(manifest['attempt'],1)
             self.assertTrue(sock.closed)
@@ -265,7 +265,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             async def connect(*args,**kwargs):
                 calls.append(1); raise OSError('private sensitive upstream detail')
             run=await probe.run_probe(URL,tmp,connector=connect)
-            text=(run/'manifest.json').read_text()
+            text=(run/'manifest.json').read_text(encoding="utf-8")
             self.assertNotIn('sensitive',text)
             self.assertEqual(len(calls),1)
             self.assertEqual(json.loads(text)['failure_kind'],'OSError')
@@ -281,7 +281,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError): await task
             self.assertTrue(sock.closed)
             manifests=list(Path(tmp).glob('run-*/manifest.json'))
-            self.assertEqual(json.loads(manifests[0].read_text())['failure_kind'],'CancelledError')
+            self.assertEqual(json.loads(manifests[0].read_text(encoding="utf-8"))['failure_kind'],'CancelledError')
 
     async def test_fixture_actual_wire_sequence_uses_call_id_once(self):
         class FixtureSocket(Socket):
@@ -305,7 +305,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             receipt=Path(tmp)/'server.json'
             receipt.write_text(json.dumps({'schema':'sophon-s1-fixture-server-v1',
                 'url_sha256':probe.digest(URL),'build':'32B-Tag','stock_backoffice_enabled':False,
-                'fixture_only_tools':True,'evidence_sha256':'a'*64}))
+                'fixture_only_tools':True,'evidence_sha256':'a'*64}), encoding="utf-8")
             sock=FixtureSocket()
             async def connect(*args,**kwargs): return sock
             run=await probe.run_probe(URL,tmp,connector=connect,audio=Audio(),server_receipt=receipt,tail_s=0)
@@ -316,7 +316,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             result=next(x for x in sock.sent if x['type']=='conversation.item.create')
             self.assertEqual(result['item']['call_id'],'c1')
             self.assertNotIn('input_audio_buffer.commit',sent)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['status'],'fixture-observed-not-qualified')
             self.assertEqual(manifest['evidence']['business_admission'],'NOT_PROVEN')
             self.assertTrue(sock.closed)
@@ -338,7 +338,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             sock=BrokenClose()
             async def connect(*args,**kwargs): return sock
             run=await probe.run_probe(URL,tmp,connector=connect)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['failure_kind'],'CloseFailed')
             self.assertFalse(manifest['close_completed'])
             self.assertTrue((Path(tmp)/'session.lock').exists())
@@ -380,11 +380,11 @@ class Network(unittest.IsolatedAsyncioTestCase):
             receipt=Path(tmp)/'server.json'
             receipt.write_text(json.dumps({'schema':'sophon-s1-fixture-server-v1',
                 'url_sha256':probe.digest(URL),'build':'32B-Tag','stock_backoffice_enabled':False,
-                'fixture_only_tools':True,'evidence_sha256':'a'*64}))
+                'fixture_only_tools':True,'evidence_sha256':'a'*64}), encoding="utf-8")
             async def connect(*args,**kwargs): return sock
             with patch.object(probe,'SESSION_SECONDS',0.05),patch.object(probe,'CLOSE_SECONDS',0.01):
                 run=await probe.run_probe(URL,tmp,connector=connect,audio=Audio(),server_receipt=receipt,tail_s=0)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['failure_kind'],'TimeoutError')
             self.assertEqual(manifest['cleanup_pending'],1)
             self.assertTrue(manifest['close_completed'])
@@ -397,7 +397,7 @@ class Network(unittest.IsolatedAsyncioTestCase):
             async def connect(*args,**kwargs): return sock
             with patch.object(probe,'MAX_OUTPUT',10):
                 run=await probe.run_probe(URL,tmp,connector=connect)
-            manifest=json.loads((run/'manifest.json').read_text())
+            manifest=json.loads((run/'manifest.json').read_text(encoding="utf-8"))
             self.assertEqual(manifest['failure_kind'],'ProbeError')
             self.assertTrue(manifest['close_completed'])
             self.assertGreater(manifest['wire_received_bytes'],10)
@@ -496,7 +496,7 @@ class ASRNetwork(unittest.IsolatedAsyncioTestCase):
     async def run_asr(self,tmp,sock,**kwargs):
         async def connect(*args,**options):return sock
         run=await probe.run_probe(URL,tmp,connector=connect,audio=ASRAudio(),asr_only=True,tail_s=0,**kwargs)
-        return json.loads((run/'manifest.json').read_text())
+        return json.loads((run/'manifest.json').read_text(encoding="utf-8"))
 
     async def test_receipt_free_asr_only_sends_no_results_or_response_create(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -552,11 +552,11 @@ class ASRNetwork(unittest.IsolatedAsyncioTestCase):
 
     async def test_asr_timeout_drains_sender_and_consumes_same_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp)/'budget.json').write_text(json.dumps({'schema':probe.SCHEMA,'used':1,'limit':3}))
+            (Path(tmp)/'budget.json').write_text(json.dumps({'schema':probe.SCHEMA,'used':1,'limit':3}), encoding="utf-8")
             sock=ASRSocket(wire=[])
             with patch.object(probe,'SESSION_SECONDS',0.02):m=await self.run_asr(tmp,sock)
             self.assertEqual(m['attempt'],2)
-            self.assertEqual(json.loads((Path(tmp)/'budget.json').read_text())['used'],2)
+            self.assertEqual(json.loads((Path(tmp)/'budget.json').read_text(encoding="utf-8"))['used'],2)
             self.assertEqual(m['failure_kind'],'TimeoutError')
             self.assertEqual(m['cleanup_pending'],0)
             self.assertTrue(sock.closed)
@@ -591,7 +591,7 @@ class ASRNetwork(unittest.IsolatedAsyncioTestCase):
             with patch.object(probe.replay,'network_connect',side_effect=AssertionError('must be offline')):
                 self.assertEqual(probe.main(['--out',tmp,'--asr-only','--wav',str(wav)]),0)
             self.assertFalse((Path(tmp)/'budget.json').exists())
-            m=json.loads(next(Path(tmp).glob('offline/run-*/manifest.json')).read_text())
+            m=json.loads(next(Path(tmp).glob('offline/run-*/manifest.json')).read_text(encoding="utf-8"))
             self.assertEqual(m['network_sessions'],0)
             self.assertEqual(m['update']['session']['tools'],[])
 
@@ -662,8 +662,8 @@ class FixturePacing(unittest.IsolatedAsyncioTestCase):
                 run = await asyncio.wait_for(probe.run_probe(
                     URL, tmp, connector=connect, audio=ASRAudio(),
                     asr_only=True, tail_s=tail_s), 2)
-            manifest = json.loads((run / 'manifest.json').read_text())
-            self.assertEqual(json.loads((Path(tmp) / 'budget.json').read_text())['used'], 1)
+            manifest = json.loads((run / 'manifest.json').read_text(encoding="utf-8"))
+            self.assertEqual(json.loads((Path(tmp) / 'budget.json').read_text(encoding="utf-8"))['used'], 1)
             self.assertFalse((Path(tmp) / 'session.lock').exists())
         self.assertEqual(attempts, 1)
         self.assertTrue(sock.closed)
@@ -756,7 +756,7 @@ class FullFixtureQualification(unittest.IsolatedAsyncioTestCase):
                  {'fixture_only_tools':False},{'url_sha256':'b'*64},{'evidence_sha256':'not-evidence'}]
         for change in changes:
             with self.subTest(change=change),tempfile.TemporaryDirectory() as tmp:
-                receipt=Path(tmp)/'server.json';receipt.write_text(json.dumps(dict(original,**change)))
+                receipt=Path(tmp)/'server.json';receipt.write_text(json.dumps(dict(original,**change)), encoding="utf-8")
                 async def never(*args,**kwargs):self.fail('must not connect')
                 with self.assertRaises(probe.ProbeError):
                     await probe.run_probe(URL,tmp,connector=never,audio=ASRAudio(),server_receipt=receipt)
@@ -766,7 +766,7 @@ class FullFixtureQualification(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             receipt=Path(tmp)/'server.json';receipt.write_text(json.dumps({'schema':'sophon-s1-fixture-server-v1',
                 'url_sha256':probe.digest(URL),'build':'32B-Tag','stock_backoffice_enabled':False,
-                'fixture_only_tools':True,'evidence_sha256':'a'*64}))
+                'fixture_only_tools':True,'evidence_sha256':'a'*64}), encoding="utf-8")
             async def never(*args,**kwargs):self.fail('must not connect')
             with self.assertRaises(probe.ProbeError):
                 await probe.run_probe(URL,tmp,connector=never,audio=ASRAudio(),server_receipt=receipt,case_id='resolved_rear')
@@ -799,7 +799,7 @@ class BlackBoxFixture(unittest.IsolatedAsyncioTestCase):
         with patch.object(probe,'fixture_pack',return_value=pack):
             run=await probe.run_probe(URL,tmp,connector=connect,audio=audio,black_box_fixture=True,
                                       case_id='resolved_rear',variant='P2',tail_s=0,**kwargs)
-        return json.loads((run/'manifest.json').read_text())
+        return json.loads((run/'manifest.json').read_text(encoding="utf-8"))
 
     async def test_explicit_mode_roundtrip_late_asr_and_duplicate_once(self):
         wire=[event('input_audio_buffer.speech_started',item_id='u1'),
@@ -913,17 +913,17 @@ class BlackBoxFixture(unittest.IsolatedAsyncioTestCase):
                 args=['--out',tmp,'--black-box-fixture','--case-id','resolved_rear','--variant','P2','--wav','unused']
                 self.assertEqual(probe.main(args),0)
                 self.assertFalse((Path(tmp)/'budget.json').exists())
-                m=json.loads(next((Path(tmp)/'offline').glob('*/manifest.json')).read_text())
+                m=json.loads(next((Path(tmp)/'offline').glob('*/manifest.json')).read_text(encoding="utf-8"))
                 self.assertEqual(m['mode'],'black-box-fixture');self.assertEqual(m['network_sessions'],0)
                 for extra in (['--asr-only'],['--server-receipt','unused']):self.assertEqual(probe.main(args+extra),2)
 
     async def test_separate_proof_reuses_exhausts_existing_budget_not_new_ledger(self):
         with tempfile.TemporaryDirectory() as tmp:
             budget=Path(tmp)/'budget';budget.mkdir();proof=Path(tmp)/'proof'
-            (budget/'budget.json').write_text(json.dumps({'schema':probe.SCHEMA,'limit':3,'used':2}))
+            (budget/'budget.json').write_text(json.dumps({'schema':probe.SCHEMA,'limit':3,'used':2}), encoding="utf-8")
             m=await self.run_box(budget,ASRSocket(),proof_out=proof)
             self.assertEqual(m['attempt'],3)
-            self.assertEqual(json.loads((budget/'budget.json').read_text())['used'],3)
+            self.assertEqual(json.loads((budget/'budget.json').read_text(encoding="utf-8"))['used'],3)
             self.assertFalse((proof/'budget.json').exists())
             self.assertEqual(len(list(proof.glob('run-*/manifest.json'))),1)
             self.assertFalse((budget/'session.lock').exists())

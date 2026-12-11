@@ -24,9 +24,9 @@ class TargetTests(unittest.TestCase):
             for value in ('relative.jsonl', str(root / '..' / 'escape.jsonl'), str(root.parent / 'escape.jsonl')):
                 with self.subTest(value=value), self.assertRaises(DiagnosticsError):
                     validate_target(str(root), value)
-            target.write_text('untouched')
+            target.write_text('untouched', encoding="utf-8")
             with self.assertRaises(DiagnosticsError): validate_target(str(root), str(target))
-            self.assertEqual(target.read_text(), 'untouched')
+            self.assertEqual(target.read_text(encoding="utf-8"), 'untouched')
 
     def test_linked_ancestor_rejected_before_writes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -52,7 +52,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         self.directory.cleanup()
 
     def records(self):
-        return [json.loads(line) for line in self.path.read_text().splitlines()]
+        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
 
     async def test_order_clock_privacy_and_single_terminal(self):
         observer = self.sink.session()
@@ -128,7 +128,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(records), 1)
         self.assertIsNone(records[-1]['failure_category'])
         self.assertEqual(records[-1]['diagnostics_error_codes'], ['invalid_observation'])
-        self.assertNotIn('PRIVATE', self.path.read_text())
+        self.assertNotIn('PRIVATE', self.path.read_text(encoding="utf-8"))
 
     async def test_queue_overflow_is_incomplete_not_a_game_exception(self):
         observer = self.sink.session(); observer.bind('sess_fixture')
@@ -144,7 +144,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
             observer.emit('tool_call_proposed')
             await observer.close()
         self.assertFalse(observer.complete)
-        self.assertNotIn('PRIVATE_ERROR', self.path.read_text())
+        self.assertNotIn('PRIVATE_ERROR', self.path.read_text(encoding="utf-8"))
         self.assertFalse(any(r.get('diagnostics_complete') for r in self.records()))
 
     async def test_exclusive_owned_file_and_posix_mode(self):
@@ -278,7 +278,7 @@ class ResultContextTests(unittest.IsolatedAsyncioTestCase):
                 observer.emit('tool_call_proposed',context_delivery='function_call_output',context_revision=1)
                 observer.emit('context_update_completed')
                 await observer.close()
-                records=[json.loads(line) for line in path.read_text().splitlines()]
+                records=[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
                 self.assertEqual(len(records),1)
                 self.assertFalse(records[-1]['diagnostics_complete'])
                 self.assertEqual(records[-1]['diagnostics_error_codes'],['invalid_observation'])
@@ -314,7 +314,7 @@ class DirectEvidenceTests(unittest.IsolatedAsyncioTestCase):
                     while session.pending_results: await asyncio.sleep(0)
             finally:
                 await session.close(); await sink.close()
-            records=[json.loads(line) for line in path.read_text().splitlines()]
+            records=[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertTrue(records[-1]['diagnostics_complete'])
             self.assertTrue(all(r['schema']=='sophon.s1.application-observation.v4' for r in records))
             self.assertTrue(all(r['tool_execution_policy']==DIRECT_POLICY for r in records))
@@ -326,7 +326,7 @@ class DirectEvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(accepted[0]['skill_result']['seats'],4)
             asr=next(r for r in records if r['event']=='asr_observation_failed')
             self.assertEqual(asr['input_id'],'input_one'); self.assertEqual(asr['asr_observation'],'unavailable')
-            self.assertNotIn('PRIVATE',path.read_text())
+            self.assertNotIn('PRIVATE',path.read_text(encoding="utf-8"))
 
     async def test_direct_and_legacy_result_schemas_cannot_exchange_script_policy(self):
         from dataclasses import replace

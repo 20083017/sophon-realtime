@@ -247,7 +247,7 @@ class SyncTests(unittest.TestCase):
                    "reference_root": str(self.reference)}
         result = subprocess.run([sys.executable, "-c", self.s.remote_program()],
                                 input=json.dumps(request), text=True, capture_output=True,
-                                timeout=20, cwd=self.base)
+                                timeout=20, cwd=self.base, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"files": {"app.py": None}})
 
@@ -572,7 +572,7 @@ class TaskWorkspaceTests(unittest.TestCase):
             remote_artifact_root=str(self.artifact), remote_staging_root=str(self.workspace),
             entry=entry, expected=None, data=base64.b64encode(b"new").decode())
         result = subprocess.run([sys.executable, "-I", "-B", "-c", self.s.remote_program()],
-            input=json.dumps(request), text=True, capture_output=True, timeout=20, cwd=self.base)
+            input=json.dumps(request), text=True, capture_output=True, timeout=20, cwd=self.base, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(json.loads(result.stdout)["file"], self.s.entry_identity(entry))
         resolved = subprocess.CompletedProcess([], 0, "hostname fixture.invalid\nuser fixture\nport 22\n", "")

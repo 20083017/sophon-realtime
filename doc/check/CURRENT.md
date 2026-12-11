@@ -1,5 +1,47 @@
 # Current Plan
 
+## GATEWAY-ROLLING-PREROLL-R1 — APPROVED; P1 IN_PROGRESS
+
+Actual user pasted3ac5: production realtime.py ONLY rolling bounded pre-onset eviction,
+strict owner/ACK/no-unbound-PCM, private rate-limited RMS/counter diagnostics, safe
+fatal error-before-close; focused3case regression/compile only, no broad matrix.
+Then refresh TestGateway8782 keepingGPU4Native/Bridgewarm and open NEW3human-slot
+20-minute debug window/max5min/session/concurrent1; assistantWS0/full8UNRUN.
+ProtectedGPU3/resident1.5/MPS/weights/Native/Bridge/vllm-omni unchanged. Primary
+records/handoff, one product writer, one remote operator. Existing manual2/2spent
+and R5strict BLOCKED/category7/full8=1/1 retained. See canonical plan/CHECK scope.
+
+## GPU4-MANUAL-R1 — BLOCKED/category7; connection failure DIAGNOSED
+
+Actual user "approve":20-minute HUMAN-only debug browser window,2sessions max5min,
+1concurrent; existingGPU4 model stack unchanged, realTag/MOCKtools, assistantWS0.
+Primary owns canonical records/private handoff; operator verifies source/processes
+and browser/strict-local-forward feasibility, then finite readiness URL/deadline.
+No source upload/install/model restart/newGPU/ASRload/realMario/automatic retry.
+Model restart/source change required -> STOP/report. R5NOTDONE/category7 and spent
+full8=1/1 stay unchanged. Details: existing canonical plan/CHECK manual section.
+
+Readiness asof06:10:43.433147UTC; fixed expiry2026-12-11 06:30:42.545169UTC /
+14:30:42.545169UTC+8. HTTPready/2human slots then; user connection failure now under
+bounded log/status/source diagnosis. Humanconnection NOTCONFIRMED; no automatic
+retry/session/reset/extension. Private manual scope appended; prior runtime kept.
+
+### Manual diagnosis disposition — confirmed ingress failure; no retry
+
+User clarified failure occurs after Start Conversation, not page load. Both human
+attempts configured S1 successfully, then gateway audio ingress raised
+`RuntimeError: direct input onset exceeded the bounded candidate buffer`.
+Unresolved-onset buffer capacity32000samples at16000Hz =2000.000ms source audio;
+actual microphone cause unverified. No private audio inspected. Existing regression
+expects fail-closed behavior; do not remove/enlarge guard without justified design.
+Both human slots consumed: remaining0, future admission403; no reset/extension.
+Standalone diagnosis COMPLETE; manual acceptance NOTDONE/BLOCKED category7 because
+source correction/restart are outside this window and no human allowance remains.
+Need user direction for bounded gateway onset/error correction and offline tests;
+any activation/restart and fresh human attempt require applicable actual authority.
+No changes/signals/newWS/model/ASR/claims by diagnosis; leave owned access to fixed
+expiry and preserve persistentGPU4 stack. R5strict qualification/1of1 unchanged.
+
 ## SOURCE-FENCED-BARGE-GPU4-R5 — PARTIAL; BLOCKED/category7; P5 RECONCILED
 
 Plan: [canonical v3](../plan/2026-12-08-conversation-latency-instrumentation-v1.md).

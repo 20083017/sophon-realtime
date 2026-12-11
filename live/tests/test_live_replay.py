@@ -143,13 +143,13 @@ class Files(unittest.TestCase):
             self.assertEqual(replay.main(['inspect', '--run-dir', str(first)]), 0)
     def test_inspect_rejects_traversal_and_unknown_schema(self):
         run = replay.dry_run(replay.load_wav(self.wav), self.root/'out')
-        manifest = json.loads((run/'manifest.json').read_text())
+        manifest = json.loads((run/'manifest.json').read_text(encoding="utf-8"))
         manifest['response'] = {'path': '../input.wav'}
-        (run/'manifest.json').write_text(json.dumps(manifest))
+        (run/'manifest.json').write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaises(replay.ReplayError):
             replay.inspect_run(run)
         manifest['schema'] = 'unknown-version'
-        (run/'manifest.json').write_text(json.dumps(manifest))
+        (run/'manifest.json').write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaises(replay.ReplayError):
             replay.inspect_run(run)
     def test_inspect_rejects_oversize_manifest_and_extra_files(self):
@@ -223,7 +223,7 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
     def manifest(self):
         paths = list((self.root/'out').glob('run-*/manifest.json'))
         self.assertEqual(len(paths), 1)
-        return json.loads(paths[0].read_text())
+        return json.loads(paths[0].read_text(encoding="utf-8"))
     async def test_wire_start_pcm_pacing_close_and_cleanup(self):
         run = await self.run_audio(tail=0.2)
         sent = self.socket.sent
@@ -260,7 +260,7 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
         manifest = replay.inspect_run(run)
         self.assertEqual(replay.load_wav(run/'response.wav', response=True).pcm, pcm)
         self.assertEqual(manifest['counts']['delegations'], 1)
-        raw = (run/'manifest.json').read_text()
+        raw = (run/'manifest.json').read_text(encoding="utf-8")
         self.assertNotIn('private', raw)
         self.assertNotIn(base64.b64encode(pcm).decode(), raw)
         self.assertFalse(any(e['type'] == 'session.commentary.append' for e, _ in self.socket.sent))
@@ -304,7 +304,7 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
                 await self.run_audio()
             self.assertTrue(self.socket.closed)
         for manifest in (self.root/'out').glob('run-*/manifest.json'):
-            self.assertNotIn('private', manifest.read_text())
+            self.assertNotIn('private', manifest.read_text(encoding="utf-8"))
     async def test_message_output_event_limits_and_invalid_pcm(self):
         cases = [({'type': 'session.output_audio.delta', 'delta': '***'}, None),
                  ({'type': 'session.output_audio.delta', 'delta': base64.b64encode(b'x').decode()}, None),
@@ -377,7 +377,7 @@ class EdgeCases(unittest.IsolatedAsyncioTestCase):
     async def test_inspect_malformed_metadata_fails_actionably(self):
         run = replay.dry_run(self.audio, self.root/'out')
         path = run/'manifest.json'
-        original = json.loads(path.read_text())
+        original = json.loads(path.read_text(encoding="utf-8"))
         edits = ({'events': [{'type': [], 'at_s': 0}]},
                  {'failure_kind': {'untrusted': 'payload'}},
                  {'counts': {**original['counts'], 'input_sent_samples': 999999999}},
@@ -386,7 +386,7 @@ class EdgeCases(unittest.IsolatedAsyncioTestCase):
                  {'input': {**original['input'], 'samples': 10**500}},
                  {'timing': {**original['timing'], 'start_ack_s': 10**500}})
         for edit in edits:
-            path.write_text(json.dumps({**original, **edit}))
+            path.write_text(json.dumps({**original, **edit}), encoding="utf-8")
             with self.subTest(edit=edit), self.assertRaises(replay.ReplayError):
                 replay.inspect_run(run)
 
@@ -437,7 +437,7 @@ class EdgeCases(unittest.IsolatedAsyncioTestCase):
             run = await replay.run_replay(self.audio, self.root/'out', URL,
                 token_env='REPLAY_UNIT_TOKEN', connector=self.connect,
                 clock=self.clock, sleep=self.clock.sleep, tail_s=0)
-        self.assertNotIn('unit-value-not-a-credential', (run/'manifest.json').read_text())
+        self.assertNotIn('unit-value-not-a-credential', (run/'manifest.json').read_text(encoding="utf-8"))
         with patch.object(replay, 'network_connect', side_effect=AssertionError('network')):
             self.assertEqual(replay.main(['inspect', '--run-dir', str(run)]), 0)
         raw = bytearray((run/'response.wav').read_bytes()); raw[-1] ^= 1
@@ -606,7 +606,7 @@ class TestTLS(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(manifest['status'], 'failed')
         self.assertEqual(manifest['tls']['server_identity'], 'UNVERIFIED')
         manifest.pop('tls'); manifest.pop('session_echo')
-        (run/'manifest.json').write_text(json.dumps(manifest))
+        (run/'manifest.json').write_text(json.dumps(manifest), encoding="utf-8")
         with patch.object(replay, 'network_connect', side_effect=AssertionError('network')):
             self.assertEqual(replay.inspect_run(run)['failure_kind'], 'SSLCertVerificationError')
 
@@ -620,10 +620,10 @@ class TestTLS(unittest.IsolatedAsyncioTestCase):
         for tls in ({**manifest['tls'], 'mode': 'automatic-fallback'},
                     {**manifest['tls'], 'server_identity': 'UNVERIFIED'},
                     {**manifest['tls'], 'cipher': 'private payload with spaces'}):
-            path.write_text(json.dumps({**manifest, 'tls': tls}))
+            path.write_text(json.dumps({**manifest, 'tls': tls}), encoding="utf-8")
             with self.assertRaises(replay.ReplayError): replay.inspect_run(run)
         legacy = {k: v for k, v in manifest.items() if k not in ('tls', 'session_echo')}
-        path.write_text(json.dumps(legacy))
+        path.write_text(json.dumps(legacy), encoding="utf-8")
         self.assertEqual(replay.inspect_run(run)['status'], 'complete')
         self.assertIsNone(replay.summary(run, legacy)['tls'])
 
@@ -638,7 +638,7 @@ class TestTLS(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(any(e['type'] == 'session.input_audio.append' for e, _ in self.socket.sent))
             self.assertTrue(self.socket.closed)
         for path in (self.root/'out').glob('run-*/manifest.json'):
-            self.assertNotIn('private', path.read_text())
+            self.assertNotIn('private', path.read_text(encoding="utf-8"))
 
 
 class MarioClientOptions(unittest.TestCase):
@@ -656,7 +656,7 @@ class MarioClientOptions(unittest.TestCase):
         self.assertLessEqual(audio.info['duration_s'], 15)
         with self.assertRaises(replay.ReplayError): replay.verify_test_fixture(audio)
         with tempfile.TemporaryDirectory() as d:
-            receipt = Path(d)/'receipt.json'; receipt.write_text('{}')
+            receipt = Path(d)/'receipt.json'; receipt.write_text('{}', encoding="utf-8")
             with self.assertRaises(replay.ReplayError): replay.verify_test_fixture(audio, receipt)
 
     def test_offline_mario_dryrun_does_not_open_business_or_network(self):
@@ -903,8 +903,8 @@ class QueryNegotiation(unittest.IsolatedAsyncioTestCase):
         receipt=replay.inspect_run(run)
         self.assertEqual(receipt['query_evidence']['negotiated'], replay.QUERY_VERSION)
         self.assertEqual(receipt['query_evidence']['sources'][0]['input_range'],[0,7200])
-        self.assertNotIn('nonprivate fixture words',(run/'manifest.json').read_text())
-        self.assertNotIn('different thinker task',(run/'manifest.json').read_text())
+        self.assertNotIn('nonprivate fixture words',(run/'manifest.json').read_text(encoding="utf-8"))
+        self.assertNotIn('different thinker task',(run/'manifest.json').read_text(encoding="utf-8"))
         self.assertEqual(self.socket.sent[0][0]['session']['query_evidence'], replay.QUERY_VERSION)
 
     async def test_mario_without_optin_opens_no_connection(self):

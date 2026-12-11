@@ -2,7 +2,7 @@
 
 - ID: `2026-12-11-cross-platform-tooling-hygiene-v1`
 - Owner: primary assistant acting as `sophon-plan`; implementation route: Python tooling.
-- State: AWAITING_USER_CONFIRMATION. No implementation approval received.
+- State: DONE. Actual user approval and completed P1/P2 acceptance are recorded in the canonical CHECK; no approval is inferred from this state.
 - Design A: preserve tool contracts, ownership, subprocess arguments and runtime behavior except explicit text encoding/decoding.
 - Canonical handoff: [CHECK](../check/2026-12-11-cross-platform-tooling-hygiene-v1-CHECK.md).
 - Existing CURRENT belongs to other active work and is pre-existing evidence. Do not replace/edit it for this task. This task-specific CHECK preserves the user's explicit evidence exclusion.

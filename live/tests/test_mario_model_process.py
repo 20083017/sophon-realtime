@@ -544,12 +544,12 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
                                     if process.returncode is not None:
                                         self.fail('process exited before ready')
                                     await asyncio.sleep(.02)
-                            ready = json.loads((out / 'ready.json').read_text())
+                            ready = json.loads((out / 'ready.json').read_text(encoding="utf-8"))
                             self.assertTrue(ready['pid'] == process.pid or
                                             sys.platform == 'win32' and ready['parent_pid'] == process.pid)
                             self.assertEqual(ready['host'], '127.0.0.1')
                             if evidence:
-                                (artifact_root / 'ready-receipt.json').write_text(json.dumps(ready))
+                                (artifact_root / 'ready-receipt.json').write_text(json.dumps(ready), encoding="utf-8")
                             self.assertEqual(peer['connections'], 0)
                             self.assertEqual(remote_trap['gets'], 0)
                             async with ClientSession() as client:
@@ -575,8 +575,8 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(stdout, b'')
                             self.assertEqual(stderr, b'')
                             self.assertFalse((out / 'ready.json').exists())
-                            self.assertEqual(json.loads((out / 'result.json').read_text()), result)
-                            closed = json.loads((out / 'closed.json').read_text())
+                            self.assertEqual(json.loads((out / 'result.json').read_text(encoding="utf-8")), result)
+                            closed = json.loads((out / 'closed.json').read_text(encoding="utf-8"))
                             self.assertTrue(closed['listener_closed'])
                             self.assertEqual(closed['cleanup_pending'], 0)
                             self.assertEqual(closed['pid'], ready['pid'])
@@ -587,7 +587,7 @@ class SocketTests(unittest.IsolatedAsyncioTestCase):
                                     'returncode': process.returncode, 'owned_pid_exited': True,
                                     'stdout_bytes': len(stdout), 'stderr_bytes': len(stderr),
                                     'sophon_peer': 'synthetic-loopback', 'mario_peer': 'owned-loopback-http-mock',
-                                    'remote_requests': 0, 'status': result['status']}))
+                                    'remote_requests': 0, 'status': result['status']}), encoding="utf-8")
                             await asyncio.wait_for(peer['closed'].wait(), 1)
                             with self.assertRaises(OSError):
                                 await asyncio.wait_for(asyncio.open_connection('127.0.0.1', ready['port']), .5)
@@ -652,7 +652,7 @@ class ValidationTests(unittest.TestCase):
                     replace(valid, **change).validate()
         path = self.root / 'config.json'
         for raw in ('{}', '{"unexpected":1}', '{"mario_mode":"real","mario_mode":"mock"}'):
-            path.write_text(raw)
+            path.write_text(raw, encoding="utf-8")
             with self.assertRaises((diag.DiagnosticError, diag.replay.ReplayError)):
                 diag.Config.load(path)
 
@@ -690,7 +690,7 @@ class ValidationTests(unittest.TestCase):
             diag.private_path(SOURCE.parent / 'private-config.json')
         target = self.root / 'target'
         target.mkdir()
-        (target / 'config.json').write_text('{}')
+        (target / 'config.json').write_text('{}', encoding="utf-8")
         linked = self.root / 'linked'
         if sys.platform == 'win32':
             import _winapi
@@ -714,7 +714,7 @@ async def wait_ready(out):
     async with asyncio.timeout(5):
         while True:
             try:
-                return json.loads((out / 'ready.json').read_text())
+                return json.loads((out / 'ready.json').read_text(encoding="utf-8"))
             except (FileNotFoundError, json.JSONDecodeError):
                 await asyncio.sleep(.01)
 
@@ -743,7 +743,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(model['posts'], [])
                 self.assertFalse((out / 'ready.json').exists())
                 self.assertFalse((out / 'claim.json').exists())
-                self.assertTrue(json.loads((out / 'closed.json').read_text())['listener_closed'])
+                self.assertTrue(json.loads((out / 'closed.json').read_text(encoding="utf-8"))['listener_closed'])
 
     async def test_control_disconnect_cancels_owned_run_and_never_delivers_stale_output(self):
         async with http_model(post_delay=.6) as model:
@@ -761,7 +761,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                         with self.assertRaises(asyncio.CancelledError):
                             await pending
                     await asyncio.wait_for(service, 4)
-                    self.assertEqual(json.loads((out / 'result.json').read_text())['status'], 'cancelled')
+                    self.assertEqual(json.loads((out / 'result.json').read_text(encoding="utf-8"))['status'], 'cancelled')
                     self.assertEqual(peer['outputs'], [])
                     self.assertFalse((out / 'ready.json').exists())
                     await asyncio.wait_for(peer['closed'].wait(), 1)

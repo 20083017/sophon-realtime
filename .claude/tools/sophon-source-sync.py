@@ -585,7 +585,7 @@ def repository_root(root):
     root = Path(root).absolute()
     reject_links(root)
     result = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-                            capture_output=True, text=True, check=True, timeout=15)
+                            capture_output=True, text=True, check=True, timeout=15, encoding="utf-8")
     if root.resolve() != Path(result.stdout.strip()).resolve():
         raise SyncError("source root must equal the Git worktree top level")
     return root.resolve()
@@ -789,7 +789,7 @@ class SSHTransport:
                         "-o", f"ConnectTimeout={config['connect_timeout']}",
                         "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"]
         resolved = subprocess.run(["ssh", "-G", *self.options, config["ssh_alias"]],
-                                  capture_output=True, text=True, timeout=15, check=True)
+                                  capture_output=True, text=True, timeout=15, check=True, encoding="utf-8")
         fields = dict(line.split(None, 1) for line in resolved.stdout.splitlines() if " " in line)
         expected = {"hostname": config["expected_host"], "user": config["expected_user"],
                     "port": str(config["expected_port"])}
@@ -805,7 +805,7 @@ class SSHTransport:
         try:
             result = subprocess.run(["ssh", *self.options, self.config["ssh_alias"], command],
                                     input=json.dumps(request), capture_output=True, text=True,
-                                    timeout=self.config["command_timeout"])
+                                    timeout=self.config["command_timeout"], encoding="utf-8")
         except subprocess.TimeoutExpired as exc:
             raise SyncError("SSH command timed out; remote completion may be partial, inspect before retry") from exc
         try:
