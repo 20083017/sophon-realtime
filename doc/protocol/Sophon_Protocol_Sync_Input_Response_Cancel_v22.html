@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sophon × Mario · 协议视角合并版 v22.2 (Code-Verified) · 同步 / 输入 / 响应 / 取消</title>
+<style>
+:root{
+  --bg:#f4f7f9;--surface:#fff;--subtle:#f1f5f9;--border:#dde5ea;--border-strong:#c3d0d8;
+  --text:#11232c;--muted:#4b5f69;--light:#6b7c85;
+  --blue:#1f5fbf;--blue-soft:#eaf2fd;--green:#057a5a;--green-soft:#e7f6f0;
+  --amber:#a15c07;--amber-soft:#fff5e3;--red:#c62828;--red-soft:#fdeeee;
+  --purple:#6a44a0;--purple-soft:#f3edfb;--teal:#066658;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14.5px/1.65 var(--sans)}
+a{color:var(--blue);text-underline-offset:3px}
+code{font-family:var(--mono);font-size:12.3px;background:var(--subtle);border:1px solid var(--border);padding:0 4px;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:10px 0;background:#0f2433;color:#e3f1fa;padding:14px 16px;border-radius:8px;overflow-x:auto;font:12.3px/1.55 var(--mono)}
+pre code{background:none;border:0;padding:0;color:inherit}
+h1,h2,h3,h4{line-height:1.3}
+h2{margin:0 0 14px;font-size:19px;display:flex;gap:10px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border)}
+h2 .n{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:7px;background:var(--blue-soft);color:var(--blue);font-size:13px;font-weight:700}
+h3{font-size:15.5px;margin:20px 0 8px}
+p{margin:0 0 11px}
+.hero{background:linear-gradient(135deg,#0e2433,#17394d);color:#f3f9fc;padding:30px max(20px,4vw) 26px}
+.hero h1{margin:6px 0 10px;font-size:clamp(22px,3.2vw,32px)}
+.hero p{color:#cfe0ea;max-width:980px}
+.hero strong{color:#fff}
+.hero .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.15)}
+.hero .meta span{display:block;font-size:11.5px;color:#93adbd;letter-spacing:.04em}
+.hero .meta strong{font-size:13.5px}
+.pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap;border:1px solid transparent}
+.p-dark{background:rgba(255,255,255,.12);color:#e2ecf2;border-color:rgba(255,255,255,.2)}
+.p-blue{background:var(--blue-soft);color:var(--blue);border-color:#bcd3f5}
+.p-green{background:var(--green-soft);color:var(--green);border-color:#a8e0cb}
+.p-amber{background:var(--amber-soft);color:var(--amber);border-color:#f3d39b}
+.p-red{background:var(--red-soft);color:var(--red);border-color:#f3c0c0}
+.p-purple{background:var(--purple-soft);color:var(--purple);border-color:#d8c8f0}
+.p-gray{background:var(--subtle);color:var(--muted);border-color:var(--border)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.tag.impl{background:#dff5ea;color:#056644;border:1px solid #9bd8be}
+.tag.prop{background:#f3edfb;color:#6a44a0;border:1px solid #d5c2f0}
+.tag.gap{background:#fdeeee;color:#b71c1c;border:1px solid #f2b8b8}
+.tag.pend{background:#fff5e3;color:#9a5a00;border:1px solid #f0cf92}
+.layout{display:grid;grid-template-columns:228px minmax(0,1fr);gap:20px;max-width:1560px;margin:0 auto;padding:22px max(14px,3vw) 60px}
+.toc{position:sticky;top:14px;align-self:start;background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13px;max-height:calc(100vh - 28px);overflow:auto}
+.toc strong{display:block;margin-bottom:4px}
+.toc a{display:block;padding:4px 0;text-decoration:none;color:var(--muted)}
+.toc a:hover{color:var(--blue)}
+.toc .grp{margin-top:8px;font-size:11px;color:var(--light);letter-spacing:.06em;text-transform:uppercase}
+main{min-width:0}
+section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px 26px;margin-bottom:20px;scroll-margin-top:12px}
+.callout{border-left:4px solid;border-radius:8px;padding:12px 15px;margin:12px 0}
+.callout strong.t{display:block;margin-bottom:4px}
+.c-info{background:var(--blue-soft);border-color:var(--blue)}
+.c-warn{background:var(--amber-soft);border-color:var(--amber)}
+.c-ok{background:var(--green-soft);border-color:var(--green)}
+.c-red{background:var(--red-soft);border-color:var(--red)}
+.c-purple{background:var(--purple-soft);border-color:var(--purple)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;margin:12px 0}
+.card{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:#fbfdfe}
+.card h4{margin:0 0 8px;font-size:14.5px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card ul{margin:6px 0 0;padding-left:18px}.card li{margin-bottom:5px;color:var(--muted)}.card li strong{color:var(--text)}
+.card.top-blue{border-top:3px solid var(--blue)}.card.top-green{border-top:3px solid var(--green)}
+.card.top-amber{border-top:3px solid var(--amber)}.card.top-red{border-top:3px solid var(--red)}.card.top-purple{border-top:3px solid var(--purple)}
+.tw{overflow-x:auto;margin:12px 0;border:1px solid var(--border);border-radius:9px}
+table{width:100%;border-collapse:collapse;font-size:13.2px;line-height:1.55}
+th,td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--border)}
+thead th{background:#eaf1f5;font-weight:700;white-space:nowrap;position:sticky;top:0}
+tbody tr:nth-child(even){background:#f8fbfc}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+tbody th{font-weight:680;min-width:120px}
+.id{display:block;font:700 11.5px/1.2 var(--mono);color:var(--teal);margin-bottom:3px}
+.sev-h{color:var(--red);font-weight:700}.sev-m{color:var(--amber);font-weight:700}.sev-l{color:var(--green);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12.5px;margin:0 0 14px;color:var(--muted)}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+/* topology */
+.topo{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:12px;align-items:stretch;margin:12px 0}
+.node{border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:#f6fafc}
+.node strong{display:block}.node small{display:block;color:var(--muted);font-size:12px}
+.node.client{background:#eef5ff;border-color:#b9d0f2}
+.node.gw{background:#e9f6f1;border-color:#9fd2bf}
+.node.nat{background:#f3eefb;border-color:#c9b6e6}
+.node.fw{background:#f6f3fb;border-color:#d8cdea}
+.node.br{background:#fff5e6;border-color:#e9c88d}
+.node.mario{background:#fff1ec;border-color:#efbfa9}
+.colstack{display:grid;gap:10px;align-content:start}
+.edge-l{font-size:12px;color:var(--blue);font-weight:650;padding:2px 0}
+/* gates */
+.gates{display:flex;gap:0;overflow-x:auto;margin:14px 0;padding-bottom:4px}
+.gate{flex:0 0 205px;border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:#fbfdfe;position:relative;margin-right:22px}
+.gate:not(:last-child)::after{content:"→";position:absolute;right:-18px;top:42%;color:var(--light);font-weight:700}
+.gate .gid{font:700 12px var(--mono);color:#fff;background:var(--teal);border-radius:5px;padding:1px 6px;display:inline-block;margin-bottom:5px}
+.gate h5{margin:2px 0 6px;font-size:13.5px}
+.gate p{font-size:12.3px;color:var(--muted);margin:0 0 6px}
+.gate .rej{font:11.5px var(--mono);color:var(--red)}
+.gate.in .gid{background:var(--blue)}.gate.tool .gid{background:var(--amber)}.gate.play .gid{background:var(--purple)}
+/* ladder */
+.ladder{display:grid;gap:8px;margin:12px 0}
+.rung{display:grid;grid-template-columns:72px 1fr;gap:12px;border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:#fbfdfe}
+.rung .lv{font:700 13px var(--mono);color:#fff;border-radius:7px;display:flex;align-items:center;justify-content:center;text-align:center}
+.rung.soft .lv{background:#3f7fd1}.rung.hard .lv{background:var(--red)}.rung.biz .lv{background:#8a5a12}
+.rung h5{margin:0 0 3px;font-size:13.8px}.rung p{margin:0;font-size:12.8px;color:var(--muted)}
+/* tabs */
+.tabs{display:inline-flex;background:var(--subtle);padding:4px;border-radius:8px;border:1px solid var(--border);margin:6px 0 10px;flex-wrap:wrap}
+.tab{border:0;background:transparent;padding:6px 13px;border-radius:6px;font-size:13px;font-weight:650;color:var(--muted);cursor:pointer;font-family:inherit}
+.tab.on{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.panel{display:none}.panel.on{display:block}
+/* sequence svg */
+.seqwrap{overflow-x:auto;border:1px solid var(--border);border-radius:9px;background:#fcfdfe}
+.seq-svg{display:block}
+.seq-svg text{font-family:var(--sans)}
+.lane-head{stroke-width:1.2}
+.lane-t{font-size:13px;font-weight:700;text-anchor:middle;fill:#11232c}
+.lane-s{font-size:10.5px;text-anchor:middle;fill:#5b6d76;font-family:var(--mono)}
+.lane-line{stroke:#b8c6ce;stroke-dasharray:4 4}
+.msg line,.msg path{stroke-width:1.6;fill:none}
+.msg.sync line,.msg.sync path{stroke:#1f5fbf}
+.msg.async line,.msg.async path{stroke:#1f5fbf;stroke-dasharray:6 4}
+.msg.self path{stroke:#057a5a}
+.msg.cancel line,.msg.cancel path{stroke:#c62828;stroke-width:2}
+.msg.drop line,.msg.drop path{stroke:#9aa7ae;stroke-dasharray:3 3}
+.msg.gate path{stroke:#a15c07}
+.msg text.lbl{font-size:11.6px;fill:#11232c}
+.msg.cancel text.lbl{fill:#b01f1f;font-weight:650}
+.msg.drop text.lbl{fill:#7a8a92;text-decoration:line-through}
+.msg .num{fill:#e5eef4;stroke:#9fb4c1}
+.msg .num-t{font-size:10.5px;text-anchor:middle;font-weight:700;fill:#294452}
+.msg.hl .num{fill:#ffd166;stroke:#c48a00}
+.msg.hl text.lbl{font-weight:800}
+.msg .x{stroke:#c62828;stroke-width:2.2}
+.seq-table tr{cursor:pointer}.seq-table tr.hl td,.seq-table tr.hl th{background:#fff6d6}
+/* state svg */
+.state-canvas{background:#172d36;border-radius:9px;overflow-x:auto;padding:6px}
+.st text{font-family:var(--sans);text-anchor:middle}
+.st .edge{stroke:#a9bcb7;stroke-width:1.6;fill:none}
+.st .edge.cx{stroke:#f08a7a;stroke-dasharray:6 4}
+.st .edge.sp{stroke:#e8b75e;stroke-dasharray:4 3}
+.st .edge.rt{stroke:#a6abe7}
+.st .elbl{font-size:11.5px;fill:#e7ebe5}
+.st .nd rect{fill:#29393c;stroke:#86a6aa}
+.st .nd .l1{fill:#f4f5ee;font-size:14px;font-weight:700}
+.st .nd .l2{fill:#c4d3d0;font-size:11px}
+.st .nd.act rect{fill:#123e4a;stroke:#65b5d0}.st .nd.pend rect{fill:#4b391c;stroke:#e2aa62}
+.st .nd.good rect{fill:#194738;stroke:#78c8a8}.st .nd.bad rect{fill:#4a2b29;stroke:#e09a89}
+.st .nd.frz rect{fill:#2d2f55;stroke:#a6abe7}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:6px}
+details{border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin:10px 0;background:#fbfdfe}
+summary{cursor:pointer;font-weight:700;color:var(--blue)}
+@media(max-width:900px){.layout{display:block}.toc{display:none}.topo{grid-template-columns:1fr}}
+@media print{.toc{display:none}.layout{display:block}section{break-inside:avoid-page}.panel{display:block!important}details{display:block}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="pill p-dark">Sophon × Mario · Tag 1.6.2</span>
+    <span class="pill p-dark">S1 / S2 公开接口不变 · vllm-omni 0.30.0 零修改</span>
+    <span class="pill p-dark">v22.2 · Code-Verified (D:\project\sophon-realtime @ 5bfc8de)</span>
+    <span class="pill p-dark">每项行为均标明：已实现 / 拟升级 / 实现缺口</span>
+  </div>
+  <h1>协议视角合并版：模块同步 · 输入 · 响应 · 取消</h1>
+  <p>
+    面向客户端简化公开交互（仅保留两条打断路径：<strong>开口停播等裁决</strong>与<strong>显式 Stop 硬取消</strong>），并在服务端边界解决三类关键竞态：
+    <strong>① 按目标取消（防误伤新话轮 <code>item_8</code>）</strong>、
+    <strong>② 播放前核验响应归属（防迟到 alias 借新窗口复活）</strong>、
+    <strong>③ 音频归属 <code>vad_owner</code> 与话轮归属 <code>turn_owner</code> 分离（防“嗯”误杀待决工具）</strong>。
+    <code>G1–G7</code> 闸门链与 <code>L0–L8</code> 取消阶梯收口为内部实现说明，不增加客户端协议复杂度。
+  </p>
+  <div class="meta">
+    <div><span>硬约束</span><strong>保持现有 S1/S2 接口；零修改 vllm-omni 0.30.0</strong></div>
+    <div><span>任务栈（GPU 4）</span><strong>Gateway 8782 · Native 9101 · Bridge 9801</strong></div>
+    <div><span>不触碰</span><strong>GPU 3 · Tag 1.5.0 (9100/9800/8780/8781)</strong></div>
+    <div><span>验收状态</span><strong>所有未执行用例均标为待验证（Pending GPU 4）</strong></div>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc">
+  <strong>目录</strong>
+  <div class="grp">总览与竞态</div>
+  <a href="#analysis">0 · 两份设计分析</a>
+  <a href="#conflicts">1 · 三类竞态与决议 (K1–K10)</a>
+  <div class="grp">同步与容量</div>
+  <a href="#topology">2 · 拓扑与同步通道 (SY1–SY12)</a>
+  <a href="#truth">3 · 共享状态与真源</a>
+  <a href="#ids">4 · 身份、围栏与容量边界</a>
+  <div class="grp">输入与响应</div>
+  <a href="#ingress">5 · 输入入口 (IN01–IN14)</a>
+  <a href="#seq-normal">6 · 正常话轮时序（双工具路径）</a>
+  <a href="#gates">7 · 响应归属核验与内部闸门</a>
+  <div class="grp">客户端打断与取消</div>
+  <a href="#cancel-when">8 · 客户端双路径与取消裁决</a>
+  <a href="#cancel-ladder">9 · 内部取消阶梯 (L0–L8)</a>
+  <a href="#seq-cancel">10 · 打断与迟到取消时序</a>
+  <a href="#owner-sm">11 · owner 生命周期</a>
+  <a href="#race">12 · 取消竞态矩阵</a>
+  <div class="grp">落地与验收</div>
+  <a href="#timers">13 · 定时器与阈值</a>
+  <a href="#obs">14 · 轻量观测字段</a>
+  <a href="#accept">15 · 合并验收矩阵 (Pending)</a>
+  <a href="#rollout">16 · 实施与回滚</a>
+  <a href="#sources">依据与源码索引</a>
+</nav>
+
+<main>
+<div class="legend">
+  <span><b class="tag impl">已实现</b> <code>D:\project\sophon-realtime</code> 源码已核实</span>
+  <span><b class="tag prop">拟升级</b> 本稿设计目标（尚未合入源码）</span>
+  <span><b class="tag gap">实现缺口</b> 当前适配层缺少必要能力，需补齐或受控拦截</span>
+  <span><b class="tag pend">待验证</b> 尚未在 GPU 4 执行 live 验证</span>
+</div>
+
+<!-- ============ 0 ANALYSIS ============ -->
+<section id="analysis">
+  <h2><span class="n">0</span>两份设计分析与核心升级</h2>
+  <div class="grid2">
+    <div class="card top-blue">
+      <h4><span>文档 A · 架构收口 v2 (Option A)</span><span class="pill p-blue">机制视角</span></h4>
+      <ul>
+        <li><strong>贡献</strong>：提出 <code>strict_v3 → turn_gated</code> 策略开关、重型诊断开关化（<code>SOPHON_DIAG_CAPTURE=0</code>），并锁定 <code>vllm-omni 0.30.0</code> 零修改约束（<code>begin_response()</code> 先调插件 <code>project()</code>，再在 <code>model_channel.py:948</code> 分配 alias 并发 <code>response.created</code>，无回执返回插件）。</li>
+        <li><strong>已落地底座</strong> <span class="tag impl">已实现</span>：<code>duplex.py</code> 已实现 <code>latch_input_item_id</code>、<code>input_retired</code>（256 非淘汰）、<code>_input_projection_allowed</code>、<code>_announce</code>/<code>_bridge_result</code> 归属检查；<code>adapters.py</code> 已实现 <code>_write_lock</code> + <code>input.cancel</code> + <code>session.update(None)</code> 有序屏障与 <code>_input_rids</code> 毒化。</li>
+        <li><strong>待补齐</strong> <span class="tag prop">拟升级</span>：<code>_input_voiced</code> 仍为 sticky-null（未加 <code>turn_gated</code>）；<code>response.cancel</code> 未按 <code>response_id</code> 精确路由；无 <code>vad_owner</code>/<code>turn_owner</code> 拆分。</li>
+      </ul>
+    </div>
+    <div class="card top-green">
+      <h4><span>文档 B · 协议与状态迁移 v21.6</span><span class="pill p-green">协议视角</span></h4>
+      <ul>
+        <li><strong>贡献</strong>：定义 8 条模块边界（B01–B08）、状态迁移（I/E/T/P）与按对象分层的取消（C01–C05）；严格区分“观测 ≠ 证据”（VAD ≠ ASR ≠ Tag 裁决；ACK ≠ 附着 ≠ 播放）；业务副作用至多一次 + 回执重播（P06）。</li>
+        <li><strong>与 0.30.0 的对齐</strong>：v21.6 中提及的 vLLM-Omni 0.34.0 <code>function_call.cancel</code> / <code>playback.ack</code> 在当前 0.30.0 不可用，C02 落为源头静音（<code>compute_stopped=unknown</code>），C04 落为网关台账 + 双侧闸门。</li>
+        <li><strong>客户端侧已落地</strong> <span class="tag impl">已实现</span>：<code>static/s1.js</code> 已区分 <code>speech_started → control('stop', false)</code>（只停播）与显式 Stop <code>control('stop', true)</code>（停播并发 <code>response.cancel</code>）。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 1 CONFLICTS ============ -->
+<section id="conflicts">
+  <h2><span class="n">1</span>三类核心竞态与决议 (K1–K10)</h2>
+  <p>聚焦本次升级必须闭环的三类竞态（<strong>K1 附和误杀</strong>、<strong>K2 迟到 alias 归属核验</strong>、<strong>K4 错杀新话轮</strong>），并逐条核对源码现状。</p>
+  <div class="tw"><table>
+    <thead><tr><th>#</th><th>级别</th><th>问题与源码现状</th><th>风险</th><th>决议</th></tr></thead>
+    <tbody>
+      <tr><th><span class="id">K4</span>按目标取消，保护已开始的 <code>item_8</code></th><td class="sev-h">高 · 竞态1</td>
+        <td><code>realtime.py:433-443</code> 默认路径忽略 <code>ev.get("response_id")</code>，无条件调 <code>_cancel_input()</code> 清空 <code>user_item</code> 并关闭全部响应；仅 opt-in <code>_speech_control_event</code> 校验 <code>response_id</code>（仍无条件 <code>_cancel_input()</code>）。<code>_begin()</code>（<code>realtime.py:939</code>）已记录 <code>r["_owner"]=(gen, turn, user_item)</code>。<span class="tag impl">已实现现状</span></td>
+        <td><code>cancel(resp_7)</code> 在 <code>item_8</code> 已开始收音后到达时，会误清 <code>item_8</code> 的 VAD 与缓冲，丢掉 Turn 8 首帧。未识别的 <code>response_id</code> 也会误清当前输入。</td>
+        <td>① 按 <code>resp_7 → r["_owner"] → item_7</code> 仅撤销 Turn 7 播放与工具结果交付；② 在同一串行输入路径（<code>_direct_audio_lock</code>）内，<strong>仅当确认 <code>item_7</code> 仍为当前绑定输入</strong>时才执行 <code>_vad_end()</code> + <code>engine.cancel_input()</code>；若 <code>item_8</code> 已绑定则完整保留其音频；③ 显式提供但未识别的 <code>response_id</code> 一律 <strong>no-op</strong>（记 <code>cancel_noop</code>）。<span class="tag prop">拟升级</span></td></tr>
+      <tr><th><span class="id">K2</span>播放前核验 alias 归属</th><td class="sev-h">高 · 竞态2</td>
+        <td><code>adapters.py:201-219</code> 在 <code>response.*</code> 线缆事件上<strong>没有</strong>原生 <code>input_item_id</code>，只能按收到时刻是否 fenced 将新 <code>rid</code> 记为 <code>None</code> 或本地 <code>_input_generation</code>（注释明言 <em>not proof that a native request used this input</em>）。<code>realtime.py:663-665</code> 在新 <code>user_item</code> 到来时即解除 <code>_input_output_fenced</code>。<span class="tag gap">实现缺口</span></td>
+        <td>若 Turn 7 的迟到 alias 在 Turn 8 重新打开输出后<strong>首次出现</strong>，<code>_input_event()</code> 会误给它盖上 Turn 8 代次，导致 Turn 7 音频泄露到客户端。仅凭新话轮、<code>response.create</code> 或超时放行都无法证明归属。</td>
+        <td>① 明确标注当前适配器缺少 alias↔origin 可信关联为<strong>实现缺口</strong>；② 在归属未证实前<strong>扣押输出</strong>，不得仅凭新话轮、<code>response.create</code> 或超时盲目放行；③ 0.30.0 下主防线是 Native <code>project()</code> 在 alias 诞生前按 <code>req_owner</code> 拦截（<code>_input_projection_allowed</code>），网关侧须结合预绑定/受控桥或显式 <code>alias↔owner</code> 证明才可放行。<span class="tag prop">拟升级</span></td></tr>
+      <tr><th><span class="id">K1</span>音频归属与话轮归属分离</th><td class="sev-h">高 · 竞态3</td>
+        <td><code>duplex.py</code> 当前用同一个 <code>buf.input_item_id</code> 同时驱动音频缓冲（<code>_input_voiced</code>）和工具/投影检查（<code>_announce</code> / <code>_bridge_result</code> / <code>_input_projection_allowed</code>），且 <code>_input_voiced</code> 仍为 sticky-null。<span class="tag impl">已实现现状</span></td>
+        <td>用户在 Turn 7 工具发布前说一声“嗯”（触发新 <code>speech_started</code> 分配 <code>item_8</code>），会令 <code>buf.input_item_id</code> 推进，直接误杀 Turn 7 合法工具与续答。</td>
+        <td>拆分为 <code>vad_owner</code>（音频采集与缓冲）与已提交的 <code>turn_owner</code>（工具发布、执行前核验、结果交付、续写）：<strong>Sophon Tag（E02）做最终话轮裁决</strong>，<strong>ASR 提供绑定到对应音频段的改口证据</strong>。“嗯”只更新 <code>vad_owner</code>，保留待决查询；确认“改查 B 版”后推进 <code>turn_owner</code>，A 的迟到结果仅留在业务记录。<span class="tag prop">拟升级</span></td></tr>
+      <tr><th><span class="id">K3 / K6</span>0.30.0 能力边界（静音 ≠ 停算）</th><td class="sev-m">中</td>
+        <td>锁定 <code>vllm-omni 0.30.0</code>（零修改），无 0.34.0 的 <code>function_call.cancel</code> / <code>playback.ack</code>。<code>realtime.py:435,518</code> 已明确记 <code>native_stop="unsupported"</code>。<span class="tag impl">已实现</span></td>
+        <td>GPU 可能继续计算已取消的 Turn 7，推高 Turn 8 首音延迟。</td>
+        <td>C02 = Native <code>project()</code> 源头静音（记 <code>compute_stopped="unknown"</code>）；C03 仅用客户端 <code>audio_end_ms</code>；C04 = 网关台账 + 双侧闸门；在 §15 单独观测 Turn 8 首音延迟。</td></tr>
+      <tr><th><span class="id">K5</span>取消信号与新 PCM 顺序</th><td class="sev-l">已满足</td>
+        <td><code>realtime.py:477</code>（<code>_direct_audio_lock</code>）+ <code>adapters.py:125,190</code>（<code>_write_lock</code>）+ <code>duplex.py:2332</code>（<code>_wait_for_append_tail()</code>）。<span class="tag impl">已实现</span></td>
+        <td>无跨通道乱序。</td>
+        <td>保持现状：<code>input.cancel</code> + <code>session.update(input_item_id=None)</code> 与 PCM 共享 B02 有序通道，收 <code>SessionUpdated</code> 后才放行后续帧。</td></tr>
+      <tr><th><span class="id">K7</span>服务端打断与客户端双路径</th><td class="sev-m">中</td>
+        <td><code>static/s1.js:14,72</code> 已实现：<code>speech_started</code> 只停本地播放（<code>control('stop', false)</code>），显式 Stop 才发 <code>response.cancel</code>（<code>control('stop', true)</code>）。<span class="tag impl">已实现</span></td>
+        <td>开口停播后若用户只是“嗯”，需要可复用的回执重播策略。</td>
+        <td>开口停播后等待 Tag 话轮裁决；若确认为附和允许恢复，复用原 Mario 业务回执，以<strong>全新 <code>delivery_id</code></strong> 重播（Mario 只执行一次）。<span class="tag prop">拟升级</span></td></tr>
+      <tr><th><span class="id">K8</span>轻量观测 vs. 证据关联</th><td class="sev-l">低</td>
+        <td>A 要求默认 <code>SOPHON_DIAG_CAPTURE=0</code> 零抓包落盘；B 要求四跳关联键与时钟域。</td>
+        <td>关抓包后若日志缺关联键则无法排障。</td>
+        <td>prod 事件行强制最小字段集（§14），不落盘请求体；<code>deep_audit</code> 才启用 64 请求抓包上限。<span class="tag prop">拟升级</span></td></tr>
+      <tr><th><span class="id">K9</span>容量上限核对（无 LRU 64）</th><td class="sev-l">已核实</td>
+        <td>源码中<strong>没有任何</strong>归属/墓碑/alias 结构使用“LRU 64”；所有安全台账均采用<strong>非淘汰 256 上限</strong>（详见 §4 容量表）。<span class="tag impl">已实现</span></td>
+        <td>若文档误写 LRU 64，会导致误判旧 ID 可被淘汰复活。</td>
+        <td>全面移除“LRU 64”错误表述；如实列出各 256 非淘汰结构及满额 fail-closed 行为（§4）。</td></tr>
+      <tr><th><span class="id">K10</span>投机草稿防复活</th><td class="sev-l">已满足</td>
+        <td><code>duplex.py:535-536</code> 在 <code>latch_input_item_id(None)</code> 时立即调 <code>owner_drop(spec_id)</code>；<code>project()</code> 每次 <code>yield</code> 恢复均复查 <code>_input_projection_allowed</code>。<span class="tag impl">已实现</span></td>
+        <td>迟到 release 无法复活已取消草稿。</td>
+        <td>保持现状；切换 <code>turn_gated</code> 后在 <code>_release()</code> 同步保留 <code>input_retired</code> 检查。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 2 TOPOLOGY ============ -->
+<section id="topology">
+  <h2><span class="n">2</span>拓扑与模块同步通道 (SY1–SY12)</h2>
+  <p>保持现有 S1（<code>/v1/realtime</code>）与 S2（<code>/v1/live/sessions</code>）公开接口，以及 <code>vllm-omni 0.30.0</code> 零修改边界。</p>
+  <div class="topo">
+    <div class="colstack">
+      <div class="node client"><strong>客户端 / 测试程序</strong><small><code>static/s1.js</code> · 麦克风 · 仅两条打断路径：<br/>① <code>speech_started</code> → 本地停播等裁决<br/>② 显式 Stop → 本地停播 + <code>response.cancel</code></small></div>
+      <div class="edge-l">B07 本地消息：入队 / 撤段 / 消费游标（≤5 ms fade）</div>
+      <div class="node client"><strong>本地播放器 (AudioWorklet)</strong><small><code>output-worklet.js</code> / <code>playback.js</code> · <code>delivery_id</code> + 本地代次（owners/retired 各 256 非淘汰）</small></div>
+    </div>
+    <div class="colstack">
+      <div class="edge-l">B01 公开 WS · S1 <code>/v1/realtime</code> | S2 <code>/v1/live/sessions</code></div>
+      <div class="node gw"><strong>协议 / 业务网关 · :8782</strong><small><code>realtime.py</code> / <code>adapters.py</code> / <code>s1_application.py</code><br/>能量/Silero VAD（<code>_direct_candidate</code> ≤32000 采样）· <code>_native_responses</code>(256) · <code>_input_rids</code>(256) · <code>_write_lock</code> 串行同步</small></div>
+      <div class="edge-l">B02 原生音频 WS（PCM + <code>session.update</code> metadata + <code>input.cancel</code> + <code>response.*</code>）</div>
+      <div class="node nat"><strong>Native Tag 插件 · :9101</strong><small><code>duplex.py</code> · <code>_input_metadata_update</code> · <code>input_retired</code>(256) · <code>_input_voiced</code> · <code>_input_projection_allowed</code></small></div>
+      <div class="edge-l">B06 框架内部回调（<code>prepare_append</code> / <code>plan_append</code> / <code>project</code>）</div>
+      <div class="node fw"><strong>vllm-omni 0.30.0 框架（只读）</strong><small><code>begin_response → project() → model_channel.py:948</code> 分配 alias 并发 <code>response.created</code>（无回执给插件）</small></div>
+    </div>
+    <div class="colstack">
+      <div class="edge-l">B03 原生工具桥（127.0.0.1:9801）</div>
+      <div class="node br"><strong>Tool Bridge · :9801</strong><small><code>bridge.py</code> · <code>GET /events?wait=20</code> · <code>POST /result</code> · <code>POST /say</code> · 可选 <code>/speech-control</code></small></div>
+      <div class="edge-l">B04 ASR 适配 · B08 BackOffice（可选）</div>
+      <div class="node"><strong>ASR / BackOffice</strong><small>每 <code>input_item_id</code> 独立转写证据（改口依据）· 后台规划</small></div>
+      <div class="edge-l">B05 既有 Mario 接入 / HTTP mock</div>
+      <div class="node mario"><strong>Mario</strong><small>SessionState · 权限 · Skill Engine · 幂等执行与持久回执</small></div>
+    </div>
+  </div>
+
+  <div class="tw"><table>
+    <thead><tr><th>信号</th><th>边界 / 方向</th><th>同步语义与回执</th><th>状态</th><th>失败或竞态处理</th></tr></thead>
+    <tbody>
+      <tr><th><span class="id">SY1</span>音频上行</th><td>B01 客户端→网关；B02 网关→Native（16k <code>pcm_f32le</code>）；B04→ASR</td><td>有序流，播放期间持续上行</td><td><span class="tag impl">已实现</span></td><td>网关 <code>_direct_candidate</code>（≤32000 采样 = 2 s）暂存未确认 onset 与 peak&gt;0.012 软起音，超限 fail-closed</td></tr>
+      <tr><th><span class="id">SY2</span><code>vad_owner</code> 栓锁</th><td>网关 <code>adapters.py</code> → B02 <code>session.update{metadata:{input_item_id}}</code> → <code>duplex.py</code></td><td><code>_write_lock</code> + <code>_wait_for_append_tail()</code> 同步事务；须收到同 <code>event_id</code> <code>SessionUpdated</code> 才发 PCM</td><td><span class="tag impl">已实现</span></td><td>超时置 <code>_input_failed</code>；旧 ID 复用或满 256 抛 <code>DuplexRuntimeConfigError</code></td></tr>
+      <tr><th><span class="id">SY3</span>条件式取消与清主</th><td>网关 <code>_cancel_input()</code> → B02 ① <code>input.cancel</code> ② <code>session.update{metadata:{input_item_id:null}}</code></td><td><code>_write_lock</code> 串行；② 的 <code>SessionUpdated</code> 为 ① 的有序派发屏障</td><td><span class="tag impl">机制已实现</span><span class="tag prop">条件触发拟升级</span></td><td><strong>拟升级(K4)</strong>：在 <code>_direct_audio_lock</code> 内仅当 <code>item_7</code> 仍为当前绑定输入时才发送 SY3；若 <code>item_8</code> 已绑定则跳过 SY3 保留 <code>item_8</code></td></tr>
+      <tr><th><span class="id">SY4</span>VAD 强制收口</th><td>网关 <code>_vad_end()</code> → B01 <code>speech_stopped</code> / <code>committed</code> / <code>conversation.item.created</code></td><td>在 <code>_direct_audio_lock</code> 内先于 SY3 执行，结清旧 ASR</td><td><span class="tag impl">机制已实现</span><span class="tag prop">条件触发拟升级</span></td><td>同 K4：仅收口属于目标 owner 的激活 VAD 段</td></tr>
+      <tr><th><span class="id">SY5</span>请求快照冻结</th><td>B06 Native <code>prepare_append → plan_append</code></td><td>同步回调，冻结 <code>info["input_item_id"]</code>；reservation 一次结算</td><td><span class="tag impl">已实现</span></td><td>冻结后不可修改，只能整体作废或被 <code>turn_owner</code> 取代</td></tr>
+      <tr><th><span class="id">SY6</span>源头投影</th><td>B06 框架 → <code>SophonDataPlane.project()</code></td><td>同步回调，先于 alias 分配；每次 <code>yield</code> 恢复均复查 <code>_input_projection_allowed</code></td><td><span class="tag impl">已实现</span><span class="tag prop">改查 turn_owner 拟升级</span></td><td>判 stale → 不产出事件，阻止 0.30.0 分配新 alias</td></tr>
+      <tr><th><span class="id">SY7</span>alias 归属核验</th><td>框架 → B02 <code>response.*</code> → <code>adapters._input_event()</code> → <code>realtime._engine_events()</code></td><td>当前仅用 <code>_input_rids[rid]</code> 毒化窗口内首见 alias，<strong>无原生 owner 字段</strong></td><td><span class="tag gap">实现缺口</span></td><td>若 Turn 7 alias 在 Turn 8 开放输出后首次出现，仅靠本地代次无法识别（见 §7 归属核验规则）</td></tr>
+      <tr><th><span class="id">SY8</span>工具提案</th><td>Native <code>_announce()</code> → B03 <code>GET /bridge/&lt;key&gt;/events?wait=20</code> → 网关</td><td>HTTP 长轮询，事件携带 <code>input_item_id</code>；推送前核验归属</td><td><span class="tag impl">已实现</span><span class="tag prop">改查 turn_owner 拟升级</span></td><td>归属失效 → <code>input_unbound / input_stale / input_superseded</code></td></tr>
+      <tr><th><span class="id">SY9</span>业务执行</th><td>唯一执行者（客户端或网关）⇄ B05 Mario</td><td>请求/响应，按 <code>operation_key</code> 幂等，返回权威回执</td><td><span class="tag impl">已实现</span></td><td>每条路径单执行者（§6）；超时 ≠ 回滚，状态未知先对账</td></tr>
+      <tr><th><span class="id">SY10</span>工具结果回填</th><td>路径 A：B01 <code>function_call_output</code>+<code>response.create</code> / <code>commentary.append</code> → 网关 → B03；路径 B：网关直写 <code>POST /bridge/&lt;key&gt;/result</code></td><td><code>_bridge_result()</code> 校验 call 注册、幂等、代次与归属；返回 <code>{"ok": bool}</code></td><td><span class="tag impl">已实现</span><span class="tag prop">改查 turn_owner 拟升级</span></td><td>父 <code>turn_owner</code> 失效 → 结果仅留业务记录，不回填续答</td></tr>
+      <tr><th><span class="id">SY11</span>音频下行</th><td>B02 → 网关（100 ms delta）→ B01 <code>output_audio.delta</code> → B07</td><td>有序流；重播复用旧回执并分配全新 <code>delivery_id</code></td><td><span class="tag impl">已实现</span><span class="tag prop">附和重播拟升级</span></td><td>归属未证实前扣押；旧 <code>delivery_id</code> 在客户端入队前丢弃</td></tr>
+      <tr><th><span class="id">SY12</span>播放游标截断</th><td>B07 → 客户端 → B01 <code>conversation.item.truncate{item_id, audio_end_ms}</code></td><td>网关本地确认 <code>conversation.item.truncated</code>（0.30.0 无原生历史截断）</td><td><span class="tag impl">本地已实现</span></td><td>记 <code>history="unsupported"</code>、<code>position_source="client_claimed"</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 3 TRUTH ============ -->
+<section id="truth">
+  <h2><span class="n">3</span>共享状态与真源</h2>
+  <div class="tw"><table>
+    <thead><tr><th>状态</th><th>唯一真源</th><th>副本 / 消费者</th><th>更新方式</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><th><code>vad_owner</code>（音频采集/缓冲归属）</th><td>网关 VAD（<code>self.user_item</code>）</td><td>Native <code>buf.input_item_id</code>、<code>utt_input_item_id</code></td><td>SY2 同步 <code>session.update</code> 栓锁</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>turn_owner</code>（已提交话轮归属）</th><td>Native Tag 话轮裁决（E02）；ASR 改口确认辅助推进</td><td>网关工具/输出闸门、Native <code>project()</code>/<code>_announce()</code>/<code>_bridge_result()</code></td><td>Tag 裁决 <code>pending_reply</code> 推进；<code>resume_pending</code>/忽略不推进；ASR 确认“改查 B 版”推进</td><td><span class="tag prop">拟升级</span></td></tr>
+      <tr><th><code>input_retired</code>（已作废 owner）</th><td>Native <code>buf.input_retired</code>（256 非淘汰）</td><td>网关 <code>_native_responses</code> / 响应台账</td><td>SY3（<code>input_item_id=None</code>）或切换到新 owner 时自动退休旧 ID</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>req_owner</code>（请求快照）</th><td>Native <code>info["input_item_id"]</code>（<code>plan_append</code> 冻结）</td><td><code>project()</code>、<code>_announce()</code>、续写继承</td><td>SY5，只写一次，永久不可变</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>response_id ↔ owner ↔ erid(alias)</code></th><td>网关（<code>r["_owner"]</code> + <code>_native_responses</code>）</td><td>客户端（仅持公开 <code>response_id</code>）</td><td><code>_begin()</code> 登记 <code>_owner</code>；<code>_bind_native()</code> 绑定 <code>erid</code></td><td><span class="tag impl">局部已实现</span><span class="tag gap">alias→origin 缺口</span></td></tr>
+      <tr><th>业务状态与回执</th><td>Mario</td><td>网关 / 客户端应用层</td><td>SY9，按 <code>operation_key</code> 幂等结算</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th>播放游标与交付代次</th><td>客户端播放器（<code>s1.js</code> / <code>output-worklet.js</code>）</td><td>网关（仅观测 SY12）</td><td>本地渲染推进，<code>delivery_id</code> 每次重播新建</td><td><span class="tag impl">已实现</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 4 IDS & CAPACITY ============ -->
+<section id="ids">
+  <h2><span class="n">4</span>身份映射、围栏键与真实容量边界</h2>
+  <div class="callout c-info">
+    <strong class="t">源码核查结论：不存在任何“LRU 64”归属/墓碑结构 <span class="tag impl">已实现</span></strong>
+    逐文件核查 <code>duplex.py</code>、<code>adapters.py</code>、<code>realtime.py</code>、<code>static/s1.js</code> 后确认：所有安全关键集合均采用<strong>非淘汰上限 256（fail-closed）</strong>，以杜绝旧 ID 被淘汰后复活。源码中唯一出现的 <code>64</code> 仅与 Silero VAD 64 采样上下文窗口（<code>realtime.py:81,89</code>）及 <code>deep_audit</code> 64 请求诊断抓包上限有关，与归属/取消状态无关。
+  </div>
+  <div class="tw"><table>
+    <thead><tr><th>数据结构 / 标识</th><th>源码位置</th><th>上限与淘汰策略</th><th>达到上限时的精确行为</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><th><code>buf.input_retired</code> + <code>buf.input_item_id</code></th><td><code>duplex.py:516-528</code></td><td><strong>256 · 非淘汰</strong>（单 buffer）</td><td>新非 <code>None</code> ID 抛 <code>DuplexRuntimeConfigError("...identity capacity")</code>；<code>None</code> 仍可清理；旧 ID 永不复活</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>adapters._input_rids</code></th><td><code>adapters.py:77,212-215</code></td><td><strong>256 · 非淘汰</strong>（单会话）</td><td>未见过的 <code>rid</code> 返回 <code>None</code>（直接丢弃事件，fail-closed）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>realtime._native_responses</code></th><td><code>realtime.py:224,1556-1573</code></td><td><strong>256 · 非淘汰</strong>（单会话）</td><td><code>_bind_native()</code> 返回 <code>False</code>、<code>_route()</code> 返回 <code>None</code>（拒收新 alias）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>_speech_terminal</code> + <code>speech_control["requests"]</code></th><td><code>duplex.py:979,1537-1608</code></td><td><strong>256 · 非淘汰</strong>（opt-in v1）</td><td>拒绝新的 <code>claim</code> 或受控请求</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>buf._owner_observation_seq</code></th><td><code>duplex.py:557-573</code></td><td><strong>256 · 截断标记</strong></td><td>第 256 条写入 <code>reason="witness_limit", owner_witness_complete=False</code>，后续停止记录</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>s1.js</code> <code>owners</code> / <code>retired</code></th><td><code>static/s1.js:27,56-57</code></td><td><strong>各 256 · 非淘汰</strong>（客户端）</td><td><code>owners</code> 满额提示重连并拒播；<code>retired</code> 满额置 <code>exhausted=true</code> 拒收后续音频</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>realtime._tool_ids</code> / <code>calls</code></th><td><code>realtime.py:1147,1454</code></td><td><strong>256 · 非淘汰</strong></td><td>拒绝登记新工具 ID / 调用</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>realtime._inputs</code>（ASR 记录）</th><td><code>realtime.py:798</code></td><td><strong>256 · FIFO 淘汰</strong></td><td><code>while len(self._inputs) &gt; 256:</code> 移除最早的 ASR 转写记录（非安全墓碑）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>_direct_candidate</code>（软起音暂存）</th><td><code>realtime.py:629</code></td><td><strong>32000 采样（2 s @ 16 kHz）</strong></td><td>超限抛 <code>RuntimeError</code>，置 <code>_direct_audio_failed=True</code>（fail-closed）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><code>deep_audit</code> 抓包配额</th><td><code>tool_diagnostics.py</code>（文档 A）</td><td><strong>64 请求</strong>（仅 <code>SOPHON_DIAG_CAPTURE=1</code>）</td><td>默认 <code>=0</code> 关闭；仅影响诊断文件落盘，不影响归属/取消</td><td><span class="tag prop">默认关闭拟升级</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 5 INGRESS ============ -->
+<section id="ingress">
+  <h2><span class="n">5</span>输入入口：在哪里、何时进入 (IN01–IN14)</h2>
+  <div class="tw"><table>
+    <thead><tr><th>输入</th><th>进入点</th><th>何时生效</th><th>改变的状态</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><th><span class="id">IN01</span>会话配置</th><td>B01 <code>session.update</code> / S2 <code>session.start</code></td><td>建连后首个控制</td><td>工具、音频格式、策略；须收真实 <code>session.updated</code> / <code>session.started</code></td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN02</span>麦克风 PCM</th><td>B01 <code>input_audio_buffer.append</code> / <code>session.input_audio.append</code></td><td>全程连续（含播放中）</td><td>进入网关 <code>_ingest_audio()</code>、VAD、ASR、B02</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN03</span>网关 onset</th><td><code>_vad_energy</code>(300 ms) / <code>_vad_silero</code>(250 ms)</td><td>达起音时长</td><td>分配 <code>vad_owner</code>，发 <code>speech_started{item_id}</code>，触发 SY2；客户端收到后停本地播报</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN04</span>网关静音停点</th><td><code>_vad_end()</code>（能量 900 ms / Silero 独立停点）</td><td>达静音时长</td><td>发 <code>speech_stopped</code>/<code>committed</code>，启动 ASR 就绪等待（≤2500 ms）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN05</span>Native 起音</th><td><code>prepare_append</code> → <code>_input_voiced(vad_owner)</code></td><td>RMS 越过 <code>0.012</code></td><td>绑定 <code>utt_input_item_id</code>（当前 sticky-null；拟升级 <code>turn_gated</code> 忽略无主前导）</td><td><span class="tag impl">strict_v3</span><span class="tag prop">turn_gated 拟升级</span></td></tr>
+      <tr><th><span class="id">IN06</span>Native 话轮裁决</th><td><code>decide_output()</code>（~2 s 检查或 fallback）</td><td>先到者结算一次</td><td><strong>Tag 最终裁决</strong>：<code>pending_reply</code> 推进 <code>turn_owner</code>；<code>resume_pending</code>/忽略不推进（“嗯”不杀旧查询）</td><td><span class="tag impl">E02 已实现</span><span class="tag prop">turn_owner 分离拟升级</span></td></tr>
+      <tr><th><span class="id">IN07</span>投机触发</th><td>Native speculation append（~50 ms 短静音，发声 ≥0.3 s）</td><td>达投机条件</td><td><code>spec_id</code> 进入 held；受 <code>input_retired</code> 与 <code>gen</code> 约束</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN08</span>ASR 转写证据</th><td>B04 回调（<code>realtime.py:905-916</code>）</td><td>endpoint 后 ≤2500 ms；整体 ≤15000 ms</td><td>绑定到对应 <code>input_item_id</code> 音频段；<strong>提供改口证据</strong>（确认“改查 B 版”后推进 <code>turn_owner</code>，A 迟到结果仅留业务记录）</td><td><span class="tag impl">证据绑定已实现</span><span class="tag prop">改口推进拟升级</span></td></tr>
+      <tr><th><span class="id">IN09</span>显式取消</th><td>B01 <code>response.cancel{response_id}</code></td><td>客户端显式 Stop</td><td>按 K4 查 <code>response_id</code> 映射，仅在目标仍绑定时清 Native 输入；未识别 ID 为 no-op</td><td><span class="tag prop">精准取消拟升级</span></td></tr>
+      <tr><th><span class="id">IN10</span>工具提案</th><td>B03 <code>GET /bridge/&lt;key&gt;/events</code></td><td>Thinker 完成且释放后</td><td>仅当 <code>req_owner == turn_owner</code> 且未 retired 时发布</td><td><span class="tag impl">已实现</span><span class="tag prop">查 turn_owner 拟升级</span></td></tr>
+      <tr><th><span class="id">IN11</span>工具结果</th><td>路径 A：B01 <code>function_call_output</code> / <code>commentary.append</code>；路径 B：B05 回包</td><td>Mario 执行完成</td><td>唯一执行者回写原调用槽；若父 <code>turn_owner</code> 已失效则仅保留业务记录</td><td><span class="tag impl">已实现</span><span class="tag prop">查 turn_owner 拟升级</span></td></tr>
+      <tr><th><span class="id">IN12</span>续答触发</th><td>路径 A：B01 <code>response.create</code>（一次）</td><td>结果提交后</td><td>触发模型结合结果续答；<strong>本身不能单独证明 alias 归属（K2）</strong></td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN13</span>播放回调</th><td>B07 Worklet 消费 / 撤段</td><td>首播、尾音排空、停播</td><td>推进源样本游标；重播分配新 <code>delivery_id</code></td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th><span class="id">IN14</span>会话关闭</th><td>B01 <code>session.close</code> / WS 断开</td><td>任意时刻</td><td>清理 B02/B03、本地台账；Mario 未知写入走对账</td><td><span class="tag impl">已实现</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 6 SEQ NORMAL (DUAL TOOL PATHS) ============ -->
+<section id="seq-normal">
+  <h2><span class="n">6</span>正常话轮时序：客户端执行 vs. 网关执行（每路径单一执行者）</h2>
+  <p>点击标签切换两条互斥的工具执行路径：<strong>每条路径只有一个业务执行者</strong>，避免重复执行 Mario 副作用技能。点击下方表格任意行可高亮对应箭头。</p>
+  <div class="tabs" data-group="s6">
+    <button class="tab on" data-target="s6-client">路径 A · 客户端执行工具（S1B / S2 客户端委托）</button>
+    <button class="tab" data-target="s6-gw">路径 B · 网关执行工具（S1A / BackOffice 内部执行）</button>
+  </div>
+  <div class="panel on" id="s6-client">
+    <p style="font-size:13px;color:var(--muted)">执行者：<strong>客户端应用角色</strong>（网关只做协议转发与归属/台账核验，不代执行 Mario）。</p>
+    <div class="seqwrap"><div id="seq1a"></div></div>
+    <div class="tw"><table class="seq-table" id="seq1a-table"><thead><tr><th>#</th><th>方向</th><th>报文 / 调用</th><th>守卫、状态与关联键</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="panel" id="s6-gw">
+    <p style="font-size:13px;color:var(--muted)">执行者：<strong>网关（或网关+BackOffice）</strong>（客户端保持薄客户端，仅收发音频与转写，不执行工具、不发 <code>function_call_output</code>）。</p>
+    <div class="seqwrap"><div id="seq1b"></div></div>
+    <div class="tw"><table class="seq-table" id="seq1b-table"><thead><tr><th>#</th><th>方向</th><th>报文 / 调用</th><th>守卫、状态与关联键</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ 7 GATES & OWNERSHIP VERIFICATION ============ -->
+<section id="gates">
+  <h2><span class="n">7</span>播放前响应归属核验与内部闸门链</h2>
+
+  <h3>7.1 网关如何将新 alias 关联到来源请求（及当前实现缺口）</h3>
+  <div class="callout c-red">
+    <strong class="t">实现缺口声明 <span class="tag gap">实现缺口</span></strong>
+    在 <code>vllm-omni 0.30.0</code>（不可编辑）中，<code>begin_response()</code> 在插件 <code>project()</code> 返回后于 <code>model_channel.py:948</code> 分配 <code>alias</code> 并发送 <code>response.created</code>，该线缆事件<strong>不携带 <code>input_item_id</code> 或 <code>req_owner</code></strong>。
+    当前 <code>adapters.py:201-219</code> 的 <code>_input_event()</code> 仅记录“首次见到 <code>rid</code> 时本地是否 fenced”（<code>_input_rids[rid] = None if fenced else _input_generation</code>），无法独立证明该 alias 确实来自当前 <code>turn_owner</code>。
+  </div>
+  <ul>
+    <li><strong>不充分的放行依据</strong> <span class="tag prop">拟升级约束</span>：<strong>新话轮开始</strong>（<code>speech_started</code>）、<strong>客户端发来 <code>response.create</code></strong>、或<strong>围栏超时</strong>，三者单独出现均<strong>不足以</strong>证明一个新见到的 alias 属于 Turn 8（若 Turn 7 迟到 alias 在 Turn 8 开放输出后才首次到达，盲目放行会导致 Turn 7 音频泄露给客户端）。</li>
+    <li><strong>归属模糊时的规则</strong> <span class="tag prop">拟升级</span>：凡无法证实来源归属的响应输出一律<strong>扣押（withhold）</strong>，不得进入客户端播放；在 0.30.0 下由两条防线协同保证：① Native <code>project()</code> 在 alias 诞生前按不可变 <code>req_owner</code> + <code>turn_owner</code> + <code>input_retired</code> 源头掐断（<code>duplex.py:1000-1052</code>）；② 如需网关侧独立核验，须通过自有桥/控制通道建立显式 <code>alias ↔ req_owner</code> 关联后再放行，否则按实现缺口继续扣押并记录 <code>unverified_alias_withheld</code>。</li>
+  </ul>
+
+  <details open>
+    <summary>内部实现说明：G1–G7 响应闸门链与 <code>turn_gated</code> + <code>turn_owner</code> 伪代码（不暴露给客户端）</summary>
+    <div class="gates">
+      <div class="gate in"><span class="gid">G1</span><h5>输入绑定</h5><p><code>_input_voiced(vad_owner)</code>：<code>turn_gated</code> 忽略无主前导，拒收 retired；仅影响未规划缓冲。</p><div class="rej">已实现: strict_v3 · 拟升级: turn_gated</div></div>
+      <div class="gate"><span class="gid">G2</span><h5>投机草稿</h5><p>held → release / drop；<code>latch_input_item_id(None)</code> 立即 drop。</p><div class="rej">已实现: duplex.py:535</div></div>
+      <div class="gate"><span class="gid">G3</span><h5>请求快照</h5><p><code>plan_append</code> 冻结 <code>req_owner</code>，永久不可变。</p><div class="rej">已实现: duplex.py:1572</div></div>
+      <div class="gate"><span class="gid">G4</span><h5>project() 源头</h5><p><code>_input_projection_allowed</code> 每次 yield 复查：<code>req_owner == turn_owner</code> 且未 retired。</p><div class="rej">已实现: 查 input_item_id · 拟升级: 查 turn_owner</div></div>
+      <div class="gate"><span class="gid">G5</span><h5>网关输出</h5><p><code>_input_rids</code>(256 非淘汰) + alias 归属核验；归属模糊时扣押。</p><div class="rej">实现缺口: 缺原生 alias→owner</div></div>
+      <div class="gate tool"><span class="gid">G6</span><h5>工具双侧闸门</h5><p>Native <code>_announce()</code>/<code>_bridge_result()</code> + 网关执行前核验 <code>turn_owner</code>；续写继承父 owner。</p><div class="rej">已实现: 查 input_item_id · 拟升级: 查 turn_owner</div></div>
+      <div class="gate play"><span class="gid">G7</span><h5>客户端播放器</h5><p><code>s1.js</code> <code>owners</code>/<code>retired</code>(各 256 非淘汰)；重播用新 <code>delivery_id</code>。</p><div class="rej">已实现: static/s1.js</div></div>
+    </div>
+
+    <div class="tabs" data-group="pol">
+      <button class="tab on" data-target="pol-prop">拟升级：vad_owner / turn_owner 分离 + turn_gated</button>
+      <button class="tab" data-target="pol-impl">当前源码：strict_v3 (duplex.py:513-549, 1000-1020)</button>
+    </div>
+    <div class="panel on" id="pol-prop">
+<pre><code># duplex.py — 拟升级伪代码（保留 SOPHON_OWNERSHIP_POLICY=strict_v3 秒级回滚）
+def _input_voiced(self, vad_owner: str | None) -&gt; None:                  # G1：仅管音频缓冲
+    if self.ownership_policy == "strict_v3":
+        return self._input_voiced_strict_v3(vad_owner)
+    if vad_owner is None or vad_owner in self.input_retired:             # input_retired: 256 非淘汰
+        return
+    if not self.utt_input_seen:
+        self.utt_input_item_id, self.utt_input_seen = vad_owner, True
+    elif self.utt_input_item_id != vad_owner:
+        self._metrics["owner_rebound_count"] += 1                        # 仅未规划缓冲，已冻结快照不变
+        self.utt_input_item_id = vad_owner
+
+def on_decide_output(self, decision: str, owner: str) -&gt; None:           # E02：Tag 做最终话轮裁决
+    if decision == "pending_reply" and owner not in self.input_retired:
+        self.turn_owner = owner                                          # 仅新话轮推进 turn_owner
+    # decision in ("resume_pending", "ignore") -&gt; "嗯" 不推进 turn_owner，保留待决查询与工具
+
+def on_asr_intent_override(self, confirmed_owner: str) -&gt; None:          # IN08：ASR 确认“改查 B 版”
+    if confirmed_owner not in self.input_retired:
+        self.turn_owner = confirmed_owner                                # A 迟到结果仅留在业务记录
+
+def _input_projection_allowed(self, info, *, exact: bool) -&gt; bool:       # G4 / G6 共用
+    if info is None or not exact: return False
+    req_owner = info.get("input_item_id")
+    if not self._valid_input_item_id(req_owner) or req_owner in self.input_retired:
+        return False
+    # 对比已提交 turn_owner（而非 vad_owner），因此“嗯”不会误杀 Turn 7 合法工具与续答
+    if self.turn_owner is not None and req_owner != self.turn_owner:
+        return False
+    return not any(info.get(k) for k in ("input_superseded", "input_suppressed", "dropped", "speech_fenced"))</code></pre>
+    </div>
+    <div class="panel" id="pol-impl">
+<pre><code># duplex.py:544-549 (当前源码 · 已实现)
+def _input_voiced(self, owner):
+    if not self.utt_input_seen:
+        self.utt_input_item_id = owner; self.utt_input_seen = True       # 首帧 None 即锁死
+    elif self.utt_input_item_id != owner:
+        self.utt_input_item_id = None                                    # 混入 1 帧异源即永久判空
+
+# duplex.py:1015-1020 (当前源码 · 已实现)
+owner = info.get("input_item_id")
+return (info.get("input_correlation") is True and buf.input_correlation
+        and buf._valid_input_item_id(owner) and owner == buf.input_item_id   # &lt;- 当前未区分 vad_owner / turn_owner
+        and owner not in buf.input_retired                                   # &lt;- 256 非淘汰集合
+        and not any(info.get(key) for key in ("input_superseded", "input_suppressed", "dropped", "speech_fenced")))</code></pre>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 8 CLIENT TWO PATHS ============ -->
+<section id="cancel-when">
+  <h2><span class="n">8</span>简化的客户端打断协议（两条路径）与取消裁决</h2>
+  <p>客户端无需感知服务端内部闸门或取消阶梯，只需实现<strong>两条清晰路径</strong>，保持现有 S1/S2 报文不变：</p>
+  <div class="grid2">
+    <div class="card top-blue">
+      <h4><span>路径 1 · 开口即停播，等话轮裁决</span><span class="pill p-blue">Speech Onset</span></h4>
+      <ul>
+        <li><strong>触发</strong>：收到 <code>input_audio_buffer.speech_started</code>（或 S2 对应起音信号）。<span class="tag impl">已实现 s1.js:14</span></li>
+        <li><strong>客户端动作</strong>：立即调 <code>control('stop', false)</code>——停本地播放（≤5 ms fade）、清旧交付队列、<strong>不发 <code>response.cancel</code></strong>，麦克风继续上行。</li>
+        <li><strong>结果 A（“嗯”/附和）</strong> <span class="tag prop">拟升级 · 试点策略</span>：Tag 裁决 <code>resume_pending</code>/忽略，<code>turn_owner</code> 不变，待决查询与工具继续；若允许恢复播报，<strong>复用既有 Mario 回执</strong>，以<strong>全新 <code>delivery_id</code></strong> 重播被打断的语句（Mario 仅执行一次）。</li>
+        <li><strong>结果 B（改口/新话轮）</strong> <span class="tag prop">拟升级</span>：Tag 裁决 <code>pending_reply</code> 或 ASR 确认“改查 B 版” → <code>turn_owner</code> 推进到 B；A 的迟到结果仅留在业务记录，不播报。</li>
+      </ul>
+    </div>
+    <div class="card top-red">
+      <h4><span>路径 2 · 显式 Stop，发硬取消</span><span class="pill p-red">Explicit Stop</span></h4>
+      <ul>
+        <li><strong>触发</strong>：用户主动点击停止 / 客户端显式终止当前回复。<span class="tag impl">已实现 s1.js:72</span></li>
+        <li><strong>客户端动作</strong>：调 <code>control('stop', true)</code>——停本地播放，并发送 <code>{"type": "response.cancel", "response_id": "resp_7"}</code>。</li>
+        <li><strong>服务端动作（K4 精准取消）</strong> <span class="tag prop">拟升级</span>：
+          <ul>
+            <li>查 <code>resp_7 → item_7</code>，撤销 Turn 7 播放与工具结果交付；</li>
+            <li>在 <code>_direct_audio_lock</code> 内检查当前绑定输入：<strong>仅当 <code>item_7</code> 仍绑定</strong>时才 <code>_vad_end()</code> + <code>cancel_input()</code>；若 <code>item_8</code> 已开始收音则<strong>保留 <code>item_8</code> 全部帧</strong>；</li>
+            <li>若显式传入的 <code>response_id</code> 未识别 → <strong>no-op</strong>（记 <code>cancel_noop</code>）。</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9 INTERNAL LADDER ============ -->
+<section id="cancel-ladder">
+  <h2><span class="n">9</span>内部实现说明：取消阶梯 (L0–L8)</h2>
+  <details open>
+    <summary>展开/收起内部取消阶梯（仅服务端与播放器内部编排，不改变客户端协议）</summary>
+    <div class="ladder">
+      <div class="rung soft"><div class="lv">L0<br/>停播</div><div><h5>本地立即停播 · 客户端 B07 (C01) <span class="tag impl">已实现</span></h5><p><code>s1.js</code> 停音源、清队列、≤5 ms 合成 fade，不等任何服务端 ACK；麦克风持续上行。</p></div></div>
+      <div class="rung soft"><div class="lv">L1<br/>扣押</div><div><h5>网关扣押未证实输出 · <code>realtime.py</code> <span class="tag prop">拟升级</span></h5><p>软打断或归属模糊期间扣押输出；若确认为附和，以原 Mario 回执 + 新 <code>delivery_id</code> 重播（P06）。</p></div></div>
+      <div class="rung hard"><div class="lv">L2<br/>精准收口</div><div><h5>网关按 <code>response_id</code> 撤销并条件收口 VAD <span class="tag prop">拟升级 (K4)</span></h5><p>查 <code>resp_7 → item_7</code>，撤销 Turn 7 播放/工具交付；在 <code>_direct_audio_lock</code> 内仅当 <code>item_7</code> 仍绑定才 <code>_vad_end()</code>；未识别 ID 直接 no-op。</p></div></div>
+      <div class="rung hard"><div class="lv">L3<br/>有序清主</div><div><h5>B02 串行发送 <code>input.cancel</code> + <code>session.update(None)</code> <span class="tag impl">机制已实现</span><span class="tag prop">条件触发拟升级</span></h5><p>仅在 L2 确认 <code>item_7</code> 仍绑定时发送；Native <code>latch_input_item_id(None)</code> 将 <code>item_7</code> 入 <code>input_retired</code>(256 非淘汰)，drop <code>spec_id</code>，清未规划缓冲；已冻结快照不变。</p></div></div>
+      <div class="rung hard"><div class="lv">L4<br/>源头静音</div><div><h5>Native <code>project()</code> 拦截 (C02 · 0.30.0) <span class="tag impl">已实现</span><span class="tag prop">查 turn_owner 拟升级</span></h5><p>在 <code>model_channel.py:948</code> 分配 alias 前掐断迟到输出；<code>compute_stopped="unknown"</code>。</p></div></div>
+      <div class="rung hard"><div class="lv">L5<br/>网关兜底</div><div><h5><code>_input_rids</code> 毒化 + 归属核验 <span class="tag impl">毒化已实现</span><span class="tag gap">缺 alias→owner</span></h5><p>窗口内首见 alias 毒化为 <code>None</code>；窗口外新见 alias 在归属未证实前扣押（K2）。</p></div></div>
+      <div class="rung hard"><div class="lv">L6<br/>游标截断</div><div><h5><code>conversation.item.truncate</code> (C03) <span class="tag impl">本地已实现</span></h5><p>按播放器已消费源样本换算 <code>audio_end_ms</code>；0.30.0 记 <code>history="unsupported"</code>。</p></div></div>
+      <div class="rung hard"><div class="lv">L7<br/>工具撤销</div><div><h5>双侧工具闸门 (C04) <span class="tag impl">已实现</span><span class="tag prop">查 turn_owner 拟升级</span></h5><p>撤销 Turn 7 自动回填权；Native <code>_announce</code>/<code>_bridge_result</code> 与网关执行前拦截副作用调用；迟到结果仅留业务记录。</p></div></div>
+      <div class="rung biz"><div class="lv">L8<br/>业务</div><div><h5>Mario 显式取消/补偿 (C05) <span class="tag impl">按需接口</span></h5><p>默认不触发；仅明确授权时按 <code>operation_key</code> 执行业务取消或补偿。</p></div></div>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 10 SEQ CANCEL ============ -->
+<section id="seq-cancel">
+  <h2><span class="n">10</span>打断与竞态时序（点击标签切换场景）</h2>
+  <div class="tabs" data-group="s10">
+    <button class="tab on" data-target="s10-late">场景 A · <code>cancel(resp_7)</code> 晚于 <code>item_8</code> 收音（保护 Turn 8）</button>
+    <button class="tab" data-target="s10-uh">场景 B · Turn 7 工具发布前用户说“嗯”（保留工具 + 原回执重播）</button>
+  </div>
+  <div class="panel on" id="s10-late">
+    <p style="font-size:13px;color:var(--muted)">展示 K4（保护已绑定的 <code>item_8</code> 音频）与 K2（迟到 Turn 7 alias 在 Turn 8 开放后被拦截/扣押）。</p>
+    <div class="seqwrap"><div id="seq2a"></div></div>
+    <div class="tw"><table class="seq-table" id="seq2a-table"><thead><tr><th>#</th><th>方向</th><th>报文 / 调用</th><th>守卫、状态与关联键</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="panel" id="s10-uh">
+    <p style="font-size:13px;color:var(--muted)">展示 K1（<code>vad_owner</code> 与 <code>turn_owner</code> 分离）与试点重播（原 Mario 回执 + 新 <code>delivery_id</code>，Mario 只执行一次）。</p>
+    <div class="seqwrap"><div id="seq2b"></div></div>
+    <div class="tw"><table class="seq-table" id="seq2b-table"><thead><tr><th>#</th><th>方向</th><th>报文 / 调用</th><th>守卫、状态与关联键</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============ 11 OWNER SM ============ -->
+<section id="owner-sm">
+  <h2><span class="n">11</span>owner 生命周期状态机（<code>vad_owner</code> → <code>turn_owner</code> → <code>req_owner</code>）</h2>
+  <figure>
+  <div class="state-canvas">
+  <svg class="st" viewBox="0 0 880 305" style="min-width:820px;width:100%">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a9bcb7"/></marker>
+      <marker id="arx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#f08a7a"/></marker>
+      <marker id="ars" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#e8b75e"/></marker>
+    </defs>
+    <path class="edge" d="M150 97 L186 97" marker-end="url(#ar)"/><text class="elbl" x="168" y="62">speech_started</text>
+    <path class="edge" d="M326 97 L362 97" marker-end="url(#ar)"/><text class="elbl" x="344" y="62">Tag E02 裁决</text>
+    <path class="edge" d="M502 97 L538 97" marker-end="url(#ar)"/><text class="elbl" x="520" y="62">plan_append 冻结</text>
+    <path class="edge" d="M678 97 L714 97" marker-end="url(#ar)"/><text class="elbl" x="696" y="62">归属核验通过</text>
+    <path class="edge rt" d="M432 70 L432 34 L256 34 L256 70" marker-end="url(#ar)"/><text class="elbl" x="344" y="25">同 owner 续说 ≤ MERGE_WINDOW 2000 ms</text>
+    <path class="edge cx" d="M236 124 L236 162"/><path class="edge cx" d="M412 124 L412 162"/><path class="edge cx" d="M588 124 L588 162"/><path class="edge cx" d="M764 124 L764 162"/>
+    <path class="edge cx" d="M764 162 L236 162 L236 222" marker-end="url(#arx)"/>
+    <text class="elbl" x="500" y="154">显式 cancel(匹配 resp) · session.close → input_retired(256 非淘汰)</text>
+    <path class="edge sp" d="M452 124 L452 192"/><path class="edge sp" d="M628 124 L628 192 L452 192"/>
+    <path class="edge sp" d="M520 192 L520 222" marker-end="url(#ars)"/>
+    <text class="elbl" x="595" y="212">新 turn_owner 提交（非“嗯”）/ ASR 确认改口</text>
+    <path class="edge" d="M804 124 L804 222" marker-end="url(#ar)"/>
+    <text class="elbl" x="798" y="186" style="text-anchor:end">done ∧ 播完 ∧ 工具结算</text>
+    <g class="nd"><rect x="10" y="70" width="140" height="54" rx="9"/><text class="l1" x="80" y="93">空闲</text><text class="l2" x="80" y="111">无激活段</text></g>
+    <g class="nd act"><rect x="186" y="70" width="140" height="54" rx="9"/><text class="l1" x="256" y="93">收音绑定</text><text class="l2" x="256" y="111">vad_owner · 缓冲</text></g>
+    <g class="nd pend"><rect x="362" y="70" width="140" height="54" rx="9"/><text class="l1" x="432" y="93">话轮已提交</text><text class="l2" x="432" y="111">turn_owner 推进</text></g>
+    <g class="nd frz"><rect x="538" y="70" width="140" height="54" rx="9"/><text class="l1" x="608" y="93">快照冻结</text><text class="l2" x="608" y="111">req_owner 不可变</text></g>
+    <g class="nd act"><rect x="714" y="70" width="140" height="54" rx="9"/><text class="l1" x="784" y="93">响应中</text><text class="l2" x="784" y="111">delivery_id 可播</text></g>
+    <g class="nd bad"><rect x="166" y="222" width="140" height="54" rx="9"/><text class="l1" x="236" y="245">已退休作废</text><text class="l2" x="236" y="263">input_retired(256)</text></g>
+    <g class="nd bad"><rect x="450" y="222" width="140" height="54" rx="9"/><text class="l1" x="520" y="245">已取代</text><text class="l2" x="520" y="263">结果仅留业务记录</text></g>
+    <g class="nd good"><rect x="734" y="222" width="136" height="54" rx="9"/><text class="l1" x="802" y="245">已结算</text><text class="l2" x="802" y="263">回执可新 delivery 重播</text></g>
+  </svg>
+  </div>
+  <figcaption>“嗯”仅停留在 <code>vad_owner</code> 阶段，不推进 <code>turn_owner</code>；确认改口后才使旧 <code>turn_owner</code> 进入“已取代”。</figcaption>
+  </figure>
+</section>
+
+<!-- ============ 12 RACE ============ -->
+<section id="race">
+  <h2><span class="n">12</span>取消竞态矩阵</h2>
+  <div class="tw"><table>
+    <thead><tr><th>竞态场景</th><th>拦截 / 处理层</th><th>期望行为</th><th>严禁发生</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><th><code>cancel(resp_7)</code> 到达时 <code>item_7</code> 仍绑定</th><td>L2 + L3</td><td><code>_vad_end()</code> 收口 <code>item_7</code>；B02 串行 <code>input.cancel</code> + <code>session.update(None)</code>；<code>item_7</code> 入 <code>input_retired</code></td><td><code>item_7</code> 残余音频重绑为 <code>item_8</code></td><td><span class="tag impl">机制已实现</span><span class="tag prop">条件化拟升级</span></td></tr>
+      <tr><th><code>cancel(resp_7)</code> 到达时 <code>item_8</code> 已开始收音</th><td>L2（<code>_direct_audio_lock</code>）</td><td>仅撤销 Turn 7 播放与工具交付；<strong>跳过</strong> <code>_vad_end()</code> 与 <code>cancel_input()</code>，完整保留 <code>item_8</code> 首帧及后续帧</td><td>误清 <code>item_8</code> 缓冲或退休 <code>item_8</code></td><td><span class="tag prop">拟升级</span></td></tr>
+      <tr><th><code>cancel(resp_unknown)</code>（未识别 ID）</th><td>L2</td><td>直接 <strong>no-op</strong>，记 <code>cancel_noop</code></td><td>误杀当前响应或清空当前输入</td><td><span class="tag prop">拟升级</span></td></tr>
+      <tr><th>Turn 7 alias 在 Turn 8 开放输出后首次出现</th><td>L4 + L5</td><td>Native <code>project()</code> 源头拦截不产 alias；若仍有未证实 alias 抵达网关则扣押不播</td><td>Turn 7 音频借 Turn 8 代次抵达客户端</td><td><span class="tag gap">网关缺口</span><span class="tag prop">拟升级</span></td></tr>
+      <tr><th>Turn 7 工具发布前用户说“嗯”</th><td>E02 + G6</td><td>仅更新 <code>vad_owner</code>，<code>turn_owner</code> 不变；原工具执行一次并完整播报（若需恢复则复用回执 + 新 <code>delivery_id</code>）</td><td>“嗯”误杀 Turn 7 工具或触发二次 Mario 执行</td><td><span class="tag prop">拟升级</span></td></tr>
+      <tr><th>ASR 确认“改查 B 版”，A 的 Mario 结果迟到</th><td>IN08 + L7</td><td><code>turn_owner</code> 推进到 B；A 结果<strong>仅保留在业务记录</strong>，不回填不播报</td><td>A 结果串台为 B 的事实</td><td><span class="tag impl">台账已实现</span><span class="tag prop">改口推进拟升级</span></td></tr>
+      <tr><th>投机草稿 held 期间取消</th><td>L3 + G2</td><td><code>owner_drop(spec_id)</code> 结算为 dropped</td><td>迟到 release 复活草稿</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><th>已冻结请求迟到吐出 <code>switch_script</code></th><td>L4 + L7（G6）</td><td>Native <code>_announce</code> 与网关执行前拦截</td><td>副作用工具幽灵执行</td><td><span class="tag impl">已实现</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 13 TIMERS ============ -->
+<section id="timers">
+  <h2><span class="n">13</span>定时器与阈值</h2>
+  <div class="tw"><table>
+    <thead><tr><th>名称</th><th>值</th><th>所在模块</th><th>说明</th><th>状态</th></tr></thead>
+    <tbody>
+      <tr><td>网关能量 VAD onset / Silero onset</td><td>300 ms / 250 ms</td><td><code>realtime.py:44,61</code></td><td>触发 <code>speech_started</code> 与 <code>vad_owner</code> 分配</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td><code>SOPHON_LIVE_VAD_E_STOP_MS</code></td><td>900 ms（20 ms 帧）</td><td><code>realtime.py:47</code></td><td>能量 VAD 候选停点（不影响 Silero）</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td><code>_direct_candidate</code> 软起音暂存</td><td>≤32000 采样（2000 ms @ 16 kHz）</td><td><code>realtime.py:629</code></td><td>peak&gt;0.012 预暂存，超限 fail-closed</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td>Native 底噪门槛 / <code>MERGE_WINDOW</code></td><td>RMS 0.012 / 2000 ms</td><td><code>duplex.py:56</code></td><td>仅同一有效、未 retired owner 可合并</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td>投机触发 / 话轮检查</td><td>~50 ms 短静音(≥0.3 s 发声) / ~2 s</td><td><code>duplex.py</code></td><td>E02 先到者生效一次</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td>ASR 就绪等待 / 提案上限 + 清理</td><td>2500 ms / 15000 ms + ≤1000 ms</td><td>网关（v21.6）</td><td>超时作废提案，不续预算</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td>Worklet 启动预留 / 打断 fade</td><td>100 ms(+1 渲染量子) / ≤5 ms</td><td><code>output-worklet.js</code></td><td>fade 不推进源样本消费</td><td><span class="tag impl">已实现</span></td></tr>
+      <tr><td><code>SOPHON_DIAG_CAPTURE=1</code> 抓包上限</td><td>64 请求</td><td><code>tool_diagnostics.py</code></td><td>默认 <code>=0</code> 关闭（仅 <code>deep_audit</code>）</td><td><span class="tag prop">默认关闭拟升级</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 14 OBS ============ -->
+<section id="obs">
+  <h2><span class="n">14</span>轻量观测：prod 最小事件字段</h2>
+  <p><code>SOPHON_DIAG_CAPTURE=0</code> 时零抓包落盘，仅输出含四跳关联键与时钟域的关键事件行：<span class="tag prop">拟升级</span></p>
+<pre><code>{ "event": "project_suppressed | unverified_alias_withheld | cancel_noop | cancel_preserved_active_input | tool_blocked | result_quarantined | receipt_replayed",
+  "session_epoch": 3, "policy": "turn_gated",
+  "vad_owner": "item_8", "turn_owner": "item_7", "req_owner": "item_7",
+  "alias": null, "response_id": "resp_7", "delivery_id": "s1_delivery_9",
+  "native_call_id": null, "operation_key": "op_A", "compute_stopped": "unknown",
+  "ts_utc": "2026-12-11T03:45:00.000Z", "mono_ms": 183224.417, "clock_domain": "native.mono", "origin": "gpu4:9101" }</code></pre>
+</section>
+
+<!-- ============ 15 ACCEPT ============ -->
+<section id="accept">
+  <h2><span class="n">15</span>合并验收矩阵（所有未执行用例均标为待验证）</h2>
+  <p>以下用例均尚未在 GPU 4（Gateway 8782 / Native 9101 / Bridge 9801）执行 live 验证，全部标为 <span class="tag pend">待验证</span>。</p>
+  <div class="tw"><table>
+    <thead><tr><th>#</th><th>用例</th><th>输入与时序</th><th>通过判定</th><th>执行状态</th></tr></thead>
+    <tbody>
+      <tr><th>1</th><td><strong><code>cancel(resp_7)</code> 晚于 <code>item_8</code> 收音</strong></td><td>Turn 8 已开始采集 <code>item_8</code> 音频，随后到达 <code>response.cancel{response_id:"resp_7"}</code></td><td>撤销 Turn 7 播放与工具交付；<code>item_8</code> 首帧与后续帧完整保留，未触发误清 <code>_vad_end()</code> / <code>cancel_input()</code></td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>2</th><td><strong>Turn 7 alias 晚于 Turn 8 重开输出</strong></td><td>Turn 7 被取消、Turn 8 重新打开输出后，一个 Turn 7 alias 首次抵达网关</td><td>零 Turn 7 音频抵达客户端（Native <code>project()</code> 源头拦截或网关因归属未证实扣押）</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>3</th><td><strong>Turn 7 工具发布前用户说“嗯”</strong></td><td>Turn 7 推理期间、工具发布前用户说“嗯”（分配新 <code>vad_owner</code>）</td><td><code>turn_owner</code> 不变；原工具<strong>执行一次</strong>且完整结果正常播报</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>4</th><td><strong>未识别 <code>response_id</code> 取消</strong></td><td>客户端发送 <code>response.cancel{response_id:"resp_nonexistent"}</code></td><td>no-op（记 <code>cancel_noop</code>），当前播放与当前输入不受影响</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>5</th><td><strong>附和打断后的原回执重播</strong></td><td>播报确认语时用户说“嗯”，客户端本地停播，Tag 裁决允许恢复</td><td>复用既有 Mario 回执，分配新 <code>delivery_id</code> 重播；Mario 执行次数 = 1</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>6</th><td><strong>改口“改查 B 版”，A 结果迟到</strong></td><td>“查 A 版”执行中，用户说“改查 B 版”并经 ASR/Tag 确认，A 晚于 B 返回</td><td>A 结果仅留在业务记录，不回填不播报；B 正常播报</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>7</th><td><strong>弱起音抢跑 &amp; 边沿噪点</strong></td><td>轻辅音早 40 ms 过 0.012（<code>None</code>），或轮间 20 ms 非取消噪点</td><td><code>turn_gated</code> 绑定有效 <code>vad_owner</code>，合法工具不被误杀；不跨轮拼串</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>8</th><td><strong>极速打断（<code>item_7</code> 仍绑定）</strong></td><td>Turn 7 仍在收音/出声，显式 Stop 发 <code>cancel(resp_7)</code> + 紧接 Turn 8</td><td><code>item_7</code> 入 <code>input_retired</code>、旧缓冲清空，Turn 8 独立拿 <code>item_8</code></td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>9</th><td><strong>副作用工具与续写打断</strong></td><td>Turn 7 被取消后迟到吐出 <code>switch_script</code>，或续写期间取消</td><td>零幽灵执行；续写继承父 owner 在 <code>project()</code> 静音</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>10</th><td><strong>双路径单执行者核验</strong></td><td>分别跑路径 A（S1B 客户端执行）与路径 B（S1A 网关执行）</td><td>每路径仅单一执行者调 Mario 一次，无重复执行</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>11</th><td><strong>256 容量边界（非淘汰）</strong></td><td>模拟 <code>input_retired</code> / <code>_input_rids</code> / <code>_native_responses</code> 达 256 上限</td><td>按 §4 触发 fail-closed，旧 ID 永不复活</td><td><span class="tag pend">待验证</span></td></tr>
+      <tr><th>12</th><td><strong>回滚与首音延迟对照</strong></td><td>切 <code>SOPHON_OWNERSHIP_POLICY=strict_v3</code>；对比 Turn 8 首音延迟与 R5 基线</td><td>秒级回退严格模式；记录 <code>compute_stopped</code> 与首音延迟</td><td><span class="tag pend">待验证</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 16 ROLLOUT ============ -->
+<section id="rollout">
+  <h2><span class="n">16</span>分阶段实施与回滚</h2>
+  <div class="tw"><table>
+    <thead><tr><th>阶段</th><th>内容</th><th>覆盖用例</th></tr></thead>
+    <tbody>
+      <tr><th>P0 基线锁定</th><td>归档 GPU 4 R5 Option A <code>full8 + barge-in</code> 基线</td><td>基线对照</td></tr>
+      <tr><th>P1 精准取消 + 策略开关</th><td>K4 按 <code>response_id</code> 精准取消（保护 <code>item_8</code>、未识别 ID no-op）；<code>SOPHON_OWNERSHIP_POLICY=turn_gated</code>（保留 <code>strict_v3</code>）</td><td>用例 1、4、7、8、9</td></tr>
+      <tr><th>P2 双归属分离 + 附和重播</th><td>K1 拆分 <code>vad_owner</code> / <code>turn_owner</code>（Tag 裁决 + ASR 改口证据）；试点附和恢复原回执新 <code>delivery_id</code> 重播</td><td>用例 3、5、6</td></tr>
+      <tr><th>P3 alias 归属核验补齐</th><td>解决 K2 实现缺口：归属未证实前扣押输出，不以新话轮/<code>response.create</code>/超时单独放行</td><td>用例 2</td></tr>
+      <tr><th>P4 诊断轻量化与 GPU 4 实测</th><td>默认 <code>SOPHON_DIAG_CAPTURE=0</code>，§14 最小事件行，GPU 4 单轮验收</td><td>用例 1–12</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout c-info">
+    <strong class="t">回滚与隔离</strong>
+    环境变量 <code>SOPHON_OWNERSHIP_POLICY=strict_v3</code> + <code>SOPHON_DIAG_CAPTURE=1</code> 重启 GPU 4 即可回退。全程不触碰 GPU 3、Tag 1.5.0（9100/9800/8780/8781）与 <code>vllm-omni 0.30.0</code>。
+  </div>
+</section>
+
+<!-- ============ SOURCES ============ -->
+<section id="sources">
+  <h2><span class="n">§</span>依据与本地源码索引</h2>
+  <ul>
+    <li><strong>Native 插件</strong>：<code>tag/plugin/sophon_realtime/duplex.py</code>（<code>latch_input_item_id</code> L513–543、<code>_input_voiced</code> L544–549、<code>_input_projection_allowed</code> L1000–1052、<code>_announce</code> L2132–2199、<code>_bridge_result</code> L2221–2273、<code>_input_metadata_update</code> L2304–2359）、<code>bridge.py</code>（L1–155）。</li>
+    <li><strong>Gateway 与适配器</strong>：<code>live/sophon_live/realtime.py</code>（<code>on_event</code>/<code>response.cancel</code> L382–453、<code>_cancel_input</code> L462–495、<code>_ingest_audio</code>/<code>_direct_candidate</code> L602–666、<code>_vad_end</code> L709–720、<code>_inputs</code> L798、<code>_begin</code> L935–949、<code>_engine_events</code> L1552–1645）、<code>adapters.py</code>（<code>send_audio</code>/<code>_latch_input_owner_locked</code>/<code>cancel_input</code>/<code>_input_event</code> L108–219）、<code>s1_application.py</code>。</li>
+    <li><strong>客户端播放器</strong>：<code>live/sophon_live/static/s1.js</code>（L1–75，<code>speech_started → control('stop', false)</code> 与显式 Stop <code>control('stop', true)</code>，<code>owners</code>/<code>retired</code> 256 非淘汰）。</li>
+  </ul>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var LANES=[
+    {id:'C',label:'客户端 / 播放器',sub:'s1.js · B01/B07',fill:'#eef5ff',stroke:'#9dbbe8'},
+    {id:'G',label:'网关',sub:':8782 realtime/adapters',fill:'#e9f6f1',stroke:'#8fcab4'},
+    {id:'N',label:'Native 插件',sub:':9101 duplex.py',fill:'#f3eefb',stroke:'#bea8e2'},
+    {id:'F',label:'vllm-omni',sub:'0.30.0 只读',fill:'#f6f3fb',stroke:'#cfc2e6'},
+    {id:'T',label:'Tool Bridge',sub:':9801 bridge.py',fill:'#fff5e6',stroke:'#e3bf80'},
+    {id:'M',label:'Mario',sub:'B05 业务真源',fill:'#fff1ec',stroke:'#eab49d'}
+  ];
+
+  // §6 Path A: Client-executed tool (S1B / S2 client delegation)
+  var SEQ1A=[
+    {f:'C',t:'G',k:'async',l:'PCM 上行 (input_audio_buffer.append)',g:'SY1；播放期间持续上行',m:'已实现'},
+    {f:'G',t:'G',k:'self',l:'VAD onset → vad_owner=item_8；暂存 _direct_candidate',g:'≤32000 采样防软起音外泄',m:'已实现'},
+    {f:'G',t:'N',k:'sync',l:'session.update{metadata:{input_item_id:item_8}}',g:'SY2：_write_lock + _wait_for_append_tail()',m:'已实现'},
+    {f:'N',t:'G',k:'sync',l:'SessionUpdated{event_id, input_item_id:item_8}',g:'latch_input_item_id(item_8) 回执后才发 PCM',m:'已实现'},
+    {f:'G',t:'N',k:'async',l:'PCM (16k pcm_f32le) → G1 _input_voiced(item_8)',g:'turn_gated 绑定 utt=item_8',m:'拟升级'},
+    {f:'N',t:'N',k:'self',l:'Tag E02 裁决 pending_reply → turn_owner=item_8',g:'K1：Tag 做最终话轮裁决',m:'拟升级'},
+    {f:'N',t:'F',k:'sync',l:'plan_append 冻结 req_owner=item_8',g:'G3：快照永久不可变',m:'已实现'},
+    {f:'N',t:'T',k:'async',l:'_announce() 推送 tool_call{call_n8, input_item_id:item_8}',g:'G6-Native：核验 req_owner == turn_owner 且未 retired',m:'拟升级'},
+    {f:'T',t:'G',k:'async',l:'GET /bridge/<key>/events 返回提案',g:'台账映射 call_n8 ↔ call_A（网关不执行）',m:'已实现'},
+    {f:'G',t:'C',k:'async',l:'function_call_arguments.done{call_A} / delegation.created',g:'交由唯一执行者：客户端应用角色',m:'已实现'},
+    {f:'C',t:'M',k:'sync',l:'执行业务 (operation_key=op_A) → 结果 + receipt_A',g:'单执行者；Mario 幂等一次执行',m:'已实现'},
+    {f:'C',t:'G',k:'sync',l:'function_call_output{call_A} + response.create(一次)',g:'S2 走 session.commentary.append{delegation_id}',m:'已实现'},
+    {f:'G',t:'T',k:'sync',l:'POST /bridge/<key>/result{call_n8, output, speak:true}',g:'_bridge_result() 核验 call、gen 与 turn_owner',m:'拟升级'},
+    {f:'F',t:'N',k:'sync',l:'续写继承 req_owner=item_8 → project() G4 放行',g:'先于 alias 分配；每次 yield 复查',m:'已实现'},
+    {f:'F',t:'G',k:'async',l:'response.created(alias) + 音频 → 归属核验',g:'K2：归属核验通过才放行（缺口见 §7）',m:'实现缺口'},
+    {f:'G',t:'C',k:'async',l:'output_audio.delta … response.done (delivery_id=d8)',g:'Worklet 100ms 预留 → 首播 → 尾音排空',m:'已实现'}
+  ];
+
+  // §6 Path B: Gateway-executed tool (S1A / BackOffice internal execution)
+  var SEQ1B=[
+    {f:'C',t:'G',k:'async',l:'PCM 上行 (薄客户端，仅采播)',g:'客户端不持有工具执行权',m:'已实现'},
+    {f:'G',t:'N',k:'sync',l:'SY2 session.update{input_item_id:item_8} ⇄ SessionUpdated',g:'有序栓锁后发送 PCM',m:'已实现'},
+    {f:'N',t:'N',k:'self',l:'Tag E02 pending_reply → turn_owner=item_8；冻结 req_owner',g:'K1：话轮已提交',m:'拟升级'},
+    {f:'N',t:'T',k:'async',l:'_announce() 推送 tool_call{call_n8, input_item_id:item_8}',g:'G6-Native 核验 turn_owner',m:'拟升级'},
+    {f:'T',t:'G',k:'async',l:'GET /bridge/<key>/events 返回提案',g:'网关（或 BackOffice）为唯一执行者，不发客户端执行',m:'已实现'},
+    {f:'G',t:'M',k:'sync',l:'G6-网关核验后调用 Mario (operation_key=op_A)',g:'校验 turn_owner、权限、参数、expected_rev',m:'已实现'},
+    {f:'M',t:'G',k:'sync',l:'返回校验结果 + receipt_A',g:'权威回执；超时 ≠ 回滚',m:'已实现'},
+    {f:'G',t:'T',k:'sync',l:'POST /bridge/<key>/result{call_n8, output, speak:true}',g:'网关直写 Bridge；客户端无需发 function_call_output',m:'已实现'},
+    {f:'F',t:'N',k:'sync',l:'续写继承 req_owner=item_8 → project() G4 放行',g:'源头核验通过',m:'已实现'},
+    {f:'F',t:'G',k:'async',l:'response.created(alias) + 音频 → 归属核验',g:'K2：核验通过才放行',m:'实现缺口'},
+    {f:'G',t:'C',k:'async',l:'output_audio.delta … response.done (delivery_id=d8)',g:'薄客户端直接播放结果音频',m:'已实现'}
+  ];
+
+  // §10 Scenario A: cancel(resp_7) arrives after item_8 starts capturing + late Turn 7 alias
+  var SEQ2A=[
+    {f:'G',t:'C',k:'async',l:'Turn 7 output_audio.delta (resp_7, d7)',g:'网关已记录 resp_7 → _owner=item_7',m:'已实现'},
+    {f:'C',t:'G',k:'async',l:'用户开口说 Turn 8 → PCM 上行',g:'SY1 持续上行',m:'已实现'},
+    {f:'G',t:'C',k:'async',l:'speech_started{item_id:item_8}',g:'网关分配 vad_owner=item_8',m:'已实现'},
+    {f:'C',t:'C',k:'cancel',l:'路径 1：s1.js control("stop", false) 本地停播',g:'≤5ms fade，不发 cancel，等待裁决',m:'已实现'},
+    {f:'G',t:'N',k:'sync',l:'SY2 session.update{input_item_id:item_8} ⇄ SessionUpdated',g:'item_8 已正式绑定并发送首帧 PCM',m:'已实现'},
+    {f:'C',t:'G',k:'cancel',l:'路径 2（迟到）：response.cancel{response_id:"resp_7"}',g:'显式 Stop 到达时 item_8 已在收音',m:'已实现'},
+    {f:'G',t:'G',k:'gate',l:'K4 查 resp_7→item_7；撤销 Turn 7 播放与工具交付',g:'在 _direct_audio_lock 内发现 user_item==item_8 ≠ item_7',m:'拟升级'},
+    {f:'G',t:'N',k:'drop',l:'（跳过）_vad_end() 与 input.cancel / session.update(None)',g:'保护 item_8 首帧与后续帧，不误清 Native 输入',m:'拟升级'},
+    {f:'F',t:'N',k:'sync',l:'GPU 迟到吐出 Turn 7 输出 (req_owner=item_7)',g:'0.30.0 下 compute_stopped="unknown"',m:'已实现'},
+    {f:'N',t:'F',k:'drop',l:'G4 _input_projection_allowed = False → 源头静音',g:'item_7 已在 input_retired(256) 或 ≠ turn_owner，不产 alias',m:'已实现'},
+    {f:'F',t:'G',k:'drop',l:'若仍有 Turn 7 alias 在 Turn 8 重开后首见 → K2 扣押',g:'新话轮/response.create/超时不构成归属证明，零 Turn 7 音频发给客户端',m:'拟升级 / 缺口'},
+    {f:'G',t:'N',k:'async',l:'Turn 8 后续 PCM 继续以 item_8 正常推进 → 正常响应',g:'item_8 完整无损',m:'拟升级'}
+  ];
+
+  // §10 Scenario B: User says "嗯" before Turn 7 tool publication + receipt replay
+  var SEQ2B=[
+    {f:'N',t:'N',k:'self',l:'Turn 7 已提交：turn_owner=item_7，req_owner=item_7 冻结',g:'Thinker 正在生成 Turn 7 工具调用',m:'拟升级'},
+    {f:'C',t:'G',k:'async',l:'用户说“嗯” → 网关 VAD onset 分配 vad_owner=item_8',g:'speech_started{item_id:item_8}',m:'已实现'},
+    {f:'C',t:'C',k:'cancel',l:'路径 1：s1.js control("stop", false) 本地停播',g:'不等 ACK，不发 response.cancel',m:'已实现'},
+    {f:'G',t:'N',k:'sync',l:'SY2 栓锁 vad_owner=item_8（仅更新音频缓冲归属）',g:'K1：turn_owner 仍保持 item_7',m:'拟升级'},
+    {f:'N',t:'N',k:'gate',l:'Tag E02 裁决“嗯”为 resume_pending / 忽略',g:'turn_owner 不推进，保留 Turn 7 待决查询',m:'拟升级'},
+    {f:'N',t:'T',k:'async',l:'_announce() 核验 req_owner(item_7) == turn_owner(item_7) → 发布',g:'“嗯”未误杀 Turn 7 工具',m:'拟升级'},
+    {f:'G',t:'M',k:'sync',l:'唯一执行者调用 Mario (op_7) → 返回结果 + receipt_7',g:'Mario 仅执行一次',m:'已实现'},
+    {f:'G',t:'T',k:'sync',l:'回写结果 → 续写继承 req_owner=item_7 → G4 放行',g:'完整结果进入播放；若重播被打断语句，复用 receipt_7',m:'拟升级'},
+    {f:'G',t:'C',k:'async',l:'以全新 delivery_id=d7_replay 播放完整结果',g:'客户端 G7 接受新 delivery_id，Mario 执行次数 = 1',m:'拟升级'}
+  ];
+
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  function draw(hostId, tableId, steps){
+    var laneW=162,left=46,top=76,rowH=34;
+    var W=left+LANES.length*laneW+12,H=top+steps.length*rowH+18;
+    var idx={};LANES.forEach(function(l,i){idx[l.id]=i;});
+    function x(id){return left+idx[id]*laneW+laneW/2;}
+    var s='<svg class="seq-svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'">';
+    s+='<defs>'+['#1f5fbf','#c62828','#9aa7ae','#057a5a','#a15c07'].map(function(c,i){
+      return '<marker id="'+hostId+'m'+i+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="'+c+'"/></marker>';}).join('')+'</defs>';
+    LANES.forEach(function(l,i){var cx=left+i*laneW+laneW/2;
+      s+='<rect class="lane-head" x="'+(cx-72)+'" y="10" width="144" height="46" rx="8" fill="'+l.fill+'" stroke="'+l.stroke+'"/>'+
+         '<text class="lane-t" x="'+cx+'" y="29">'+esc(l.label)+'</text><text class="lane-s" x="'+cx+'" y="46">'+esc(l.sub)+'</text>'+
+         '<line class="lane-line" x1="'+cx+'" y1="56" x2="'+cx+'" y2="'+(H-6)+'"/>';});
+    var mk={sync:0,async:0,cancel:1,drop:2,self:3,gate:4};
+    steps.forEach(function(st,k){
+      var y=top+k*rowH+8,a=x(st.f),b=x(st.t),m='url(#'+hostId+'m'+mk[st.k]+')';
+      s+='<g class="msg '+st.k+'" data-step="'+(k+1)+'"><circle class="num" cx="20" cy="'+(y-4)+'" r="10"/><text class="num-t" x="20" y="'+y+'">'+(k+1)+'</text>';
+      if(a===b){
+        s+='<path d="M'+a+' '+(y-12)+' h26 v14 h-22" marker-end="'+m+'"/><text class="lbl" x="'+(a+32)+'" y="'+(y-1)+'">'+esc(st.l)+'</text>';
+      }else{
+        var dir=b>a?1:-1;
+        s+='<line x1="'+a+'" y1="'+y+'" x2="'+(b-dir*2)+'" y2="'+y+'" marker-end="'+m+'"/>';
+        var lx=(a+b)/2;
+        s+='<text class="lbl" x="'+lx+'" y="'+(y-6)+'" text-anchor="middle">'+esc(st.l)+'</text>';
+        if(st.k==='drop'){var ex=b-dir*14;s+='<path class="x" d="M'+(ex-6)+' '+(y-6)+' l12 12 M'+(ex+6)+' '+(y-6)+' l-12 12"/>';}
+      }
+      s+='</g>';
+    });
+    s+='</svg>';
+    document.getElementById(hostId).innerHTML=s;
+    var name={};LANES.forEach(function(l){name[l.id]=l.label;});
+    var tb=document.querySelector('#'+tableId+' tbody'),rows='';
+    steps.forEach(function(st,k){
+      var dirTxt=st.f===st.t?name[st.f]+'（内部）':name[st.f]+' → '+name[st.t];
+      var cls=st.m.indexOf('缺口')>=0?'gap':(st.m.indexOf('拟升级')>=0?'prop':'impl');
+      rows+='<tr data-step="'+(k+1)+'"><th>'+(k+1)+'</th><td>'+esc(dirTxt)+'</td><td><code>'+esc(st.l)+'</code></td><td>'+esc(st.g)+'</td><td><span class="tag '+cls+'">'+esc(st.m)+'</span></td></tr>';});
+    tb.innerHTML=rows;
+    var svg=document.getElementById(hostId);
+    function hl(n){
+      svg.querySelectorAll('.msg').forEach(function(g){g.classList.toggle('hl',g.getAttribute('data-step')===n);});
+      tb.querySelectorAll('tr').forEach(function(r){r.classList.toggle('hl',r.getAttribute('data-step')===n);});
+    }
+    tb.addEventListener('click',function(e){var r=e.target.closest('tr');if(r)hl(r.getAttribute('data-step'));});
+    svg.addEventListener('click',function(e){var g=e.target.closest('.msg');if(g){var n=g.getAttribute('data-step');hl(n);
+      var r=tb.querySelector('tr[data-step="'+n+'"]');if(r)r.scrollIntoView({block:'nearest',behavior:'smooth'});}});
+  }
+  draw('seq1a','seq1a-table',SEQ1A);
+  draw('seq1b','seq1b-table',SEQ1B);
+  draw('seq2a','seq2a-table',SEQ2A);
+  draw('seq2b','seq2b-table',SEQ2B);
+
+  document.querySelectorAll('.tabs').forEach(function(t){
+    t.addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;
+      t.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===b);});
+      t.querySelectorAll('.tab').forEach(function(x){var p=document.getElementById(x.getAttribute('data-target'));if(p)p.classList.toggle('on',x===b);});
+    });
+  });
+})();
+</script>
+</body>
+</html>

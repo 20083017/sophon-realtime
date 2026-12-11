@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""Preview, upload and verify source over bounded OpenSSH calls. Standard library only."""
+"""Preview, upload and verify source over bounded OpenSSH calls. Standard library only.
+
+Optional session JSON remote_staging_root requires remote_artifact_root: canonical
+absolute POSIX paths, staging beneath/equal artifact, neither overlapping Mario.
+Both directories must already exist, be unlinked, user-owned and not group/world
+writable on POSIX. Artifact may be beneath source, never its ancestor/equal; that
+subtree is excluded from source. Lock/incoming/recovery stay in staging. Atomic
+replacement requires the same filesystem; failures retain recovery, never copy
+across devices. Without remote_staging_root the legacy source-root workspace is
+unchanged. All writers to a target must share one workspace and be quiesced.
+"""
 from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import inspect
 import json
@@ -133,7 +144,7 @@ def open_directory(path):
         raise
 
 
-def open_parent(root_fd, rel, create=False):
+def open_parent(root_fd, rel, create=False, device=None):
     fd = os.dup(root_fd)
     try:
         for part in normalize_relative(rel).split("/")[:-1]:
@@ -143,6 +154,9 @@ def open_parent(root_fd, rel, create=False):
                 except FileExistsError:
                     pass
             new_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            if device is not None and os.fstat(new_fd).st_dev != device:
+                os.close(new_fd)
+                raise SyncError("cross-device staging is not supported")
             os.close(fd)
             fd = new_fd
         return fd
@@ -191,10 +205,97 @@ def posix_inspect(root, entries):
         os.close(root_fd)
 
 
-def posix_put(root, entry, expected, data):
+def canonical_posix(value, key):
+    if (not isinstance(value, str) or not value.startswith("/") or value.startswith("//")
+            or value == "/" or "\\" in value):
+        raise SyncError(f"invalid absolute POSIX {key}")
+    if (str(PurePosixPath(value)) != value or ".." in value.split("/")
+            or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+        raise SyncError(f"noncanonical {key}")
+    return PurePosixPath(value)
+
+
+def validate_staging_paths(workspace, artifact, root, reference):
+    if not workspace.is_relative_to(artifact) or root.is_relative_to(artifact):
+        raise SyncError("staging must be beneath artifact root, which must not contain source root")
+    if artifact.is_relative_to(reference) or reference.is_relative_to(artifact):
+        raise SyncError("artifact workspace overlaps Mario reference")
+
+
+def configured_staging(config):
+    # Opt-in only. An unrelated artifact binding alone preserves legacy behavior.
+    if "remote_staging_root" not in config:
+        return None
+    workspace = canonical_posix(config["remote_staging_root"], "remote_staging_root")
+    artifact = canonical_posix(config.get("remote_artifact_root"), "remote_artifact_root")
+    root = canonical_posix(config["remote_source_root"], "remote_source_root")
+    reference = canonical_posix(config["mario_reference_root"], "mario_reference_root")
+    validate_staging_paths(workspace, artifact, root, reference)
+    return workspace, artifact, root
+
+
+def artifact_excluded(rel, artifact, root):
+    if artifact.is_relative_to(root):
+        prefix = artifact.relative_to(root).as_posix().casefold()
+        return rel.casefold() == prefix or rel.casefold().startswith(prefix + "/")
+    return False
+
+
+def worker_staging(payload, root, reference):
+    if "remote_staging_root" not in payload:
+        return None, None
+    values = [payload.get(k) for k in ("remote_staging_root", "remote_artifact_root")]
+    if os.name == "posix":
+        for value, key in zip(values, ("remote_staging_root", "remote_artifact_root")):
+            canonical_posix(value, key)
+    if any(not isinstance(v, str) for v in values):
+        raise SyncError("staging requires an explicit artifact root")
+    workspace, artifact = map(Path, values)
+    if not workspace.is_absolute() or not artifact.is_absolute():
+        raise SyncError("staging paths must be absolute")
+    validate_staging_paths(workspace, artifact, root, reference)
+    for path in (artifact, workspace):
+        reject_links(path)
+        if not path.is_dir():
+            raise SyncError("artifact root and staging workspace must already be directories")
+    validate_staging_paths(workspace.resolve(), artifact.resolve(), root.resolve(), reference.resolve())
+    return workspace, artifact
+
+
+def directory_unchanged(path, fd):
+    check_fd = open_directory(path)
+    try:
+        old, new = os.fstat(fd), os.fstat(check_fd)
+        if (old.st_dev, old.st_ino) != (new.st_dev, new.st_ino):
+            raise SyncError("pinned directory changed")
+    finally:
+        os.close(check_fd)
+
+
+def posix_put(root, entry, expected, data, workspace=None, artifact=None):
+    with contextlib.ExitStack() as stack:
+        workspace_fd = artifact_fd = None
+        if workspace is not None:
+            for path in (artifact, workspace):
+                fd = open_directory(path)
+                stack.callback(os.close, fd)
+                info = os.fstat(fd)
+                if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                    raise SyncError("artifact workspace must be owned by this user and not group/world writable")
+                if path == artifact:
+                    artifact_fd = fd
+                workspace_fd = fd
+            directory_unchanged(artifact, artifact_fd)
+            directory_unchanged(workspace, workspace_fd)
+        return posix_put_pinned(root, entry, expected, data, workspace, workspace_fd, artifact, artifact_fd)
+
+
+def posix_put_pinned(root, entry, expected, data, workspace, workspace_fd, artifact, artifact_fd):
     """Linux writes use pinned no-follow directories; external writers must be quiesced."""
     root_parent_fd = open_directory(root.parent)
     try:
+        if workspace_fd is not None and not root.exists() and os.fstat(root_parent_fd).st_dev != os.fstat(workspace_fd).st_dev:
+            raise SyncError("cross-device staging is not supported")
         try:
             os.mkdir(root.name, dir_fd=root_parent_fd)
         except FileExistsError:
@@ -202,23 +303,32 @@ def posix_put(root, entry, expected, data):
         root_fd = os.open(root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_parent_fd)
     finally:
         os.close(root_parent_fd)
-    stage_fd = parent_fd = None
+    stage_fd = parent_fd = lock_fd = None
     stage = None
     locked = False
     leaf = entry["path"].split("/")[-1]
     wanted = entry_identity(entry)
+    if workspace_fd is None:
+        workspace, workspace_fd = root, root_fd
     try:
+        if os.fstat(root_fd).st_dev != os.fstat(workspace_fd).st_dev:
+            raise SyncError("cross-device staging is not supported")
         try:
-            os.mkdir(".sophon-sync-lock", dir_fd=root_fd)
+            os.mkdir(".sophon-sync-lock", mode=0o700 if artifact_fd is not None else 0o777,
+                     dir_fd=workspace_fd)
             locked = True
+            if artifact_fd is not None:
+                lock_fd = os.open(".sophon-sync-lock", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                  dir_fd=workspace_fd)
         except FileExistsError as exc:
             raise SyncError("sync already active or interrupted; inspect existing lock") from exc
-        parent_fd = open_parent(root_fd, entry["path"], create=True)
+        parent_fd = open_parent(root_fd, entry["path"], create=True,
+                                device=os.fstat(workspace_fd).st_dev if artifact_fd is not None else None)
         if identity_at(parent_fd, leaf) != expected:
             raise SyncError("remote changed before replacement")
         stage = ".sophon-sync-" + os.urandom(12).hex()
-        os.mkdir(stage, mode=0o700, dir_fd=root_fd)
-        stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
+        os.mkdir(stage, mode=0o700, dir_fd=workspace_fd)
+        stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=workspace_fd)
         fd = os.open("incoming", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=stage_fd)
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
@@ -259,6 +369,18 @@ def posix_put(root, entry, expected, data):
                 os.close(check_parent_fd)
         finally:
             os.close(check_root_fd)
+        if artifact_fd is not None:
+            directory_unchanged(artifact, artifact_fd)
+            directory_unchanged(workspace, workspace_fd)
+            for name, fd in ((stage, stage_fd), (".sophon-sync-lock", lock_fd)):
+                current = os.stat(name, dir_fd=workspace_fd, follow_symlinks=False)
+                pinned = os.fstat(fd)
+                if (current.st_dev, current.st_ino) != (pinned.st_dev, pinned.st_ino):
+                    raise SyncError("recovery staging or sync lock changed")
+            if identity_at(stage_fd, "incoming") != wanted:
+                raise SyncError("incoming staging changed")
+            if expected is not None and identity_at(stage_fd, "previous") != expected:
+                raise SyncError("recovery staging changed")
         if identity_at(parent_fd, leaf) != expected:
             raise SyncError("remote changed during transfer")
         os.replace("incoming", leaf, src_dir_fd=stage_fd, dst_dir_fd=parent_fd)
@@ -269,11 +391,13 @@ def posix_put(root, entry, expected, data):
             os.unlink("previous", dir_fd=stage_fd)
         os.close(stage_fd)
         stage_fd = None
-        os.rmdir(stage, dir_fd=root_fd)
+        os.rmdir(stage, dir_fd=workspace_fd)
         stage = None
         return {"file": actual}
     except Exception as exc:
-        recovery = f"; recovery staging retained at {root / stage}" if stage else ""
+        recovery = f"; recovery staging retained at {workspace / stage}" if stage else ""
+        if stage and artifact_fd is not None:
+            recovery += " (pinned workspace; revalidate directory identity before recovery)"
         raise SyncError(f"transfer failed: {exc}{recovery}") from exc
     finally:
         if parent_fd is not None:
@@ -282,8 +406,15 @@ def posix_put(root, entry, expected, data):
             os.close(stage_fd)
         try:
             if locked:
-                os.rmdir(".sophon-sync-lock", dir_fd=root_fd)
+                if lock_fd is not None:
+                    current = os.stat(".sophon-sync-lock", dir_fd=workspace_fd, follow_symlinks=False)
+                    pinned = os.fstat(lock_fd)
+                    if (current.st_dev, current.st_ino) != (pinned.st_dev, pinned.st_ino):
+                        raise SyncError("sync lock changed; inspect retained workspace before retry")
+                os.rmdir(".sophon-sync-lock", dir_fd=workspace_fd)
         finally:
+            if lock_fd is not None:
+                os.close(lock_fd)
             os.close(root_fd)
 
 
@@ -306,6 +437,17 @@ def worker(action, payload):
         os.close(reference_fd)
     if not root.parent.is_dir() or (root.exists() and not root.is_dir()):
         raise SyncError("destination parent must already exist")
+    workspace, artifact = worker_staging(payload, root, reference)
+    if workspace is not None and os.name == "posix":
+        # Validate ownership/pinned paths during read-only preview as well.
+        for directory in (artifact, workspace):
+            fd = open_directory(directory)
+            try:
+                info = os.fstat(fd)
+                if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                    raise SyncError("artifact workspace must be owned by this user and not group/world writable")
+            finally:
+                os.close(fd)
     if action == "inspect":
         entries = payload["entries"]
         if not isinstance(entries, list) or len(entries) > MAX_FILES:
@@ -314,6 +456,8 @@ def worker(action, payload):
         for entry in entries:
             entry_identity(entry)
             rel = entry["path"]
+            if artifact is not None and artifact_excluded(rel, artifact, root):
+                raise SyncError("artifact content cannot be selected as source")
             if rel.casefold() in {k.casefold() for k in result}:
                 raise SyncError("duplicate destination path")
             result[rel] = None
@@ -329,6 +473,8 @@ def worker(action, payload):
         raise SyncError("unsupported remote operation")
     entry = payload["entry"]
     wanted = entry_identity(entry)
+    if artifact is not None and artifact_excluded(entry["path"], artifact, root):
+        raise SyncError("artifact content cannot be selected as source")
     expected = payload["expected"]
     if expected is not None:
         validate_identity(expected)
@@ -342,14 +488,22 @@ def worker(action, payload):
     if len(data) != wanted["size"] or hashlib.sha256(data).hexdigest() != wanted["sha256"]:
         raise SyncError("transfer hash mismatch before mutation")
     if os.name == "posix":
-        return posix_put(root, entry, expected, data)
+        return posix_put(root, entry, expected, data, workspace, artifact)
     path = safe_path(root, entry["path"])
+    if workspace is not None and workspace.stat().st_dev != (root if root.exists() else root.parent).stat().st_dev:
+        raise SyncError("cross-device staging is not supported")
     if file_identity(path) != expected:
         raise SyncError("remote file changed since preview")
     root.mkdir(exist_ok=True)
-    lock = root / ".sophon-sync-lock"
+    workspace = workspace or root
+    pinned_directories = {}
+    if artifact is not None:
+        for directory in (artifact, workspace, root):
+            info = directory.stat()
+            pinned_directories[directory] = (info.st_dev, info.st_ino)
+    lock = workspace / ".sophon-sync-lock"
     try:
-        lock.mkdir()
+        lock.mkdir(mode=0o700 if artifact is not None else 0o777)
     except FileExistsError as exc:
         raise SyncError("sync already active or interrupted; inspect the existing lock before recovery") from exc
     stage = None
@@ -357,7 +511,10 @@ def worker(action, payload):
         path = safe_path(root, entry["path"])
         if file_identity(path) != expected:
             raise SyncError("remote file changed before replacement")
-        stage = Path(tempfile.mkdtemp(prefix=".sophon-sync-", dir=root))
+        stage = Path(tempfile.mkdtemp(prefix=".sophon-sync-", dir=workspace))
+        if artifact is not None:
+            info = stage.stat()
+            pinned_directories[stage] = (info.st_dev, info.st_ino)
         incoming = stage / "incoming"
         with incoming.open("xb") as out:
             out.write(data)
@@ -373,6 +530,18 @@ def worker(action, payload):
         path = safe_path(root, entry["path"])
         if file_identity(path) != expected:
             raise SyncError("remote changed while preserving recovery copy")
+        if artifact is not None:
+            for directory, identity in pinned_directories.items():
+                reject_links(directory)
+                info = directory.stat()
+                if (info.st_dev, info.st_ino) != identity:
+                    raise SyncError("staging or destination directory changed")
+            if path.parent.stat().st_dev != workspace.stat().st_dev:
+                raise SyncError("cross-device staging is not supported")
+            if file_identity(incoming) != wanted:
+                raise SyncError("incoming staging changed")
+            if expected is not None and file_identity(stage / "previous") != expected:
+                raise SyncError("recovery staging changed")
         os.replace(incoming, path)
         actual = file_identity(path)
         if actual != wanted:
@@ -464,6 +633,11 @@ def inspect_remote(entries, transport):
 
 
 def create_preview(root, config, selected, transport, replacements=()):
+    staging = configured_staging(config)
+    if staging is not None:
+        _, artifact, target = staging
+        selected = {rel: mode for rel, mode in selected.items()
+                    if not artifact_excluded(normalize_relative(rel), artifact, target)}
     entries = build_entries(root, selected)
     remote = inspect_remote(entries, transport)
     replace = sorted({normalize_relative(p) for p in replacements})
@@ -476,6 +650,7 @@ def create_preview(root, config, selected, transport, replacements=()):
 
 
 def validate_manifest(config, manifest):
+    staging = configured_staging(config)
     if not isinstance(manifest, dict) or manifest.get("version") != 1:
         raise SyncError("unsupported manifest")
     if manifest.get("config_sha256") != config_digest(config):
@@ -486,6 +661,8 @@ def validate_manifest(config, manifest):
     seen = set()
     for entry in entries:
         entry_identity(entry)
+        if staging is not None and artifact_excluded(entry["path"], staging[1], staging[2]):
+            raise SyncError("artifact content cannot be selected as source")
         key = entry["path"].casefold()
         if key in seen:
             raise SyncError("duplicate manifest path")
@@ -581,6 +758,7 @@ def load_config(path, root):
     target, reference = (PurePosixPath(config[k]) for k in ("remote_source_root", "mario_reference_root"))
     if target.name != "sophon-realtime" or target.is_relative_to(reference) or reference.is_relative_to(target):
         raise SyncError("source target must be a dedicated sophon-realtime directory separate from Mario")
+    configured_staging(config)
     return config
 
 
@@ -590,8 +768,10 @@ def remote_program():
                           ("MAX_FILE_BYTES", "MAX_FILES", "EXCLUDED_ROOTS", "EXCLUDED_DIRS", "EXCLUDED_SUFFIXES"))
     functions = (SyncError, normalize_relative, is_excluded, reject_links, safe_path,
                  file_identity, validate_identity, entry_identity, open_directory,
-                 open_parent, identity_at, posix_inspect, posix_put, worker)
-    source = ("from pathlib import Path, PurePosixPath\nimport os, re, stat, json, sys, base64, hashlib, shutil, tempfile\n"
+                 open_parent, identity_at, posix_inspect, canonical_posix,
+                 validate_staging_paths, artifact_excluded, worker_staging,
+                 directory_unchanged, posix_put, posix_put_pinned, worker)
+    source = ("from pathlib import Path, PurePosixPath\nimport os, re, stat, json, sys, base64, hashlib, shutil, tempfile, contextlib\n"
               + constants + "\n" + "\n".join(inspect.getsource(f) for f in functions)
               + "\ntry:\n p=json.load(sys.stdin); print(json.dumps(worker(p.pop('action'),p)))\n"
               + "except Exception as e:\n print(json.dumps({'error':str(e)})); sys.exit(1)\n")
@@ -617,9 +797,11 @@ class SSHTransport:
             raise SyncError("SSH alias identity differs from configured host/user/port")
 
     def call(self, action, payload):
-        command = "python3 -c " + shlex.quote(remote_program())
+        command = ("python3 -B -c " if "remote_staging_root" in self.config else "python3 -c ") + shlex.quote(remote_program())
         request = dict(payload, action=action, root=self.config["remote_source_root"],
                        reference_root=self.config["mario_reference_root"])
+        if "remote_staging_root" in self.config:
+            request.update({key: self.config[key] for key in ("remote_staging_root", "remote_artifact_root")})
         try:
             result = subprocess.run(["ssh", *self.options, self.config["ssh_alias"], command],
                                     input=json.dumps(request), capture_output=True, text=True,

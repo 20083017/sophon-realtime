@@ -460,10 +460,10 @@ class RealtimeSession:
             if r.get(key) is not None: r[key].cancel()
 
     async def _cancel_input(self):
-        """Close A, discard its unsent tail, then ACK Native owner-clear.
+        """Close A, discard its tail, cancel Native lifecycle, then ACK clear.
 
         The local fence is synchronous and precedes the input lock/transport.
-        Audio, idle ticks and the clear share the same ingress/write locks.
+        Audio, idle ticks, input.cancel and clear share ingress/write locks.
         No timeout expansion, synthetic silence, native stop or drain claim.
         """
         self._input_cancel_fence = True
@@ -485,7 +485,7 @@ class RealtimeSession:
                 if hasattr(self, "sv_buf"): self.sv_buf.clear()
                 if hasattr(self, "svad"): self.svad = None  # discard the detector's partial old frame too
                 if self.engine is None: raise RuntimeError("native input connection is unavailable")
-                await self.engine.send_audio(np.empty(0, np.float32), input_item_id=None)
+                await self.engine.cancel_input()
                 self._direct_sent_owner = None
         except BaseException:
             self._direct_audio_failed = True

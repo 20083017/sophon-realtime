@@ -70,6 +70,7 @@ class VllmOmniAdapter:
         self._input_owner = self._KEEP_INPUT_OWNER
         self._input_ack = None                # single metadata-only transaction under _write_lock
         self._input_ack_timeout_s = 15
+        self._input_cancel_event_id = None    # ordered lifecycle control, NOT a response alias
         self._input_failed = False            # uncertain ownership cannot fall back to legacy/idle PCM
         self._input_generation = 0            # LOCAL receive fence, never a native request owner
         self._input_output_fenced = False
@@ -131,30 +132,67 @@ class VllmOmniAdapter:
             try:
                 if input_item_id is not self._KEEP_INPUT_OWNER and (input_item_id != self._input_owner
                         or input_item_id is None and not f32.size):
-                    self._input_generation += 1
-                    self._input_output_fenced = True
-                    eid = "evt_" + uuid.uuid4().hex
-                    future = asyncio.get_running_loop().create_future()
-                    self._input_ack = {"event_id": eid, "owner": input_item_id, "future": future}
-                    try:
-                        await asyncio.wait_for(self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
-                                                       "session": {"metadata": {"input_item_id": input_item_id}}})),
-                                               self._input_ack_timeout_s)
-                        confirmed = await asyncio.wait_for(future, self._input_ack_timeout_s)
-                        if not confirmed or self._input_failed or self._closed:
-                            raise RuntimeError("native input ownership was not confirmed")
-                        self._input_owner = input_item_id
-                    except asyncio.TimeoutError:
-                        raise RuntimeError("native input ownership confirmation timed out") from None
-                    finally:
-                        if not future.done(): future.cancel()
-                        self._input_ack = None
+                    await self._latch_input_owner_locked(input_item_id)
                 if f32.size:                  # empty input is a metadata-only transaction, NOT a synthetic append
                     await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(f32.astype("<f4").tobytes()).decode(),
                                                    "format": "pcm_f32le", "sample_rate_hz": 16000}))
             except BaseException:
                 self._input_failed = True
                 raise
+
+    async def _latch_input_owner_locked(self, input_item_id, *, cancel=False):
+        # Caller holds _write_lock. input.cancel has no standalone success ACK:
+        # the subsequent exact metadata receipt is its ordered-dispatch barrier.
+        # Never substitute input_audio_buffer.clear or idle-unsafe response.cancel.
+        if not cancel: self._input_generation += 1
+        self._input_output_fenced = True
+        eid = "evt_" + uuid.uuid4().hex
+        future = asyncio.get_running_loop().create_future()
+        self._input_ack = {"event_id": eid, "owner": input_item_id, "future": future,
+                           "generation": self._input_generation, "cancel": cancel}
+        try:
+            if cancel:
+                self._input_cancel_event_id = "evt_" + uuid.uuid4().hex
+                await self.ws.send(json.dumps({"type": "input.cancel", "event_id": self._input_cancel_event_id}))
+            await asyncio.wait_for(self.ws.send(json.dumps({"type": "session.update", "event_id": eid,
+                                   "session": {"metadata": {"input_item_id": input_item_id}}})),
+                                   self._input_ack_timeout_s)
+            confirmed = await asyncio.wait_for(future, self._input_ack_timeout_s)
+            if not confirmed or self._input_failed or self._closed:
+                raise RuntimeError("native input ownership was not confirmed")
+            self._input_owner = input_item_id
+        except asyncio.TimeoutError:
+            raise RuntimeError("native input ownership confirmation timed out") from None
+        finally:
+            if not future.done(): future.cancel()
+            self._input_ack = None
+
+    async def cancel_input(self) -> None:
+        """Fence locally, cancel Native lifecycle, then ACK explicit owner-clear.
+
+        One caller owns the bounded lock/write/receipt await and its cleanup.
+        The installed input.cancel accepts idle/repeated cancellation without an
+        alias join. Its ordered clear receipt is NOT GPU stop/drain/history proof.
+        No PCM or new owner can interleave with this transaction.
+        """
+        self._input_generation += 1
+        self._input_output_fenced = True
+        try:
+            await asyncio.wait_for(self._cancel_input_ordered(), self._input_ack_timeout_s)
+        except asyncio.TimeoutError:
+            self._input_failed = True
+            raise RuntimeError("native input cancellation confirmation timed out") from None
+        except BaseException:
+            self._input_failed = True
+            raise
+
+    async def _cancel_input_ordered(self):
+        async with self._write_lock:
+            if self._input_failed:
+                raise RuntimeError("native input ownership is unconfirmed")
+            if self.ws is None or self._closed:
+                raise RuntimeError("native input connection is closed")
+            await self._latch_input_owner_locked(None, cancel=True)
 
     @property
     def input_generation(self) -> int:
@@ -559,7 +597,8 @@ class VllmOmniAdapter:
                             future = pending["future"]
                             matches = metadata["input_item_id"] == pending["owner"]
                             if not matches: self._input_failed = True
-                            elif not future.done() and not self._input_failed:
+                            elif (not future.done() and not self._input_failed
+                                  and pending["generation"] == self._input_generation):
                                 # Publish admission in the ordered receiver BEFORE
                                 # waking the writer or observing the next wire event.
                                 self._input_owner = pending["owner"]
@@ -572,7 +611,15 @@ class VllmOmniAdapter:
                 elif t == "error":
                     err = e.get("error") or {}
                     pending = self._input_ack
-                    if pending is not None and (err.get("event_id") or e.get("event_id")) == pending["event_id"]:
+                    error_id = err.get("event_id") or e.get("event_id")
+                    # A lifecycle error without an event ID cannot establish
+                    # successful cancellation. Fail closed, not clear-ACK-only.
+                    if ((self._input_cancel_event_id is not None and error_id == self._input_cancel_event_id)
+                            or pending is not None and pending["cancel"] and error_id is None):
+                        self._input_failed = True
+                        if pending is not None and not pending["future"].done(): pending["future"].set_result(False)
+                        continue
+                    if pending is not None and error_id == pending["event_id"]:
                         self._input_failed = True
                         if not pending["future"].done(): pending["future"].set_result(False)
                         continue

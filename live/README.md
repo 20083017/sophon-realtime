@@ -172,8 +172,10 @@ playback clock. Silence padding is not attributed to a model response. `audio_by
 decoded PCM16 at the native adapter, observed float32 at Tag, and PCM/G.711
 audio bytes at the gateway, not base64/transport overhead. A successful send is **not** device playback; `playback="unknown"` remains so.
 Native `done`, local cancellation/projection fencing and disconnect cleanup
-are distinct. Default cancel invalidates local proposals only; truncate is
-`client_claimed` and not authoritative native history trim. Opt-in control
+are distinct. Strict direct-input cancellation also performs the ordered Native
+input cancellation/owner-clear described below; other legacy local-only paths
+retain their behavior. Truncate is `client_claimed`, not authoritative native
+history trim. Opt-in control
 receipts do not establish native stop/drain or playback. Tag history cuts use
 `position_source="estimated"`, not a heard-audio measurement. Energy and Silero
 VAD transitions and non-interruptible-say input holds are separately observable.
@@ -1771,6 +1773,29 @@ cancellation remains explicitly unsupported in this path; legacy clients retain
 their existing behavior. This is local output fencing, not proof of native stop,
 drain, physical playback, business cancellation, or consumed-only native KV.
 Focused synthetic regressions are in `tests/test_live_cancel_scope.py`.
+
+### Strict direct-input cancel and fresh-owner handover (offline-qualified)
+
+On `response.cancel`, the strict direct-input gateway fences delivery before
+transport awaits, closes any active VAD segment and discards the old input tail.
+The adapter serializes supported Native `input.cancel` before a metadata-only
+`input_item_id: null` update. Its exact metadata receipt is an ordered-dispatch
+barrier, not a separate cancellation-success receipt. Rejection, timeout or
+caller cancellation fails closed; no new PCM is sent under unconfirmed ownership.
+
+The next input needs a genuine VAD `speech_started`, a fresh input item and its
+own matching Native ownership ACK. Receive-generation snapshots and alias
+retirement prevent queued old output from acquiring that new generation. Native
+projection separately checks the request's frozen input owner before framework
+alias allocation; an alias or the latest gateway input is not source-owner proof.
+No artificial endpoint-silence wait is added to the driver.
+
+Focused regressions are `tests/test_cancel_input_lifecycle.py` and
+`tests/test_cancel_native_projection.py`. Their stateful framework substitute is
+not deployment activation, measured latency, complete four-hop correlation,
+Native GPU stop/drain, heard-history correctness or physical playback proof.
+`native_stop` remains unsupported; real Stage0 completion and capture persistence
+must still be observed separately.
 
 ### Explicit closed Mario reference diagnostic
 

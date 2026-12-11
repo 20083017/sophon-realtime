@@ -155,3 +155,92 @@ class CancelNativeProjectionTests(unittest.TestCase):
         self.assertTrue(self.buf.utt_input_seen)
         native.append_audio(self.buf)
         self.assertIsNone(self.buf.utt_input_item_id)  # unchanged mixed-input rejection
+
+
+class FrameworkHandover:
+    """Selected installed 0.30 auto-response contract, not a serving import.
+
+    model_channel.py:550-603/817-840/948/1123 and runner.py:1435-1485:
+    zero project yields leave active state unchanged; equal model_turn_id reuses
+    the active alias; input.cancel ends the response, advances epoch and closes
+    the old stream. No GPU/history/capture-footer behavior is simulated.
+    """
+    def __init__(self, plane, emit):
+        self.plane = plane; self.emit = emit
+        self.epoch = 0; self.turn_id = 0
+        self.active_request_id = None; self.stream_request_id = None
+        self.active_response_id = None; self.active_response_turn_id = None
+        self.aliases = []; self.closed_streams = []; self.accepted = []
+
+    def accept(self, rid):
+        self.turn_id += 1
+        self.active_request_id = rid; self.stream_request_id = rid
+        self.accepted.append((rid, self.epoch))
+        return self.epoch
+
+    def project(self, rid, *, expected_epoch=None, **kwargs):
+        if expected_epoch is not None and expected_epoch != self.epoch:
+            return []
+        if self.active_request_id is not None and self.active_request_id != rid:
+            return []
+        events = list(self.plane.project({'data_plane_outputs': [output(rid, **kwargs)]},
+            context={'epoch': self.epoch, 'turn_id': self.turn_id,
+                     'active_response_turn_id': self.active_response_turn_id}))
+        for event in events:
+            request = event.get('data_plane_request_id')
+            if self.active_request_id is not None and self.active_request_id != request:
+                continue
+            model_turn = event.get('model_turn_id')
+            if (self.active_response_id is not None and model_turn is not None
+                    and self.active_response_turn_id is not None
+                    and model_turn > self.active_response_turn_id):
+                self.active_response_id = None; self.active_response_turn_id = None
+            if self.active_response_id is None:
+                self.active_response_id = 'framework_alias_' + str(len(self.aliases) + 1)
+                self.active_response_turn_id = self.turn_id if model_turn is None else model_turn
+                self.aliases.append(self.active_response_id)
+                self.emit({'type': 'response.created', 'response': {'id': self.active_response_id}})
+            if event.get('text'):
+                self.emit({'type': 'response.output_text.delta', 'response_id': self.active_response_id,
+                           'delta': event['text']})
+        return events
+
+    def cancel_input(self):
+        old_request = self.active_request_id
+        old_alias = self.active_response_id
+        if old_request is None and old_alias is None and self.stream_request_id is None:
+            return  # runner._cancel_active_response: idle/repeated input.cancel is safe
+        self.active_request_id = None; self.stream_request_id = None
+        self.active_response_id = None; self.active_response_turn_id = None
+        self.epoch += 1
+        if old_request is not None:
+            self.plane.close_stream(old_request)
+            self.closed_streams.append(old_request)
+        if old_alias is not None:
+            self.emit({'type': 'audio.cancelled', 'response_id': old_alias})
+
+
+class FrameworkHandoverContractTests(unittest.TestCase):
+    setUp = CancelNativeProjectionTests.setUp
+    plan = CancelNativeProjectionTests.plan
+
+    def test_active_alias_is_not_reallocated_by_each_yield_or_metadata_clear(self):
+        self.plan()
+        sink = FrameworkHandover(self.plane, lambda event: None)
+        sink.accept('request_A'); sink.project('request_A')
+        a = sink.active_response_id
+        sink.project('request_A')
+        self.assertEqual(sink.aliases, [a])
+        self.buf.latch_input_item_id(None)
+        self.assertEqual(sink.project('request_A', stage=2, finished=True), [])
+        self.assertEqual(sink.active_response_id, a)  # zero-yield caller does not end it
+        self.plan('input_B', 'request_B'); sink.accept('request_B')
+        self.assertTrue(sink.project('request_B'))
+        self.assertEqual(sink.active_response_id, a)  # reproduces the old-alias reuse bug
+        sink.cancel_input()
+        self.assertIsNone(sink.active_response_id)
+        self.assertIsNone(sink.active_request_id)
+        self.assertIsNone(sink.stream_request_id)
+        self.assertEqual(sink.epoch, 1)
+        sink.accept('request_B'); self.assertTrue(sink.project('request_B'))
+        self.assertNotEqual(sink.active_response_id, a)

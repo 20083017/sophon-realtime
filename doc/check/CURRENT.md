@@ -1,52 +1,24 @@
 # Current Plan
 
-## SOURCE-FENCED-BARGE-GPU4-R5 — APPROVED; P0 PASS / P1 IN_PROGRESS
+## SOURCE-FENCED-BARGE-GPU4-R5 — PARTIAL; BLOCKED/category7; P5 RECONCILED
 
-Actual human approval2026-12-11 (latest pasted_content71d3): pure editable-repo
-pivot, no third-party patch/monkeypatch. First verify project suppression; then
-cancel closes active GatewayVAD, retires old input, acknowledges Nativeowner-clear,
-holds post-cancel output until genuine new speech_started/ownerACK. Nativeproject
-suppresses cancelled/superseded verified request owners before alias allocation.
-strict_v3/helper unknown-response checks, Nativeownership equality, _input_voiced,
-turn_merge, tools.py parser and six protected prompt/render/route pins unchanged.
-
-P0 CODE-CONFIRMED: installed vllm-omni0.30 model_channel.py605-631 iterates project
-without fallback; zero yields -> (None,False), never enters alias allocation948.
-Earlier allocation273 requires supports_concurrent_turn_requests; config.py99
-False and Tagcapabilities1281-1289 does not enable it. Existing mute/terminal
-zero-yield patterns reused. Source reads only, no serving imports/probes/edits.
-Existing upstream alias mapping remains unavailable; no guessed downstream join.
-
-DesignB: explicit cancel/input-boundary/ordered metadataACK fence; real new onset
-allocates next input, never artificial900.000ms driver delay. Drop old partial /
-candidate input at cancellation rather than mixing with new owner. Source outputs
-use immutable request owner and actual current/retired state, not alias ordinal
-or latest Gatewayowner. In-flight output is fenced across owner-clearACK/new-owner
-admission; no NativeGPUstop/drain/history claim. Capture64requests, independent
-24runs; same per-request limits, immutable inventory, consumer/seal/footer edges
-consistent; capture payload<=5529600bytes, validator ceiling6MiB.
-
-P1 product owner: Tagduplex, Liveadapters/realtime, new focused lifecycle tests.
-Tooling owner: Tagtool_diagnostics/existing capture tests, NEW R5private helpers/
-budget consumer/seal/tests and full8-only one-shot controller; R4helpers immutable.
-Primary: existing plan/CHECK/CURRENT, canonicalprivatehandoff, final acceptance,
-protected pins, preparation and operator releases. One writer per file.
-P1 compile modified files and targeted cases only (alias-prevention / cancelled
-or superseded source output, activeVADfastbarge, queued output before/after owner
-admission, valid new owner, unknown/conflicting ownership,64budget/consumer/seal).
-Windows-test3.12.16 product; windows-control3.14 controls where applicable. Linux
-specific checks ONLY if POSIX persistence behavior changes; NO300+suite matrix.
-P2 verified candidate/active hash manifests and private R5preparation, no installs.
-P3 fresh exact R4owned receipts/source/member verification, stop old task stack
-BEFORE active-source replacement; mandatory sync exclusions; isolated R5root/
-caches, ONE reviewed launch and actual-loaded-code/readiness Gate1.
-P4 directly ONE fresh full8/barge on GPU4, fresh inventory, NOtwo-input precheck,
-existing720000.000ms hard/60000.000ms turn bounds, zero auto retries; any failure
-STOP further live work. GPU3/residents/MPS/shared env/weights/Mario/ASR untouched.
-P5 preserve all evidence, strict postrun provenance/tool/Stage0/seal/footer/budget
-gates and per-turn client metrics; leave GPU4running. No Git lifecycle authorized.
-R5full8 allowance0/1, two-input0/notauthorized; R4historical1/1 unchanged.
-
+Plan: [canonical v3](../plan/2026-12-08-conversation-latency-instrumentation-v1.md).
+Results: [CHECK](2026-12-08-conversation-latency-instrumentation-v1-CHECK.md), R5P4/P5.
+ONE full8: client0/PASS,8inputs/1WS,T2/T5mocktools,T7cancelledPCM,T8fresh-ownerPCM.
+Strict acceptance FAIL: provenance/flowfalse, criticalcapturetrue. request-02
+required Native output mapping missing; wire635rx/0tx lacks transmitted-flow proof.
+Missing evidence is not demonstrated stale ownership. Full8 used1/allowed1,
+two-input0/0; no precheck/reconnect/retry. P5records complete, R5NOTDONE/category7.
+Further live verification needs actual new bounded authority; no budget renewal.
+Primary verified87files/5586658bytes,source62/helpers14,10WAVs/349chunks/1624320bytes.
+Capture20/64,1/24runs,rejected0; criticalcomplete,11snapshot truncations,
+Stage0observed19/20incl9/9completed, closeACK/footersealed,broadcapture_complete=false.
+Nativeinput-cancel/owner-clearACK not separately established; GPUstop/drain/history/
+fourhop/render/physicalaudio unverified. PersistentGPU4Native/Bridge/Gateway+3workers
+running asverified2026-12-11T05:21:20.848507+00:00,used53259/free19613MiB.
+Stopargv validatedNOTRUN; freshvalidation required beforefutureauthorizedsignal.
+No GPU3/resident/MPS/weights/SDKsourcepatch/Git action. Primary owns canonical
+records/handoff; current runtime=source_fenced_barge_scope.runtime.
 
 ## CONTINUATION-PROVENANCE-GPU4-R4 — PARTIAL; BLOCKED/category7; no retry
 

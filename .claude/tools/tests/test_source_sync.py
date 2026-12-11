@@ -403,5 +403,270 @@ class SyncTests(unittest.TestCase):
         self.assertEqual((self.remote/"app.py").read_bytes(), b"concurrent writer")
 
 
+class TaskWorkspaceTests(unittest.TestCase):
+    """Git-free real filesystem coverage; only external transport is mocked."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("workspace_source_sync", TOOL)
+        self.s = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = self.s
+        spec.loader.exec_module(self.s)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.local = self.base / "local"
+        self.remote = self.base / "sophon-realtime"
+        self.reference = self.base / "Mario"
+        for path in (self.local, self.remote, self.reference):
+            path.mkdir()
+        self.artifact = self.remote / "diagnostics" / "task"
+        self.workspace = self.artifact / "sync"
+        self.workspace.mkdir(parents=True, mode=0o700)
+        self.config = dict(ssh_alias="fixture-alias", expected_host="fixture.invalid",
+            expected_user="fixture", expected_port=22, connect_timeout=10, command_timeout=120,
+            remote_source_root="/fixture/sophon-realtime", mario_reference_root="/fixture/Mario",
+            remote_artifact_root="/fixture/sophon-realtime/diagnostics/task",
+            remote_staging_root="/fixture/sophon-realtime/diagnostics/task/sync")
+
+    def put(self, rel="nested/app.py", data=b"new", expected=None, **overrides):
+        source = self.local / rel
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(data)
+        entry = self.s.build_entries(self.local, {rel: 0o644})[0]
+        payload = dict(root=str(self.remote), reference_root=str(self.reference),
+            remote_artifact_root=str(self.artifact), remote_staging_root=str(self.workspace),
+            entry=entry, expected=expected, data=base64.b64encode(data).decode())
+        payload.update(overrides)
+        for key in ("remote_staging_root", "remote_artifact_root"):
+            if key in overrides and overrides[key] is None:
+                payload.pop(key)
+        return self.s.worker("put", payload)
+
+    def call(self, action, payload):
+        return self.s.worker(action, dict(payload, root=str(self.remote),
+            reference_root=str(self.reference), remote_artifact_root=str(self.artifact),
+            remote_staging_root=str(self.workspace)))
+
+    def test_task_workspace_new_and_replacement(self):
+        self.put()
+        destination = self.remote / "nested/app.py"
+        self.put(data=b"replacement", expected=self.s.file_identity(destination))
+        self.assertEqual(destination.read_bytes(), b"replacement")
+        self.assertEqual(list(self.workspace.iterdir()), [])
+        self.assertFalse(list(self.remote.glob(".sophon-sync-*")))
+
+    def test_task_workspace_invalid_before_destination_mutation(self):
+        destination = self.remote / "app.py"
+        destination.write_bytes(b"old")
+        expected = self.s.file_identity(destination)
+        outside = self.base / "outside"
+        outside.mkdir()
+        for changes in ({"remote_artifact_root": None},
+                {"remote_staging_root": str(self.artifact / "missing")},
+                {"remote_staging_root": str(outside)},
+                {"remote_artifact_root": str(self.remote)},
+                {"remote_artifact_root": str(self.reference), "remote_staging_root": str(self.reference)}):
+            with self.subTest(changes=changes), self.assertRaises(self.s.SyncError):
+                self.put("app.py", expected=expected, **changes)
+            self.assertEqual(destination.read_bytes(), b"old")
+            self.assertFalse(list(self.remote.glob(".sophon-sync-*")))
+            self.assertEqual(list(self.workspace.iterdir()), [])
+        other = self.base / "absent" / "sophon-realtime"
+        other.parent.mkdir()
+        with self.assertRaises(self.s.SyncError):
+            self.put(root=str(other), remote_staging_root=str(outside))
+        self.assertFalse(other.exists())
+
+    def test_task_workspace_link_rejected(self):
+        link = self.artifact / "linked"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.workspace), str(link))
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(self.workspace, target_is_directory=True)
+        with self.assertRaises(self.s.SyncError):
+            self.put(remote_staging_root=str(link))
+        self.assertFalse((self.remote / "nested").exists())
+        self.assertEqual(list(self.workspace.iterdir()), [])
+
+    def test_task_workspace_drift_and_lock(self):
+        destination = self.remote / "app.py"
+        destination.write_bytes(b"old")
+        expected = self.s.file_identity(destination)
+        with self.assertRaises(self.s.SyncError):
+            self.put("app.py")
+        lock = self.workspace / ".sophon-sync-lock"
+        lock.mkdir()
+        with self.assertRaises(self.s.SyncError):
+            self.put("app.py", expected=expected)
+        self.assertTrue(lock.is_dir())
+        lock.rmdir()
+        self.assertEqual(destination.read_bytes(), b"old")
+        self.assertEqual(list(self.workspace.iterdir()), [])
+
+    def test_task_workspace_configuration_and_manifest_binding(self):
+        path = self.base / "session.json"
+        path.write_text(json.dumps(self.config), encoding="utf-8")
+        self.assertEqual(self.s.load_config(path, self.local), self.config)
+        for key, value in (("remote_artifact_root", None), ("remote_staging_root", "relative"),
+                ("remote_staging_root", "//fixture/work"), ("remote_staging_root", "/fixture/../work"),
+                ("remote_staging_root", self.config["remote_staging_root"] + "/"),
+                ("remote_staging_root", "/fixture/elsewhere"), ("remote_artifact_root", "/fixture"),
+                ("remote_artifact_root", "/fixture/Mario")):
+            path.write_text(json.dumps(dict(self.config, **{key: value})), encoding="utf-8")
+            with self.subTest(key=key, value=value), self.assertRaises(self.s.SyncError):
+                self.s.load_config(path, self.local)
+        (self.local / "app.py").write_bytes(b"new")
+        manifest = self.s.create_preview(self.local, self.config, {"app.py": 0o644}, self)
+        for key in ("remote_artifact_root", "remote_staging_root"):
+            with self.subTest(key=key), self.assertRaises(self.s.SyncError):
+                self.s.validate_manifest(dict(self.config, **{key: self.config[key] + "/other"}), manifest)
+
+    def test_task_workspace_private_and_mandatory_exclusions(self):
+        (self.local / "app.py").write_bytes(b"new")
+        private = "diagnostics/task/private.json"
+        p = self.local / private
+        p.parent.mkdir(parents=True)
+        p.write_text("private fixture", encoding="utf-8")
+        selected = dict.fromkeys(["app.py", private, ".claude/x", ".worktree-policy.yaml",
+                                  "AGENTS.md", "CLAUDE.md", "doc/x", "book/x"], 0o644)
+        manifest = self.s.create_preview(self.local, self.config, selected, self)
+        self.assertEqual([e["path"] for e in manifest["entries"]], ["app.py"])
+        entry = self.s.build_entries(self.local, {private: 0o644})[0]
+        manifest["entries"] = [entry]
+        manifest["remote"] = {private: None}
+        with self.assertRaises(self.s.SyncError):
+            self.s.validate_manifest(self.config, manifest)
+        with self.assertRaises(self.s.SyncError):
+            self.put(private)
+
+    def test_task_workspace_default_unchanged(self):
+        lock = self.remote / ".sophon-sync-lock"
+        lock.mkdir()
+        with self.assertRaises(self.s.SyncError):
+            self.put("app.py", remote_artifact_root=None, remote_staging_root=None)
+        self.assertFalse((self.remote / "app.py").exists())
+        self.assertTrue(lock.is_dir())
+        lock.rmdir()
+        self.put("app.py", remote_artifact_root=None, remote_staging_root=None)
+        self.assertEqual((self.remote / "app.py").read_bytes(), b"new")
+        self.assertFalse(list(self.remote.glob(".sophon-sync-*")))
+        self.assertEqual(list(self.workspace.iterdir()), [])
+
+    def test_task_workspace_serialized_posix_context_dependency(self):
+        request = dict(action="inspect", root=str(self.remote), reference_root=str(self.reference),
+            remote_artifact_root=str(self.artifact), remote_staging_root=str(self.workspace), entries=[])
+        namespace = {"__name__": "__main__"}
+        output = io.StringIO()
+        with patch("sys.stdin", io.StringIO(json.dumps(request))), contextlib.redirect_stdout(output):
+            exec(self.s.remote_program(), namespace)
+        self.assertEqual(json.loads(output.getvalue()), {"files": {}})
+        self.assertTrue("contextlib" in namespace,
+            "serialized worker must import contextlib for POSIX workspace writes")
+
+    def test_task_workspace_serialized_worker_and_transport_binding(self):
+        (self.local / "app.py").write_bytes(b"new")
+        entry = self.s.build_entries(self.local, {"app.py": 0o644})[0]
+        request = dict(action="put", root=str(self.remote), reference_root=str(self.reference),
+            remote_artifact_root=str(self.artifact), remote_staging_root=str(self.workspace),
+            entry=entry, expected=None, data=base64.b64encode(b"new").decode())
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", self.s.remote_program()],
+            input=json.dumps(request), text=True, capture_output=True, timeout=20, cwd=self.base)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(json.loads(result.stdout)["file"], self.s.entry_identity(entry))
+        resolved = subprocess.CompletedProcess([], 0, "hostname fixture.invalid\nuser fixture\nport 22\n", "")
+        with patch.object(self.s.subprocess, "run", return_value=resolved):
+            transport = self.s.SSHTransport(self.config)
+        response = subprocess.CompletedProcess([], 0, '{"files": {}}', "")
+        with patch.object(self.s.subprocess, "run", return_value=response) as run:
+            transport.call("inspect", {"entries": []})
+        self.assertTrue(run.call_args.args[0][-1].startswith("python3 -B -c "))
+        sent = json.loads(run.call_args.kwargs["input"])
+        for key in ("remote_artifact_root", "remote_staging_root"):
+            self.assertEqual(sent[key], self.config[key])
+        legacy_config = {k: v for k, v in self.config.items()
+                         if k not in ("remote_artifact_root", "remote_staging_root")}
+        with patch.object(self.s.subprocess, "run", return_value=resolved):
+            legacy = self.s.SSHTransport(legacy_config)
+        with patch.object(self.s.subprocess, "run", return_value=response) as run:
+            legacy.call("inspect", {"entries": []})
+        self.assertTrue(run.call_args.args[0][-1].startswith("python3 -c "))
+        sent = json.loads(run.call_args.kwargs["input"])
+        self.assertNotIn("remote_staging_root", sent)
+        self.assertNotIn("remote_artifact_root", sent)
+
+
+    # Reuse relevant existing cases with the Git-free filesystem fixture above.
+    write = SyncTests.write
+    test_windows_separator_exclusion_and_required_audio_fixture = SyncTests.test_windows_separator_exclusion_and_required_audio_fixture
+    test_private_generated_and_model_content_excluded = SyncTests.test_private_generated_and_model_content_excluded
+    test_traversal_absolute_and_windows_special_paths_rejected = SyncTests.test_traversal_absolute_and_windows_special_paths_rejected
+    test_remote_worker_enforces_reference_separation = SyncTests.test_remote_worker_enforces_reference_separation
+    test_double_slash_remote_root_is_rejected = SyncTests.test_double_slash_remote_root_is_rejected
+
+    def test_task_workspace_equal_artifact_root(self):
+        self.put(remote_staging_root=str(self.artifact))
+        self.assertEqual((self.remote / "nested/app.py").read_bytes(), b"new")
+        self.assertEqual(list(self.artifact.iterdir()), [self.workspace])
+        lock = self.artifact / ".sophon-sync-lock"
+        lock.mkdir()
+        with self.assertRaises(self.s.SyncError):
+            self.put("other.py", remote_staging_root=str(self.artifact))
+        self.assertFalse((self.remote / "other.py").exists())
+
+    def test_task_workspace_posix_ownership_and_pinned_identity(self):
+        if os.name != "posix":
+            self.skipTest("POSIX ownership and directory FDs require Linux runner")
+        self.workspace.chmod(0o777)
+        with self.assertRaises(self.s.SyncError):
+            self.put()
+        self.workspace.chmod(0o700)
+        self.assertFalse((self.remote / "nested").exists())
+        fd = self.s.open_directory(self.workspace)
+        moved = self.artifact / "moved"
+        try:
+            self.workspace.rename(moved)
+            self.workspace.mkdir(mode=0o700)
+            with self.assertRaises(self.s.SyncError):
+                self.s.directory_unchanged(self.workspace, fd)
+        finally:
+            os.close(fd)
+        self.assertEqual(list(self.workspace.iterdir()), [])
+        self.assertEqual(list(moved.iterdir()), [])
+
+    def test_task_workspace_recovery_and_legacy_location(self):
+        if os.name == "posix" and os.geteuid() == 0:
+            self.skipTest("permission-denied fixture requires non-root operator")
+        parent = self.remote / "nested"
+        parent.mkdir()
+        destination = parent / "app.py"
+        destination.write_bytes(b"old")
+        expected = self.s.file_identity(destination)
+        for configured in (True, False):
+            overrides = {} if configured else dict(remote_staging_root=None, remote_artifact_root=None)
+            workspace = self.workspace if configured else self.remote
+            with contextlib.ExitStack() as resources:
+                if os.name == "nt":
+                    # An open Windows handle denies replacement without mocking I/O.
+                    resources.enter_context(destination.open("rb"))
+                else:
+                    parent.chmod(0o500)
+                    resources.callback(parent.chmod, 0o700)
+                with self.assertRaisesRegex(self.s.SyncError, "recovery staging retained") as failure:
+                    self.put(expected=expected, **overrides)
+            self.assertEqual(destination.read_bytes(), b"old")
+            copies = list(workspace.glob(".sophon-sync-*/previous"))
+            self.assertEqual(len(copies), 1)
+            self.assertEqual(copies[0].read_bytes(), b"old")
+            self.assertEqual((copies[0].parent / "incoming").read_bytes(), b"new")
+            self.assertIn(str(copies[0].parent), str(failure.exception))
+            self.assertFalse((workspace / ".sophon-sync-lock").exists())
+            if configured:
+                self.assertFalse(list(self.remote.glob(".sophon-sync-*")))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+

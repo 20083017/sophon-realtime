@@ -1,9 +1,416 @@
 # S1B minimal orchestration, async ASR and latency evidence — v3
 
-State: IN_PROGRESS (R5 source gate PASS; actual repo-only approval; P1 targeted implementation; full8 unused0/1).
+State: BLOCKED/category7 (R5 PARTIAL: client full8 PASS, strict acceptance FAIL; one allowance consumed; P5 reconciliation complete).
 Primary sophon-plan owns this plan, CHECK, CURRENT and handoff. Profiles: Tag producer plus Live gateway/S1 application/browser; Windows-control tooling separately. Filename retains the initial v1 ID; **v3 governs; v2 below is retained historical evidence**.
 
-## SOURCE-FENCED-BARGE-GPU4-R5 — APPROVED; P0 PASS / P1 IN_PROGRESS
+## SOURCE-FENCED-BARGE-GPU4-R5 — PARTIAL; BLOCKED/category7; P5 RECONCILED; no retry
+
+### P4/P5 final disposition — client PASS; strict acceptance FAIL
+
+The approved ONE direct full8 + barge-in ran. Exclusive claim:
+2026-12-11T05:18:53.017294+00:00; **full8 used1/allowed1**, **two-input0/0**.
+No separate precheck, reconnect, second session or automatic retry. Actual approval
+is retained below; later "continue" and generated records do not renew the grant.
+P0-P3 source/offline/activation Gate1 passed. P4 client driver exit0/PASS: one WS,
+eight inputs/distinct speech-start owners, T2/T5 genuine proposals through DEMO_CAR
+MOCK, T7cancelled-with-PCM and T8fresh owner/new response/completed PCM. These are
+client/Gateway observations, not Native causal provenance or real Mario execution.
+
+Strict postrun acceptance FAIL: bound_admitted_provenance=false,
+genuine_mario_skill_result_flow=false, complete_critical_capture=true;
+input_request_call_mappings EMPTY. Frozen consumer reproduces EvidenceError:
+native_output_alias_unmapped. First failing capture request-02 is
+superseded_unreleased, with real Stage0 completion but no matching required
+Native output_mapping record. Other requests HAVE mapping records; the gap is
+request-specific, not the earlier public response alias-allocation problem.
+Separately, wire635received/0sent leaves transmitted result submissions and
+continuation requests unavailable. Missing evidence does not establish stale
+ownership/renewed null poisoning. No inferred mappings or weakened acceptance.
+
+P5 verification/records/report COMPLETE; **R5 acceptance NOT DONE**. Primary
+confirms material category7: required strict proof is missing and the only live
+allowance is exhausted, so acceptance cannot reasonably be met within current
+operational boundaries. Stop affected further live work. Next requires actual
+user direction for evidence-retention correction and any additional bounded live
+verification; no new source/model/service action or attempt is released here.
+
+Capture20/64requests,1/24runs,rejected0; critical truncations/drops0/0. Eleven
+snapshot-only truncations remain. Stage0 completion19/20, including9/9completed
+requests; Native close ACK/persisted footer sealed. Footer closed but broad
+capture_complete=false/inventory_complete=false. Critical completeness does not
+mean full snapshots or GPU drain. Native input.cancel/owner-clear ACK was NOT
+separately established; owner witnesses are not that ACK. Native GPU stop/drain,
+semantic history, complete four-hop, client render and physical audio unverified.
+
+Primary independently verified87files/5586658bytes,62local source/14helper pins,
+and10WAVs matching349received PCM chunks/1624320bytes. Postrun receipt dated
+2026-12-11T05:21:20.848507+00:00 verifies unchanged owned source and persistent
+Native/Bridge/Gateway+3workers running; GPU4used53259/free19613MiB. No subsequent
+stop/restart/reupload/retry/GPU3/resident/MPS/shared-weight/Git action. Private
+stop argv validated NOT RUN; fresh ownership validation required before any
+future separately authorized signal. Older R1-R4 and other active plans preserved.
+Evidence: source-fenced-barge-gpu4-r5-p4-operator/received-data/collect-2e7651b45c;
+source-fenced-barge-gpu4-r5-primary/p5-primary-reconciliation.json.
+
+### Historical R5 checkpoints — superseded by P5 above
+
+
+
+### P3 Gate1 RUNTIME-CONFIRMED; primary releases ONE directP4full8
+
+Primary parsed actualfresh final-state/phase receipts:62source/14helpers/41prepared
+verified, LQruntimeLinux3.12.16/Tag1.6.2, residentNative/Gateway and3GPUworkers
+fresh executedcode/source proof. SourcepinSHA unchanged;2TRTplans LOAD/noBUILD,
+KV23744tokens; qualifiedidle60594.424ms, GPU4used53175MiB/free19697MiB,
+sampledminfree19697MiB/queryerrors0 (truehardwarepeakunknown). Controllerexit0,
+Gate1RPC/finalstatechecks exit0. Native+Bridge shareonePID; exactleaders/workers/
+boot/start/PGID/SID/tokens/stopargv stayprivate. Stackpersistent/running asverified.
+
+ALL3initialstartupchecks completed; built-in realtimefirstattempt unavailable,
+existingsecondattempt completed matchingresponseID/4validPCM16chunks126720bytes.
+Noexternalretry/clientprecheck was added and firstunavailable result is retained.
+This startup sequence is not the functional full8 allowance or a renewed budget.
+Originalclaim/companion preserved, firstactualcontroller/native launchONE.
+
+Actualevidence:source-fenced-barge-gpu4-r5-p3-first-spawn-operator/phase-result.json
+and receivedfresh-final-state/collection summaries. Canonical runtime nowACTIVE
+Gate1PASS withactualPID/source/worker proof and validatedNOTRUNstopargv. OldR4
+runtime receipt dictionary remains history; R5current pointer no longerunverified.
+
+Under existinghumanR5approval, primary releasesP4only: SAMEfreshresidentpreflight,
+ONE full8+barge/freshcapture snapshot/max1WS8inputs, existing720000.000ms hard /
+60000.000ms turn bounds, no2input/singlecheck/reconnect/autoretry. Exclusiveclaim
+recordsactualconsumption; allowancecurrentlyreserved0/1 beforeinvocation. Any
+failure endsfurtherlivework, preservestrictgates/source/driver andactualclose/
+footer/captureevidence. No launch/change/stopauthorizationinP4. KeepGPU4stack
+running absentapplicablefatalownedrecovery, GPU3/residents/MPS/weightsuntouched.
+Nativecancel/drain/history/completefourhop/clientrender/physicalaudibility remain
+unverified; codeandGate1 do notprovefunctional8turnsuccess. PrimaryP5afterresult.
+
+
+
+
+
+
+### P3 first actual spawn confirmed; observation/Gate1 still pending
+
+Interim operator evidence CHECK-CONFIRMED: freshpreflight source62/helper14/
+prepared41match; conditionalhook and2TRTplans unchanged. GPU4physicalidentitymatch,
+0MiB/noapps and approvedportsfree BEFORE spawn. resume-pre-spawn ranONCE/exit0,
+retainedoriginalclaimSHA, actualstartupcontrollerPID/start/PGID/SID and reviewedargv
+receipt collected. Primary parsed and checked that receipt. Exact identities remain
+private. This is FIRSTcontroller Popen, not native/Gateway readiness or Gate1.
+
+Same operator has bounded background metadata observation still active; do not
+spawn a competing observer/operator or poll its task output. It will validate
+readiness then Gate1 if eligible, with no launchretry/full8 path. Native/service
+active state remainsUNVERIFIED pending actualreceipts, not inferred from controller.
+Canonical current runtime points R5startup-controller/readiness-pending. P4full8
+stillunreleased/unused0/1; no separate2input/clientinference. Persistent stack
+remains under its existing lifecycle and startup bound; no extra lease/cleanup.
+
+### P3 actual effects and pre-spawn directory correction
+
+CHECK-CONFIRMED fresh R4ownership/boot/process/executed-source proof57source/14helper
+PASS. SIGTERM-only stop-old exit0; postcheck noownedmembers/listeners. Canonical
+active sync62selected/0conflicts,7uploads(5replacements+2adds), verify62PASS AFTER
+stop. Active-verify/finalize/prepare-cache exit0; task-conditional R5hook installed,
+oldhooks preserved,2pinnedTRTplans reused/freshcompiler caches. Sourcepins unchanged.
+
+Launch RPC exit2 before Popen: missing R5logs parent forstartup-controller.log.
+Original startup-controller-claim was written and RETAINED. Exact source ordering,
+traceback and fresh final-state evidence prove controller/native/gateway starts0,
+GPU4used0MiB/noapps, noisolatedlisteners/oldmembers. Readiness/Gate1/P4 UNRUN.
+Authoritative source-fenced-barge-gpu4-r5-p3-execution/p3-execution-receipt.json.
+Canonical current-runtime pointer now names R5NO_PROCESS_PRE_SPAWN; oldR4runtime
+receipt dictionary stays immutable history, no synthetic runningPID/stopcommand.
+
+Primary ordinary correction in PRIVATE primarycontrols ONLY (frozen14helpers and
+product bytes unchanged): guarded resume-pre-spawn completes the SAME retained
+first-launch claim. Requires originalclaim/failure hashes, sameboot, fresh62source/
+GPU4idle/portsfree and absence of controller/native/gateway/readiness/full8/resume
+evidence; validates/creates ownedstartupdirectories, preservesoriginalclaim and
+creates ONEexclusive companionclaim BEFORE first Popen of original reviewed
+start-controller argv. Any spawned/uncertain evidence forbids resumption; no claim
+delete/rename, no Native launch retry or budget renewal. Existing1800000.000ms
+startup observation bound/persistent lifetime remain unchanged from actualspawn.
+
+Fourfocused privatecontrol contract checks PASS/exit0; compile3PASS/exit0. The first
+large local Bash patch command hit shell quotation parsing before edits; saved
+trusted local patch script applied/checked correction, no remote effect. New
+approval-bound/hash-bound p3-pre-spawn-operation-authorization permits ONLY
+resume-pre-spawn/observe/gate1. Singleoperator executes freshchecks/firstspawn/
+readiness; no re-stop/reupload/refinalize/cache repeats, no modelclient/full8.
+Full8 unused0/1; physicalGPUstop/drain/history/playback remain unverified.
+
+### P3 local reader correction — no remote effect or launch consumed
+
+First P3operator returned before SSH: ad-hoc JSONinspection used Windows default
+GBK and failed UnicodeDecodeError/exit1. No file/remote changes, signals, transfer,
+hook/cache/launch/observation or model sessions. Frozen controls already read
+UTF8 explicitly; no control-source patch required. Primary reran the inspection
+with explicit UTF8:PASS; same P3authorization/62source/14helpers remain unchanged.
+This ordinary operator-reader correction is not a material blocker or launch retry.
+Resume the already approved P3 sequence; full8 remainsunreleased0/1.
+
+### P2 complete; primary advances unchanged approved P3
+
+CHECK-CONFIRMED Linux-test3.12.16 exact product51PASS,0failures/errors/skips and
+51unique actual IDs/no loader placeholders. Failed import surface rerunFIRST1PASS.
+Canonical candidate62verified (60unchanged+2newfixtures); private41entries/14helpers
+verified. Reused exact unchanged POSIX17/budget9/compile7 proofs after hash checks.
+Candidate metadataRPC exit0, old_source_intact=true; source-pins SHA is recorded
+privately with receipt. Primary independently checked all local62 source hashes,
+41prepared hashes and received candidate binding. Authoritative evidence:
+source-fenced-barge-gpu4-r5-p2-final-operator/p2-final-operator-receipt.json.
+No runtime effect/model attempt occurred duringP2; .pth template stayed inert.
+
+Under actual existing R5human approval, primary releases P3 ONLY: fresh R4exact
+boot/PID/start/PGID/SID/token/member/source checks, graceful owned stop/postcheck
+BEFORE active replacement, canonical62source sync with mandatory exclusions and
+R5-contained staging, activeverify/finalize, existing narrowly conditional task
+attestation hook, compatible2TRTengine-only reuse/fresh compiler caches, ONE launch
+and actual resident/worker source/code/readiness Gate1. No install, SDK source
+patch/general framework monkeypatch, protected service/GPU3/MPS/weight mutation.
+Persistent stack must remain active after ordinary success/failure; no short
+lease or cleanup-on-test-exit. No launch retry or 2input precheck. P4full8 is NOT
+released yet, counter0/1 unchanged; primary validates realGate1beforeP4 release.
+Canonical runtime pointer remains historicalR4 while transition is pending; no
+newPID/running state is invented. Single operator owns P3effects; receipts decide
+actual stopped/active state. Authorization file binds payload/bundle/script and
+actual approval hashes; generated state is not consent or activation evidence.
+
+
+
+
+
+### P2 qualified-closure/fixture-identity correction — checked; v3 retest executing
+
+Primary local4focused checks PASS/exit0, compile3PASS/exit0. Closure now follows
+qualified and relative local imports (including product dependencies), caches
+module-path lookup and limits local traversal to128nodes. First overbroad
+external-import path checking exceeded the120000.000ms technical command bound;
+that failed run is retained, not reported as measured latency or a pass.
+Local filtering/cache resolved it without removing assertions. Negative cases
+reject both missing qualified fixtures, changed existing fixture bytes and an
+unexpected runtime file even when its bytes match. Only the three named support
+fixtures may preexist with exact candidate bytes/size; original57 runtime source
+baseline and old14helpers remain unchanged and required before stop.
+
+NEW inert v3 bundle/payload/candidate-only operation authorization bind62sources,
+14helpers and unchanged41prepared files. V1/v2 preserved. Core product/source
+receipts51+51 and POSIX17/budget9/compile7 are unchanged-version evidence, not
+invented new passes. One operator now adds/verifies only the two new candidate
+fixtures, reruns the failed import surface then exact51product cases, and runs
+candidate-only metadata RPC. Reuses exact unchanged9/7/17results; no full matrix,
+active source write, process/GPU probing, stop/launch/model/bootstrap operation.
+Full8 remainsunused0/1; realEXDEV optionalunrun. P3 release waits for actualP2proof.
+
+### P2 corrected transfer — verified60/41; qualified-fixture correction pending
+
+Second operator verified original serialized POSIX failing case FIRST:1PASS;
+then all17workspace cases PASS, no skips/errors, exit0. Canonical preview60new/
+0conflicts, upload60/verify60/post-testverify60 PASS; private41entries including
+14helpers staged/verified. Actual bytecode/temp/cache remained insideR5; transfer
+workspace empty, conditional hook NOT_INSTALLED. Real EXDEV remains optionalUNRUN.
+
+Linux product selection did NOT pass:31runner entries,21PASS/10import errors,
+zero assertion failures/skips; intended51cases incomplete. Qualified fixture
+imports exposed missing test_mario_integration and test_s1_application. Producer
+budget9PASS and changed compile7PASS. Candidate RPC exit2 with no verification
+receipt: its blanket new-file absence guard rejected pre-existing ingress fixture
+whose actual SHA matched exact candidate bytes. Old57source/14helper hashes passed
+before that guard. No active-source replacement or GPU/service/process/listener
+probe, stop/launch/install/model session occurred. Runtime release remainsfalse.
+
+Primary traced full qualified/relative local import closure:34local Python modules,
+12test fixtures, exactly the two missing fixture files above; no Mario reference
+runtime analysis/inference. Source selection expands only to62. Guard correction
+permits only the three explicitly named support fixtures when their existing
+bytes/size equal candidate, still refuses all unexpected new runtime files and
+protects unchanged57baseline. Focused correction validation is pending; preserve
+all actual failure receipts. No generated marker is approval or runtime proof.
+
+### P2 ordinary correction/retest — first upload0writes; no runtime effects
+
+First operator actual result: candidate preview59new/0conflicts; private preview
+41entries/14helpers/0conflicts. Canonical upload exit1 before first write because
+serialized POSIX worker omitted contextlib; verify exit1 confirmed absent source.
+Focused POSIX11cases:10PASS/1FAIL, original serializer case reproduced it. All
+candidate/product51/budget9/compile7/candidateRPC dependent checks remained UNRUN.
+Postcheck candidate absent, transfer workspace empty, source0/59/helpers0/14/
+prepared0/41. Only authorized R5 directories/isolated test artifacts were created.
+Selected Linux-test actual3.12.16, nonrootUID1000; separate imports numpy2.3.5,
+aiohttp3.14.5, websockets17.4. No normalization/install. Preserved actual failure
+receipt under source-fenced-barge-gpu4-r5-p2-operator. This is IN_PROGRESS ordinary
+correction, not a child-label material stop or permission for runtime work.
+
+Primary added a cross-platform serialized dependency regression (RED exit1),
+then included contextlib in canonical remote_program imports. First editing
+attempt stopped on exact-string matching, and its shell's following GREEN label
+was not evidence: retained log actually failed. Corrected source then ran via
+checked subprocesses:2targetedPASS/exit0, compile2PASS/exit0, authoritative
+serializer-correction-receipt.json. Do not report that earlier failed GREEN as PASS.
+
+Import-closure inspection identified exactly one omitted existing fixture:
+live/tests/test_s1_input_ingress.py. Source selection is now60 (original57
+unchanged plus2R5tests plus1fixture), not59; closure guard rejects missing fixtures.
+Three affected private controls tests PASS/exit0, compile3PASS. Also replaced
+stale36 product-count reporting with the actual targeted receipt count. Product
+implementation/helper14 bytes and genuine51+51 offline receipts unchanged.
+
+Preserved v1bundle/payload/proofs. NEW inert finalized-preparation.v2.bundle.json,
+activation-payload.v2.pending.json and candidate-v2-only authorization bind source60
+and corrected sync/control hashes; local target evidence/41prepared entries stay
+unchanged. One operator reruns original failed POSIX case FIRST, then focused
+workspace checks, exact60 canonical candidate transfer, private41 staging,
+Linux51+9/compile7 and candidate-only metadata RPC. No active-source write,
+service/GPU/process probing, stop/launch/bootstrap/model action or live retry.
+Native GPU stop/drain/history and real EXDEV remain unverified; strict gates stay.
+Full8 unused0/1, no two-input authority; current runtime pointer still historicalR4.
+
+
+
+
+
+
+### P2 candidate release — local freeze complete; Linux checks executing
+
+Contained source-sync support owner released both scoped files. Windows-control
+3.14.7 compile2PASS;16selected filesystem/config/transport cases:15PASS/1POSIXskip,
+exit0. Real junction and sharing-violation recovery checks ran; POSIX ownership/
+permission branches and real EXDEV remain unrun. Copied authoritative log and
+source hashes into primary private evidence, preserving the original log.
+Optional remote_staging_root requires remote_artifact_root; current task config
+uses an R5-contained transfer subtree (candidate source is its sibling), not the
+whole R5 root as an artifact ancestor of candidate source. Defaults and mandatory
+source exclusions unchanged. No source-sync bypass.
+
+Primary froze59product-source entries and14private helpers against corrected51
+product and51tooling test receipts; all six existing targeted coverage categories
+validated. Local finalized bundle/pending payload and actual approval-bound
+candidate-only operation release are prepared. This local freeze is NOT runtime
+activation, GPU readiness or model permission renewal; conditional hook remains
+NOT_INSTALLED and canonical runtime_released=false.
+
+One server operator owns P2: canonical exact-subset candidate preview/upload/verify,
+private prepared-tree transfer, focused51product+9producer Linux CPU checks and
+changed POSIX helper boundaries under R5, then candidate-only metadata verification.
+No active product replacement, GPU/service/process/listener probing, stop/launch,
+bootstrap installation, dependency install or model/ASR/Mario session is released.
+Original linux-test and runtime bindings remain separate and untouched. Required
+checks remain pending until actual operator evidence returns; full8 stays0/1.
+
+### P2 inert controls and source-sync staging support
+
+
+Profile reconciliation: current Python product rule requires necessary Tag/Live
+regressions on configured linux-test; Windows is supplementary. Execute ONLY the
+corrected focused selection plus changed POSIX source-sync checks, not a historical
+full suite. A new private selected-offline-test-binding preserves the original
+linux-test record and pins its read-only test executable separately from the LQ
+runtime executable. SSH endpoint tuples match; candidate sources and ALL test
+outputs/temp/cache stay under R5. Interpreter/imports still need actual separate
+verification. This is offline acceptance, not service activation or a model run.
+
+
+The local preparation owner released six NEW private primary-control scripts:
+r5_controls, freeze_preparation, build_activation_payload, phase_rpc,
+remote_control and test_primary_controls. Windows-control3.14.7 compile6PASS;
+13focused callable tests PASS/exit0. Actual preparation rejected concurrent
+product-source drift (expected exit2, empty stdout/redacted stderr), proving no
+stale36-test snapshot was ratified. No prepared config/final source hash freeze,
+conditional hook installation, source upload, runtime release or model attempt.
+The finalizer's original36-case selection must be reconciled with the genuine
+corrected product receipt; do not force the prior count or rewrite that receipt.
+
+Concrete supporting scope adjustment: canonical source-sync currently places
+its lock/staging/recovery beside active source, outside the R5-only task artifact
+workspace. One tooling owner now owns ONLY .claude/tools/sophon-source-sync.py
+and .claude/tools/tests/test_source_sync.py to add an optional explicitly bound
+contained staging workspace, preserving default behavior, identity/atomic-write
+checks and ALL mandatory upload exclusions. No bypass/custom whole-tree upload.
+This related support change stays within the authorized source-transfer objective
+and correction boundaries, not a new resource or approval. New POSIX persistence
+behavior requires only its focused POSIX checks under R5; no product/Linux matrix,
+GPU/model/service action. Primary retains controls/records/handoff ownership.
+
+
+### P1 corrected local handover gate — CHECK-CONFIRMED
+
+Correction owner released the same scope. Windows-test3.12.16:51PASS/exit0,
+zero failures/errors/skips (32R5 cases +19selected ingress/ownership/close cases);
+compile5PASS/exit0. Primary compared all five final source hashes and independently
+verified all8original protected contracts:PASS. Tagduplex bytes are unchanged
+from initial R5; adapter/gateway/two new test files changed. Exact new evidence:
+source-fenced-r5-correction-bYdl1tCE/validation-receipt.json. Old RED/intermediate
+failures and previous36-test evidence preserved, not overwritten.
+
+Actual order: local fence -> ingress/write locks -> supported Native input.cancel
+-> owner=None update -> exact None receipt -> genuine B onset -> exact B receipt
+-> B PCM. Stateful substitute retains A alias across yields and verifies fresh B;
+rejected/unbound errors, blocked/failed/cancelled transport, repeated idle and
+pending-A-ACK races fail closed. None receipt is an ordered-dispatch barrier, NOT
+independent cancellation success, GPU drain/history or actual runtime proof.
+close_stream remains no-op; genuine later Stage0 completion/persistence remains
+required by unchanged postrun gates. Missing real evidence cannot become PASS.
+
+Primary reconciled controls with the genuine corrected51-case receipt (complete
+explicit IDs, no forced historical36 count); compile3PASS and4affected controls
+checks PASS/exit0. First reconciliation stopped at CRLF string matching after
+updating only the private receipt pointer; its selection error retained in tool
+history, then corrected with line endings preserved. No product receipt edited.
+Source-sync support owner still active; final freeze and focused Linux checks
+remain pending. R5runtime released=false; source upload/restart/full8 all unused.
+
+### P1 targeted correction — framework response/request handover
+
+Read-only review returned PARTIAL, not approval or a material blocker. Primary
+resolved its exact missing framework text through the pinned runtime binding
+(source reads only, exit0): zero projected events have no response cleanup in
+model_channel.py550-603; rollover1123-1135 requires a strictly newer model turn;
+repository projection may retain the active old turn. Thus an already-active A
+can survive suppression and its fenced alias can be reused for valid B. The
+previous local allocation stand-in did not exercise this state transition.
+
+Correction remains IN_PROGRESS within the approved cancellation scope. Existing
+wire input.cancel is accepted (realtime_commands.py288-289, commands.py263) and
+runner.py587-588 awaits its lifecycle handler; that handler closes request/
+response state and advances the epoch. Standard input_audio_buffer.clear alone
+is only ClearInput/_on_clear_input, NOT evidence of response cancellation.
+Product correction owner owns the same three modules and two new R5 test files,
+adds a focused already-active-A/suppressed-terminal/genuine-B regression and
+orders the supported cancellation before exact owner-clear/new-owner ACKs. No
+SDK patch, guessed join, synthetic terminal, parser/prompt/merge change or GPU
+stop/drain claim. Old36PASS evidence is retained, not final proof of the corrected
+version. Existing51 tooling passes remain version-bound and unchanged.
+
+Primary private source excerpts: framework-handover-source.txt,
+framework-output-cleanup-source.txt, native-cancel-control-source.txt and
+native-clear-dispatch-source.txt. No serving imports or runtime probes. Inert P2
+control preparation continues independently; no final hash freeze/runtime release
+until correction acceptance. Full8 allowance unchanged0/1; no precheck/retry.
+
+### P1 actual local evidence — implementation released; acceptance review pending
+
+Both implementation owners released their disjoint scopes. Windows-test
+CPython3.12.16 product lifecycle/projection selection:36PASS, exit0; producer
+budget selection:9PASS, exit0. Windows-control CPython3.14.7 budget/controller
+20PASS, continuation/path9PASS, seal/barge13PASS, all exit0. Modified seven
+product/test files and fourteen prepared helpers compiled successfully according
+to their exact receipts. Primary compared all seven final source hashes with
+those receipts and independently verified tools.py plus six protected AST pins
+and _input_voiced (8checks):PASS. No unrelated full suite/Linux run was invoked.
+
+Authoritative private evidence: source-fenced-r5-product-8w_mm5_k and
+source-fenced-barge-gpu4-r5-prep/receipts/tooling-p1-validation.json. Preserve RED
+failures and all prior R4 evidence. Empty project suppresses new alias allocation;
+review of already-active framework response/request handover is still pending,
+so local passing tests are NOT activation or full8 acceptance. P2 new primary
+controls are being prepared INERT; no final source release before that review.
+R5 full8 remains0/1; no two-input allowance, upload, restart or runtime probe.
+Current runtime authority remains the historical R4 receipt pending fresh proof.
+
 
 Actual human approval2026-12-11 (latest pasted_content71d3): pure editable-repo
 pivot, no third-party patch/monkeypatch. First verify project suppression; then
