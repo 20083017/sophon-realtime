@@ -653,21 +653,194 @@ class SoftOnsetProvenanceTests(unittest.IsolatedAsyncioTestCase):
         _,event=self.publish(ctl,buf)
         self.assertEqual(event['input_item_id'],gateway.user_item)
 
-    async def test_unresolved_soft_only_onset_keeps_existing_capacity_and_fail_closed_cleanup(self):
+    async def append_pcm(self, gateway, pcm):
+        await gateway.on_event({'type':'input_audio_buffer.append',
+            'audio':base64.b64encode(pcm.astype('<i2').tobytes()).decode()})
+
+    async def test_unresolved_soft_only_onset_rolls_with_bounded_emitted_metadata(self):
+        for prior in (None, 'input_A'):
+            with self.subTest(prior_owner=prior):
+                gateway,engine,wire,ctl,buf,route,_ = await self.make()
+                gateway.in_fmt=('pcm',16000)
+                if prior is not None: gateway._user(prior)
+                clock=10_000_000_000
+                with patch.object(realtime,'VAD_KIND','energy'), \
+                        patch.object(realtime.time,'monotonic_ns',side_effect=lambda:clock):
+                    await self.append_pcm(gateway,np.zeros(320*12,np.int16))
+                    before=len(wire.frames)
+                    source=np.full(320*110,426,np.int16)
+                    with self.assertLogs(realtime.log,level='INFO') as captured:
+                        await self.append_pcm(gateway,source)
+                        self.assertEqual(gateway._direct_evicted_samples,3200)
+                        self.assertEqual(gateway._direct_candidate_samples,32000)
+                        np.testing.assert_array_equal(np.concatenate(gateway._direct_candidate),
+                            source[-32000:].astype(np.float32)/32768)
+                        clock+=5_000_000_000
+                        await self.append_pcm(gateway,np.full(320,426,np.int16))
+                    rows=[json.loads(r.getMessage()) for r in captured.records]
+                    rows=[r for r in rows if r.get('schema')=='sophon.realtime.preroll_eviction.v1']
+                    self.assertEqual(len(rows),2)  # not one diagnostic per dropped frame
+                    self.assertEqual([r['evicted_samples'] for r in rows],[320,3200])
+                    self.assertEqual([r['evicted_samples_total'] for r in rows],[320,3520])
+                    self.assertEqual([r['eviction_events_total'] for r in rows],[1,11])
+                    for row in rows:
+                        self.assertEqual(row['buffered_samples'],32000)
+                        self.assertEqual(row['capacity_samples'],32000)
+                        self.assertEqual(row['sample_rate_hz'],16000)
+                        self.assertEqual(row['sample_domain'],'gateway_input_source')
+                        self.assertAlmostEqual(row['evicted_rms_min'],426/32768,places=6)
+                        self.assertAlmostEqual(row['evicted_rms_max'],426/32768,places=6)
+                        self.assertGreater(row['gateway_energy_threshold_rms'],row['evicted_rms_max'])
+                        self.assertEqual(row['signal_interpretation'],'rms_not_speech_classification')
+                        self.assertEqual(row['clock_domain'],'backend_monotonic')
+                        self.assertTrue(row['clock_origin'].startswith('process-'))
+                        self.assertEqual(row['mono_ms'],round(row['mono_ms'],3))
+                        self.assertTrue(row['ts_utc'].endswith('+00:00'))
+                        self.assertEqual(row['gateway_session'],gateway.id)
+                        self.assertEqual(row['session_id'],'unbound')
+                        for key in ('turn_id','generation_id','delivery_id','input_item_id'):
+                            self.assertEqual(row[key],'unbound')
+                        self.assertFalse(row['trace_complete'])
+                        self.assertNotIn('metadata_omitted',row)
+                        for key in ('audio','pcm','transcript','history','credentials'):
+                            self.assertNotIn(key,row)
+                        self.assertLess(len(json.dumps(row).encode('utf-8')),4000)
+                self.assertEqual(len(wire.frames),before)
+                self.assertEqual(gateway.user_item,prior)
+                self.assertFalse(gateway._direct_audio_failed)
+                self.assertFalse(gateway.closed)
+                self.assertFalse(gateway.ws.closed)
+
+    async def test_late_onset_after_eviction_waits_for_ack_and_flushes_newest_exact_window(self):
+        for detector,prior,n,soft_frames,onset_frames in (
+                ('energy',None,320,110,15),('energy','input_A',320,110,15),
+                ('silero','input_A',512,70,8)):
+            with self.subTest(detector=detector,prior_owner=prior):
+                gateway,engine,wire,ctl,buf,route,_ = await self.make()
+                gateway.in_fmt=('pcm',16000)
+                if prior is not None: gateway._user(prior)
+                engine._input_ack_timeout_s=2
+                class SyntheticSilero:
+                    def run(self, _, feed):
+                        probability=.9 if np.max(np.abs(feed['input'][0,64:]))>.05 else .01
+                        return np.array([[probability]],np.float32),feed['state']
+                with patch.object(realtime,'VAD_KIND',detector), \
+                        patch.object(realtime,'_silero',return_value=SyntheticSilero()):
+                    await self.append_pcm(gateway,np.zeros(n*12,np.int16))
+                    before=len(wire.frames)
+                    soft=(400+np.arange(n*soft_frames)%35).astype(np.int16)
+                    voice=np.full(n*onset_frames,5000,np.int16)
+                    source=np.concatenate([soft,voice,np.full(123,5000,np.int16)])
+                    ack_ready=asyncio.Event(); receipts=[]
+                    original_emit=ctl._out.emit
+                    def delayed_receipt(event):
+                        if event['type']=='session.updated':
+                            receipts.append(event); ack_ready.set()
+                        else: original_emit(event)
+                    ctl._out.emit=delayed_receipt
+                    async def feed_source():
+                        for offset in range(0,len(source),197):
+                            await self.append_pcm(gateway,source[offset:offset+197])
+                    task=asyncio.create_task(feed_source())
+                    self.addAsyncCleanup(self.cancel_task,task)
+                    await asyncio.wait_for(ack_ready.wait(),2)
+                    self.assertEqual(len(wire.frames),before)  # actual native latch, NO PCM before receipt
+                    self.assertFalse(task.done())
+                    self.assertIsNotNone(gateway.user_item)
+                    self.assertNotEqual(gateway.user_item,prior)
+                    self.assertEqual(buf.input_item_id,gateway.user_item)
+                    self.assertEqual(receipts[0]['event_id'],engine._input_ack['event_id'])
+                    self.assertEqual(receipts[0]['session']['metadata']['input_item_id'],gateway.user_item)
+                    wire.q.put_nowait(json.dumps(receipts[0]))
+                    await asyncio.wait_for(task,2)
+                forwarded=wire.frames[before:]
+                self.assertTrue(forwarded)
+                self.assertTrue(all(owner==gateway.user_item for owner,_ in forwarded))
+                expected=source[:-123][-32000:].astype(np.float32)/32768
+                np.testing.assert_array_equal(np.concatenate([pcm for _,pcm in forwarded]),expected)
+                np.testing.assert_array_equal(gateway._direct_audio_rem,
+                    source[-123:].astype(np.float32)/32768)
+                self.assertEqual(gateway._direct_candidate_samples,0)
+                self.assertFalse(gateway.closed)
+
+    async def cancel_task(self, task):
+        if not task.done(): task.cancel()
+        await asyncio.gather(task,return_exceptions=True)
+
+    async def test_late_onset_failed_ack_never_leaks_candidate_pcm(self):
         gateway,engine,wire,ctl,buf,route,_ = await self.make()
-        gateway.in_fmt=('pcm',16000)
+        gateway.in_fmt=('pcm',16000); gateway._user('input_A')
         with patch.object(realtime,'VAD_KIND','energy'):
-            await gateway._ingest_audio(np.zeros(320*12,np.float32))
+            await self.append_pcm(gateway,np.zeros(320*12,np.int16))
             before=len(wire.frames)
-            with self.assertRaisesRegex(RuntimeError,'bounded candidate buffer'):
-                await gateway._ingest_audio(np.full(320*110,.013,np.float32))
+            await self.append_pcm(gateway,np.full(320*110,426,np.int16))
+            async def rejected_tail(): return False
+            ctl._wait_for_append_tail=rejected_tail
+            await self.append_pcm(gateway,np.full(320*15,5000,np.int16))
         self.assertEqual(len(wire.frames),before)
-        self.assertIsNone(gateway.user_item)
+        self.assertEqual(buf.input_item_id,'input_A')
+        self.assertTrue(gateway.closed)
+        self.assertTrue(gateway.ws.closed)
         self.assertTrue(gateway._direct_audio_failed)
         self.assertEqual(gateway._direct_candidate,[])
         self.assertEqual(gateway._direct_audio_rem.size,0)
-        with self.assertRaises(RuntimeError):
-            await gateway._ingest_audio(np.zeros(320,np.float32),idle=True)
+        errors=[e for e in gateway.ws.events if e['type']=='error']
+        self.assertEqual(len(errors),1)
+        self.assertEqual(errors[0]['error']['code'],'server_error')
+
+    async def fatal_trace(self,gateway,engine):
+        order=[]
+        original_send=gateway.ws.send; original_close=gateway.ws.close; engine_close=engine.close
+        async def send(raw):
+            event=json.loads(raw)
+            if event['type']=='error': order.append('error')
+            await original_send(raw)
+        async def close(): order.append('transport_close'); await original_close()
+        async def close_engine(): order.append('engine_close'); await engine_close()
+        gateway.ws.send=send; gateway.ws.close=close; engine.close=close_engine
+        return order
+
+    async def test_fatal_processing_error_is_safe_once_and_precedes_transport_close(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        order=await self.fatal_trace(gateway,engine)
+        secret='PRIVATE_AUDIO_HISTORY_CREDENTIAL_SENTINEL'
+        with patch.object(gateway,'resample',side_effect=RuntimeError(secret)), \
+                self.assertLogs(realtime.log,level='INFO') as logs:
+            await self.append_pcm(gateway,np.ones(320,np.int16))
+        await self.append_pcm(gateway,np.ones(320,np.int16))
+        await gateway.close()
+        self.assertEqual(order,['error','engine_close','transport_close'])
+        errors=[e for e in gateway.ws.events if e['type']=='error']
+        self.assertEqual(len(errors),1)
+        self.assertEqual(errors[0]['error']['code'],'server_error')
+        self.assertEqual(errors[0]['error']['message'],'Realtime session processing failed.')
+        self.assertNotIn(secret,json.dumps(gateway.ws.events)+str(logs.output))
+        self.assertTrue(gateway.closed)
+        self.assertTrue(gateway.ws.closed)
+
+    async def test_owned_background_fatal_error_uses_same_error_before_close_path(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        order=await self.fatal_trace(gateway,engine)
+        async def start(**kwargs): pass
+        gateway.args.engine='ws://native.invalid/v1/realtime'; gateway.args.bridge='http://bridge.invalid'
+        gateway.engine=None
+        with patch.object(realtime,'VllmOmniAdapter',return_value=engine), patch.object(engine,'start',start):
+            await gateway.on_event({'type':'session.update','session':{}})
+        # Fail the real session-owned engine pump, not a manually scheduled wrapper.
+        engine.q.put_nowait({'t':'text','rid':'fatal_fixture','delta':{'PRIVATE_BACKGROUND_SENTINEL':True}})
+        await asyncio.wait_for(asyncio.gather(*gateway.tasks,return_exceptions=True),2)
+        self.assertTrue(all(task.done() for task in gateway.tasks))
+        self.assertEqual(order,['error','engine_close','transport_close'])
+        self.assertNotIn('PRIVATE_BACKGROUND_SENTINEL',json.dumps(gateway.ws.events))
+        self.assertTrue(gateway.closed)
+
+    async def test_processing_cancellation_propagates_without_fatal_error(self):
+        gateway,engine,wire,ctl,buf,route,_ = await self.make()
+        with patch.object(gateway,'resample',side_effect=asyncio.CancelledError):
+            with self.assertRaises(asyncio.CancelledError):
+                await self.append_pcm(gateway,np.ones(320,np.int16))
+        self.assertFalse(gateway.closed)
+        self.assertFalse(any(e['type']=='error' for e in gateway.ws.events))
 
     async def test_rejected_soft_candidate_does_not_invent_or_replace_owner(self):
         gateway,engine,wire,ctl,buf,route,_ = await self.make()
@@ -681,4 +854,6 @@ class SoftOnsetProvenanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(wire.updates),updates)
         self.assertEqual(gateway.user_item,'input_A')
         self.assertTrue(all(owner=='input_A' for owner,_ in wire.frames[before:]))
+        np.testing.assert_array_equal(np.concatenate([pcm for _,pcm in wire.frames[before:]]),
+            np.zeros(320*3,np.float32))  # rejected soft samples are discarded, NOT sent under A
         self.assertEqual(gateway._direct_candidate,[])

@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -33,6 +34,10 @@ from .logging_utils import Context, Output, configure, emit
 
 log = logging.getLogger("sophon_live.realtime")
 configure(log)
+
+_DIRECT_PREROLL_SAMPLES = 32000
+_PREROLL_LOG_INTERVAL_NS = 5_000_000_000
+_PREROLL_CLOCK_ORIGIN = f"process-{os.getpid()}-{uuid.uuid4().hex}"
 
 # speech_started / stopped drive client-side truncation (OpenAI Realtime clients cut our playback on speech_started),
 # so false starts from background noise mute the agent. Use Silero (robust to steady noise and bursts) when available.
@@ -239,6 +244,7 @@ class RealtimeSession:
         self._call_lock = asyncio.Lock()
         self._result_lock = asyncio.Lock()
         self._result_requested = False
+        self._fatal_started = False
         self._close_started = False
         self._close_lock = asyncio.Lock()
         self.in_ms = 0.0                       # input audio received (ms)
@@ -253,6 +259,12 @@ class RealtimeSession:
         self._direct_audio_rem = np.zeros(0, np.float32)
         self._direct_candidate: list = []      # onset not yet accepted by the existing gateway VAD
         self._direct_candidate_samples = 0
+        self._direct_evicted_samples = 0        # session counts, NOT playback/source positions
+        self._direct_eviction_events = 0
+        self._direct_eviction_pending_samples = 0
+        self._direct_eviction_rms_min = None
+        self._direct_eviction_rms_max = None
+        self._direct_eviction_logged_at_ns = None
         self._direct_frame_samples = None
         self._direct_sent_owner = None
         self._direct_audio_failed = False
@@ -291,7 +303,52 @@ class RealtimeSession:
         return session
 
     async def open(self) -> None:
-        await self.send({"type": "session.created", "session": self._public_session()})
+        try:
+            await self.send({"type": "session.created", "session": self._public_session()})
+        except Exception:
+            await self._fail_session()
+
+    async def _fail_session(self) -> None:
+        """One safe fatal notice, then owned cleanup and client transport close.
+
+        The synchronous fence prevents another ingress/pump from publishing while
+        the notice is awaited. Cancellation is never translated into an error.
+        The gateway's final close remains idempotent; background failures must
+        also close the client transport to wake its otherwise blocked iterator.
+        """
+        if self._fatal_started or self._close_started:
+            return
+        self._fatal_started = True
+        self.closed = True
+        self._direct_audio_failed = True
+        self._input_cancel_seq += 1
+        self._diag.timed_event("session_processing", "terminal", "failed", reason="server_error")
+        try:
+            try:
+                async with asyncio.timeout(1):
+                    await self.error("Realtime session processing failed.", "server_error")
+            except Exception:
+                pass  # disconnected/blocked client cannot receive a terminal notice
+        finally:
+            try:
+                try:
+                    await self.close()
+                except Exception:
+                    self._diag.once("cleanup", reason="cleanup_incomplete")
+            finally:
+                try:
+                    async with asyncio.timeout(1):
+                        await self.ws.close()
+                except Exception:
+                    pass  # best-effort transport cleanup; never disclose a raw error
+
+    async def _run_session_task(self, operation) -> None:
+        # Accept a callable, not a pre-created coroutine: cancellation before the
+        # first task step must not strand an unawaited child coroutine.
+        try:
+            await operation()
+        except Exception:
+            await self._fail_session()
 
     # ------------------------------------------------------------ session
     async def on_update(self, ev: dict) -> None:
@@ -345,9 +402,10 @@ class RealtimeSession:
             self.engine = VllmOmniAdapter(self.args.engine, self.args.bridge)
             try:
                 await self.engine.start(instructions=self._sys(direct_policy=policy == DIRECT_POLICY), voice=DEFAULT_VOICE, lang=self.lang, tools=tools, history=[])
-            except Exception as e:  # noqa: BLE001
-                self._diag.event("session_open", "terminal", "failed", reason="transport", exception_type=type(e).__name__); await self.error(f"engine unavailable: {e}", "server_error"); return
-            self.tasks = [asyncio.create_task(self._engine_events()), asyncio.create_task(self._idle_feed())]
+            except Exception:  # startup failures use the same payload-free fatal boundary
+                await self._fail_session(); return
+            self.tasks = [asyncio.create_task(self._run_session_task(self._engine_events)),
+                          asyncio.create_task(self._run_session_task(self._idle_feed))]
             self._diag.bind(native_session=getattr(self.engine, "_native_session_id", None)); self._diag.event("session_open", "terminal", "confirmed", has_tools=bool(tools), detector=VAD_KIND, control_mode="opt_in" if self._speech_enabled else "local_only", mapping="exact" if getattr(self.engine, "_native_session_id", None) else "unbound")
         else:
             old_tools = self.engine.cfg["extra_body"].get("tools")
@@ -380,6 +438,14 @@ class RealtimeSession:
 
     # ------------------------------------------------------------ client events
     async def on_event(self, ev: dict) -> None:
+        if self._fatal_started:
+            return
+        try:
+            await self._dispatch_event(ev)
+        except Exception:
+            await self._fail_session()
+
+    async def _dispatch_event(self, ev: dict) -> None:
         t = ev.get("type", ""); eid = ev.get("event_id")
         if self.closed:
             return await self.error("Session is closed", "invalid_value", eid)
@@ -599,11 +665,75 @@ class RealtimeSession:
             for a in held:
                 await self._vad(a); await self.engine.send_audio(a)
 
+    def _roll_direct_candidate(self) -> None:
+        """Evict oldest unresolved source samples; never send them to Native.
+
+        Trim samples rather than whole frames: 32000 is not divisible by the
+        Silero frame size. The accepted-onset frame is included in this bound.
+        """
+        excess = self._direct_candidate_samples - _DIRECT_PREROLL_SAMPLES
+        if excess <= 0:
+            return
+        remaining = excess
+        rms_min, rms_max = float("inf"), 0.0
+        while remaining:
+            oldest = self._direct_candidate[0]
+            count = min(remaining, oldest.size)
+            rms = float(np.sqrt(np.mean(oldest[:count] ** 2)))
+            rms_min, rms_max = min(rms_min, rms), max(rms_max, rms)
+            if count == oldest.size:
+                self._direct_candidate.pop(0)
+            else:
+                self._direct_candidate[0] = oldest[count:].copy()
+            remaining -= count
+        self._direct_candidate_samples -= excess
+        self._direct_evicted_samples += excess
+        self._direct_eviction_events += 1
+        self._direct_eviction_pending_samples += excess
+        self._direct_eviction_rms_min = min(self._direct_eviction_rms_min, rms_min) if self._direct_eviction_rms_min is not None else rms_min
+        self._direct_eviction_rms_max = max(self._direct_eviction_rms_max, rms_max) if self._direct_eviction_rms_max is not None else rms_max
+        now_ns = time.monotonic_ns()
+        previous = self._direct_eviction_logged_at_ns
+        if previous is not None and now_ns - previous < _PREROLL_LOG_INTERVAL_NS:
+            return
+        # Private, fixed-key v1 record through the EXISTING logger. sophon.log.v1
+        # intentionally cannot carry RMS/eviction names; do not fake probability
+        # fields or silently omit them. No payload, new sink or public wire field.
+        # mono_ms observes AFTER eviction on this process clock, not audio time.
+        # RMS extrema summarize evicted slices since the previous record; the
+        # adaptive energy threshold is a snapshot at this observation. Neither
+        # establishes actual ambient noise versus quiet speech. Counters are not
+        # sample coordinates or evidence of playback/Native consumption.
+        detector = getattr(self, "_vad_detector", "unknown")
+        record = dict(schema="sophon.realtime.preroll_eviction.v1", event="preroll_evicted",
+            ts_utc=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            mono_ms=round(now_ns / 1_000_000, 3), clock_domain="backend_monotonic",
+            clock_origin=_PREROLL_CLOCK_ORIGIN, gateway_session=self.id, session_id="unbound",
+            turn_id="unbound", generation_id="unbound", delivery_id="unbound",
+            input_item_id="unbound", trace_complete=False,
+            sample_domain="gateway_input_source", sample_rate_hz=16000,
+            capacity_samples=_DIRECT_PREROLL_SAMPLES, buffered_samples=self._direct_candidate_samples,
+            evicted_samples=self._direct_eviction_pending_samples,
+            evicted_samples_total=self._direct_evicted_samples,
+            eviction_events_total=self._direct_eviction_events,
+            evicted_rms_min=self._direct_eviction_rms_min, evicted_rms_max=self._direct_eviction_rms_max,
+            detector=detector,
+            gateway_energy_threshold_rms=getattr(self, "_thr", None) if detector == "energy" else None,
+            gateway_silero_on_probability=VAD_ON_P if detector == "silero" else None,
+            signal_interpretation="rms_not_speech_classification")
+        try:
+            log.info(json.dumps(record, ensure_ascii=True, allow_nan=False, separators=(",", ":")))
+        except Exception:
+            pass  # diagnostic sinks must never disconnect an otherwise usable session
+        self._direct_eviction_logged_at_ns = now_ns
+        self._direct_eviction_pending_samples = 0
+        self._direct_eviction_rms_min = self._direct_eviction_rms_max = None
+
     async def _ingest_audio(self, a: np.ndarray, *, idle=False) -> None:
         """Direct-only ordered VAD/native ingress. Hold candidate onset until _user
         allocates its real ID, never forwarding B's first frames under A's owner.
         Sub-frame remainders survive client chunks and idle ticks. No DSP/VAD
-        thresholds change; two seconds of unresolved candidate audio fail closed.
+        thresholds change; unresolved onset retains only the newest 32000 samples.
         """
         if self.tool_execution_policy != DIRECT_POLICY and not self._input_cancel_fence:
             if not idle: await self._vad(a)
@@ -626,8 +756,6 @@ class RealtimeSession:
                     if self._direct_audio_failed or self.closed:
                         raise RuntimeError("direct input ingress is closed or unconfirmed")
                     frame = x[offset:offset + n]
-                    if self._direct_candidate_samples + n > 32000:
-                        raise RuntimeError("direct input onset exceeded the bounded candidate buffer")
                     was_on = self.vad_on
                     await self._vad(frame)
                     if cancel_seq != self._input_cancel_seq: return
@@ -638,16 +766,21 @@ class RealtimeSession:
                     # source samples at THIS pre-send boundary too. Peak is a
                     # conservative test across both 320/512-sample framing; it
                     # does not change either VAD or allocate an input identity.
-                    # Rejected candidates still flush under their prior owner.
                     potential_native_voice = np.any(np.abs(frame) > 0.012)
-                    if not was_on and not self.vad_on and (self.vad_voiced > 0 or potential_native_voice):
-                        self._direct_candidate.append(frame.copy())
-                        self._direct_candidate_samples += n
-                        continue
-                    # Accepted onset flushes ALL candidate samples with the new
-                    # _user owner. Rejected candidates keep the previous owner.
-                    if self._direct_candidate:
-                        frame = np.concatenate([*self._direct_candidate, frame])
+                    if not was_on:
+                        if self.vad_on or self.vad_voiced > 0 or potential_native_voice:
+                            self._direct_candidate.append(frame.copy())
+                            self._direct_candidate_samples += n
+                            self._roll_direct_candidate()
+                            if not self.vad_on:
+                                continue
+                            # Only accepted Gateway onset allocates the NEW owner.
+                            # Include this frame in the cap before its existing
+                            # adapter send_audio ownership/ACK barrier is awaited.
+                            frame = np.concatenate(self._direct_candidate)
+                        # A rejected candidate is discarded, NEVER forwarded
+                        # under None/A. Only this non-candidate quiet frame may
+                        # continue under the unchanged prior owner.
                         self._direct_candidate.clear(); self._direct_candidate_samples = 0
                     if self.closed: raise RuntimeError("direct input ingress is closed")
                     if idle and self.user_item == self._direct_sent_owner:
@@ -1687,7 +1820,7 @@ class RealtimeSession:
             elif t == "error":
                 self._diag.once("engine_error", reason="native_error")
                 if "closed" in (e.get("message") or ""):
-                    await self.error("engine connection lost", "server_error"); await self.close(); return
+                    await self._fail_session(); return
 
     async def close(self) -> None:
         async with self._close_lock:

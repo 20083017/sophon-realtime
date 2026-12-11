@@ -1,11 +1,11 @@
 # S1B minimal orchestration / async ASR / latency evidence — v3 CHECK
 
 Plan: [canonical v3](../plan/2026-12-08-conversation-latency-instrumentation-v1.md).
-State: BLOCKED/category7 (R5 PARTIAL: client full8 PASS, strict acceptance FAIL; one allowance consumed; P5 reconciliation complete).
+State: BLOCKED/category7 (R5 PARTIAL: client full8 PASS, strict acceptance FAIL; one allowance consumed; P5 reconciliation complete). Latest scoped Gateway correction/deploy/readiness DONE; manual window ACTIVE until fixed expiry.
 Phase: R5 P5 records/report complete; strict acceptance FAIL/BLOCKED; full8 used1/allowed1; no retry; persistent GPU4 stack postrun verified.
 Owner: primary sophon-plan. V3 approval below governs; following v2 approval is historical. Actual v2 approval: user said "approve and please continue help me optimze the s1_b process" after v2 presentation. Historical offline P1-P4/resources approval and live HOLD below are superseded only by the explicit continuation directions documented here.
 
-## GATEWAY-ROLLING-PREROLL-R1 — APPROVED; P1 IN_PROGRESS
+## GATEWAY-ROLLING-PREROLL-R1 — DONE scoped; manual window ACTIVE
 
 Actual approval: user pasted3ac5 explicitly approved minimal Gateway rolling-eviction
 fix, focused offline checks, refresh Test Gateway and fresh3-human-session manual
@@ -53,6 +53,61 @@ Gateway resident source proven and manual access ready. Human behavior/physical
 playback/R5full strict acceptance remain unverified until applicable actual evidence.
 Canonical handoff/plan/CHECK/CURRENT remain primary-owned; product owner owns only
 production+tests; operator owns remote transfer/validation/lifecycle/window evidence.
+
+### P1 local acceptance; release P2/P3/P4
+
+Product owner released realtime.py plus two directly affected test files. Windows
+product3.12.16:7RED failures expected,21unique GREEN targeted methods/22executions,
+compile3PASS; unrelated matrix NOTRUN. Primary scoped review found unverified
+session_id alias in new metadata; ownership transferred after child release and
+primary corrected gateway_session/localalias vs session_id=unbound, then focused
+metadata case1PASS/compile3PASS/diffcheckPASS. Final UTF8/LF pins in private
+primary local-acceptance.json supersede pre-correction product pins for2files.
+Additional test_s1_input_ingress.py is a directly affected regression file, not
+production-scope expansion; obsolete crash/old-owner-flush assertions updated.
+No Native/Bridge/adapters/logging_utils/gateway.py or other product file changed.
+Release one operator for exact3file mandatory-exclusion sync, focused Linux cases
+from product selected-cases.json, then verified Gateway-only refresh and fresh
+manual3slots under existing approval; no further confirmation or model pretest.
+Actual remote results/loaded-source identity/manual deadline still PENDING.
+
+### Final scoped acceptance — correction, Gateway refresh and manual readiness PASS
+
+P2 exact3files preview/reconcile/upload/verify completed, exit0; uploaded3/verified3.
+Mandatory source exclusions preserved; no unrelated hygiene files uploaded. Selected
+Linux-test CPython3.12.16 regressions21PASS/exit0 and compile3PASS/exit0, matching
+final primary3file pins. Unchanged remote Peer fixture reconciled against unrelated
+local UTF8 hygiene; imported behavior identical, no unrelated fixture upload.
+P3 ONLY TestGateway8782 refreshed once: exact owned oldGatewaySIGTERM, new resident
+PID/start/interpreter/modulepath/sourcehash/actual executed-bytecode proof verified.
+Native9101/Bridge9801 and3workers retained exact identities; Native restartFALSE,
+protected resource signals0. No fullGPU4 restart needed. Native manifest preserved.
+P4 fresh distinct manual3human slots atreadiness2026-12-11T07:20:07.861423Z,
+max300000.000ms/session,1concurrent, window1200000.000ms; fixed deadline
+2026-12-11T07:39:19.261311Z /15:39:19.261311UTC+8. Debug/S1Bonly/MOCKtools/
+BackOfficeOFF. Assistantapp/nativeWS0,ASRload0,warmup0,realMario0/full8UNRUN.
+Gatewayloopback listener/health and local static/capability GETs passed. Deadline
+cleanup ONLY newly owned browser app/forward/watchdogs, persistentGPU4stack kept.
+User received fresh localhost URL promptly; prior human2/2 and automated1/1 spent
+ledgers untouched. No automatic lease extension or unrequested session reset.
+
+Effective resident energy VAD floorRMS0.015, multiplier3.0, threshold=max(floor,
+3x20th-percentile recent noise RMS), start300.000ms/stop900.000ms. Candidate peak
+floor0.012 unchanged; bounded32000samples/16000Hz; eviction report5000.000ms.
+Metadata RMS/counters are not microphone classification or playback positions.
+Primary final receipt/sourcepin/phase-exit/nativepreservation checks exit0.
+Canonical current_runtime_scope=gateway_rolling_preroll_scope.runtime; old scopes
+preserved. Historical fullstack stop argv contains oldGateway identity and MUST
+NOT be used; future effects require fresh separate Native/Gateway receipt checks.
+Humanconnection/modelbehavior/latency/render/physicalaudibility UNVERIFIED. R5strict
+qualification remains PARTIAL/BLOCKEDcategory7 and full8spent1/1. Scoped deliverable
+DONE means requested fix/offline/refresh/manualREADINESS, not human/model success.
+
+Evidence: gateway-rolling-preroll-r1-operator-20261211-session1/readiness-receipt.json,
+proposed-canonical-runtime-update.json and authoritative private logs; primary
+sibling final-acceptance.json. Product source lines: realtime.py35-42/244-276,
+305-351/402-451,668-805/1820-1823. Tests: native_roundtrip656-859 and input_ingress279-346.
+No commit/push/merge/stash/reset/cleanup/GPU3/resident1.5/MPS/sharedweights actions.
 
 ## GPU4-MANUAL-R1 — BLOCKED/category7; connection failure DIAGNOSED
 

@@ -1,6 +1,6 @@
 # Current Plan
 
-## GATEWAY-ROLLING-PREROLL-R1 — APPROVED; P1 IN_PROGRESS
+## GATEWAY-ROLLING-PREROLL-R1 — DONE scoped; manual window ACTIVE
 
 Actual user pasted3ac5: production realtime.py ONLY rolling bounded pre-onset eviction,
 strict owner/ACK/no-unbound-PCM, private rate-limited RMS/counter diagnostics, safe
@@ -10,6 +10,16 @@ Then refresh TestGateway8782 keepingGPU4Native/Bridgewarm and open NEW3human-slo
 ProtectedGPU3/resident1.5/MPS/weights/Native/Bridge/vllm-omni unchanged. Primary
 records/handoff, one product writer, one remote operator. Existing manual2/2spent
 and R5strict BLOCKED/category7/full8=1/1 retained. See canonical plan/CHECK scope.
+
+Latest scoped result: Windows21unique targetedPASS +primarymetadata1PASS/compile3,
+Linux21PASS/compile3, exact3fileupload/verifyPASS. ONLY TestGateway8782 refreshed;
+Native/Bridge/3workers identities unchanged, fullGPU4restartNOTNEEDED. New3human
+slots at07:20:07.861423UTC,5min/session,1concurrent; fixed expiry2026-12-11
+07:39:19.261311UTC /15:39:19.261311UTC+8. Debug/S1Bonly/MOCKtools/BackOfficeOFF,
+assistantWS0/ASRload0/warmup0/realMario0/full8UNRUN. Newowned access/watchdogs expire;
+persistent stack kept. Currentruntime nowgateway_rolling_preroll_scope.runtime;
+historical fullstackstopargv invalid for newGateway. Human/model/render success
+UNVERIFIED; R5strictBLOCKED and spent prior ledgers retained. See canonical CHECK.
 
 ## GPU4-MANUAL-R1 — BLOCKED/category7; connection failure DIAGNOSED
 

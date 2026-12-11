@@ -276,7 +276,7 @@ class DirectAudioIngressTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_silero_a_to_b_exact_pcm_and_remainders(self): await self.two_turns('silero', 512)
 
-    async def test_rejected_candidate_flushes_under_prior_owner(self):
+    async def test_rejected_candidate_is_discarded_without_changing_prior_owner(self):
         session, wire = await self.gateway()
         session._user('input_A')
         await self.append(session, np.zeros(320*12, np.int16))
@@ -286,11 +286,11 @@ class DirectAudioIngressTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.pcm(wire)), before)
         rejected = np.zeros(320*3, np.int16)
         await self.append(session, rejected)
-        np.testing.assert_array_equal(self.pcm(wire)[before:], np.concatenate([candidate, rejected])/32768)
+        np.testing.assert_array_equal(self.pcm(wire)[before:], rejected/32768)
         self.assertTrue(all(owner == 'input_A' for owner, _ in wire.pcm))
         self.assertEqual(session.user_item, 'input_A')
 
-    async def test_idle_silence_releases_candidate_and_endpoints_active_input(self):
+    async def test_idle_silence_discards_candidate_and_endpoints_active_input(self):
         session, wire = await self.gateway()
         await self.append(session, np.zeros(320*12, np.int16))
         await self.append(session, np.full(320*6, 3000, np.int16))
@@ -302,7 +302,7 @@ class DirectAudioIngressTests(unittest.IsolatedAsyncioTestCase):
         await self.append(session, np.full(320*2, 3000, np.int16))
         before = len(self.pcm(wire))
         await session._ingest_audio(np.zeros(1600, np.float32), idle=True)
-        self.assertEqual(len(self.pcm(wire))-before, 320*2+1600)
+        self.assertEqual(len(self.pcm(wire))-before, 1600)
         self.assertEqual(session.user_item, item)
 
     async def test_held_audio_release_uses_same_onset_latch(self):
@@ -315,17 +315,20 @@ class DirectAudioIngressTests(unittest.IsolatedAsyncioTestCase):
         np.testing.assert_array_equal(self.pcm(wire)[-len(source):], source)
         self.assertTrue(all(owner == session.user_item for owner, pcm in wire.pcm if np.any(pcm)))
 
-    async def test_ambiguous_long_candidate_fails_closed_and_cleans_buffers(self):
+    async def test_ambiguous_long_candidate_rolls_and_close_cleans_buffers(self):
         session, wire = await self.gateway()
         # Keep the existing adaptive noise history representative of silence;
         # otherwise a constant long tone is correctly rejected as background.
         await self.append(session, np.zeros(320*250, np.int16))
         before = len(self.pcm(wire))
         with patch.object(realtime, 'VAD_E_START_MS', 10000):
-            with self.assertRaises(RuntimeError):
-                await self.append(session, np.full(320*110, 3000, np.int16))
+            await self.append(session, np.full(320*110, 3000, np.int16))
+            await session._ingest_audio(np.zeros(1600, np.float32), idle=True)
         self.assertEqual(len(self.pcm(wire)), before)
-        with self.assertRaises(RuntimeError): await session._ingest_audio(np.zeros(1600, np.float32), idle=True)
+        self.assertFalse(session.closed); self.assertFalse(session._direct_audio_failed)
+        self.assertEqual(session._direct_candidate_samples, 32000)
+        self.assertEqual(session._direct_evicted_samples, 4800)
+        await session.close()
         self.assertEqual(session._direct_candidate, [])
         self.assertEqual(session._direct_audio_rem.size, 0)
 
@@ -334,7 +337,10 @@ class DirectAudioIngressTests(unittest.IsolatedAsyncioTestCase):
         await self.append(session, np.zeros(320*12, np.int16))
         before = len(self.pcm(wire)); wire.auto_ack = False
         session.engine._input_ack_timeout_s = .01
-        with self.assertRaises(RuntimeError): await self.append(session, np.full(320*6, 3000, np.int16))
+        await self.append(session, np.full(320*6, 3000, np.int16))
+        errors = [event for event in session.ws.events if event['type']=='error']
+        self.assertEqual(len(errors), 1); self.assertEqual(errors[0]['error']['code'], 'server_error')
+        self.assertTrue(session.closed); self.assertTrue(session.ws.closed)
         self.assertEqual(len(self.pcm(wire)), before)
         with self.assertRaises(RuntimeError): await session._ingest_audio(np.zeros(1600, np.float32), idle=True)
         self.assertEqual(len(self.pcm(wire)), before)
